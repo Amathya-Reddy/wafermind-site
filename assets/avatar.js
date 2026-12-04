@@ -1,4 +1,5 @@
 import * as T from "./vendor/three.module.min.js";
+import { sculptFace } from "./face-model.js";
 
 const viewport = document.getElementById("avatar-scene");
 const fallback = document.getElementById("avatar-fallback");
@@ -9,11 +10,11 @@ const feedback = document.getElementById("avatar-feedback");
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
 const mix = (a,b,t) => a+(b-a)*t;
-function usePhoto(message = "3D is unavailable in this browser. A static portrait is shown.") {
-  viewport.dataset.mode = "photo";
-  fallback.hidden = false;
+function useStatic(message = "3D is unavailable in this browser. An illustration is shown.") {
+  viewport.dataset.mode = "static";
+  fallback.removeAttribute("hidden");
   controls.hidden = true;
-  status.textContent = "PHOTO PREVIEW";
+  status.textContent = "STATIC PREVIEW";
   help.textContent = message;
 }
 
@@ -122,58 +123,8 @@ async function start() {
 
   const neck = group(torso,0,1.2,0);
   const head = group(neck,0,.455,.018);
-  const photo = await new T.TextureLoader().loadAsync(new URL("./portrait.png",import.meta.url).href);
-  photo.colorSpace=T.SRGBColorSpace;
-  photo.anisotropy=Math.min(gl.capabilities.getMaxAnisotropy(),4);
-  const mood={grin:{value:0},intent:{value:0},blink:{value:0}};
-  const headMat=matte(0xbc7e56,.82);
-  headMat.onBeforeCompile = (s)=>{
-    s.uniforms.uPortrait= {value:photo};s.uniforms.uGrin=mood.grin;s.uniforms.uIntent=mood.intent;s.uniforms.uBlink=mood.blink;
-    s.vertexShader="varying vec3 vFacePos;\n"+s.vertexShader;
-    s.vertexShader=s.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvFacePos = position;");
-    s.fragmentShader="uniform sampler2D uPortrait; uniform float uGrin; uniform float uIntent; uniform float uBlink; varying vec3 vFacePos;\n"+s.fragmentShader;
-    s.fragmentShader=s.fragmentShader.replace("#include <color_fragment>",`#include <color_fragment>
-vec3 f = vFacePos;
-vec2 faceUV = vec2(.491 + f.x * .400, .652 + f.y * .377);
-float dx = faceUV.x - .493;
-float lip = exp(-pow(abs((faceUV.y-.525)/.035),2.0));
-float corner = clamp(abs(dx) / .080, 0., 1.);
-faceUV.y -= uGrin * lip * (.018 * corner - .004);
-faceUV.x = .493 + dx * (1.0 - uGrin * lip * .10);
-float brow = exp(-pow(abs((faceUV.y-.703)/.026),2.0))*exp(-pow(abs(dx/.17),2.0));
-faceUV.y += uIntent*brow*.013;
-float onEyes = max(exp(-pow(abs((faceUV.x-.408)/.044),2.0)),exp(-pow(abs((faceUV.x-.578)/.046),2.0)));
-float eyelid = exp(-pow(abs((faceUV.y-.663)/.014),2.0))*onEyes;
-faceUV.y += uBlink*eyelid*.016;
-float a = smoothstep(.10,.28,f.z) * (1.0-smoothstep(.36,.465,abs(f.x))) * smoothstep(-.60,-.475,f.y) * (1.0-smoothstep(.40,.55,f.y));
-vec3 sampled = texture2D(uPortrait,faceUV).rgb;
-diffuseColor.rgb = mix(diffuseColor.rgb,sampled * .79,a*.93);
-`);
-  };
-  const headGeo=new T.SphereGeometry(1,52,36);
-  {
-    const p=headGeo.attributes.position;
-    const exp = (a,b)=>Math.exp(-(a*a+b*b));
-    for(let i=0;i<p.count;i++){
-      const x=p.getX(i), y=p.getY(i), z=p.getZ(i);
-      const jaw=y<-.12 ? .94 + .16*y : 1;
-      const xf=x*.477*jaw, yf=y*.626;
-      let zf=z*.437;
-      if(z>0){
-        zf += .092*exp(xf/.092,(yf+.046)/.155);
-        zf += .035*exp(xf/.18,(yf+.27)/.15);
-        zf += .027*(exp((xf-.268)/.14,(yf+.12)/.16)+exp((xf+.268)/.14,(yf+.12)/.16));
-      }
-      p.setXYZ(i,xf,yf,zf);
-    }
-    headGeo.computeVertexNormals();
-  }
-  add(head,headGeo,headMat);
-  for(const side of [-1,1]){
-    const e=oval(head,skin,side*.451,-.082,.00,.108,.171,.083);e.rotation.z=-side*.17;
-    oval(head,skinShadow,side*.502,-.071,.057,.037,.092,.025).rotation.z=-side*.16;
-  }
-  // The silhouette, jacket and full body are original models; only the frontal color uses the provided photo.
+  const animateFace = sculptFace(head);
+
   const capGeo = new T.SphereGeometry(1,40,24,0,Math.PI*2,0,Math.PI*.65);
   const cap = add(head,capGeo,hair[0],0,.144,-.108);
   cap.scale.set(.505,.526,.474);
@@ -199,6 +150,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb,sampled * .79,a*.93);
   }
 
   let targetX=0,targetY=0,x=0,y=0,wide=false,framing=0,expression="neutral",waveAt=-99,enabled=true,visible=true,frame=0;
+  let smile=0,intent=0;
   function layout() {
     const {width,height}=viewport.getBoundingClientRect();
     if(width<1||height<1)return;
@@ -217,7 +169,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb,sampled * .79,a*.93);
     controls.querySelectorAll("[data-expression]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.expression===next)));
     feedback.textContent=({neutral:"Neutral expression.",smile:"Avatar is smiling.",focus:"Avatar is focused."})[next];
   }
-  gl.domElement.addEventListener("webglcontextlost",e=>{e.preventDefault();enabled=false;gl.domElement.hidden=true;usePhoto();});
+  gl.domElement.addEventListener("webglcontextlost",e=>{e.preventDefault();enabled=false;gl.domElement.hidden=true;useStatic();});
   gl.domElement.addEventListener("webglcontextrestored",()=>location.reload(),{once:true});
   addEventListener("pointermove",e=>{if(e.pointerType==="mouse"||e.pointerType==="pen")orbit(e.clientX,e.clientY);},{passive:true});
   viewport.addEventListener("pointerdown",e=>{if(e.pointerType==="touch")orbit(e.clientX,e.clientY);},{passive:true});
@@ -260,22 +212,23 @@ diffuseColor.rgb = mix(diffuseColor.rgb,sampled * .79,a*.93);
     r.upper.rotation.z=.169+x*.035+strength*1.76;r.upper.rotation.x=y*.08-strength*.17;
     r.lower.rotation.z=strength*(.57+(rm?0:.39*Math.sin(waveTime*12.5)));
     r.lower.rotation.x=-.12-strength*.14;r.hand.rotation.z=strength*(rm?-.13:-.15*Math.sin(waveTime*12.5));
-    mood.grin.value=mix(mood.grin.value,expression==="smile"?1:0,.13);
-    mood.intent.value=mix(mood.intent.value,expression==="focus"?1:0,.13);
-    const b=time%5.6;mood.blink.value=rm?0:Math.max(0,1-Math.abs(b-4.47)/.10);
+    smile=mix(smile,expression==="smile"?1:0,.15);
+    intent=mix(intent,expression==="focus"?1:0,.15);
+    const b=time%5.6,blink=rm?0:Math.max(0,1-Math.abs(b-4.47)/.095);
+    animateFace(smile,intent,blink,x,y);
     gl.render(scene,camera);
     frame=requestAnimationFrame(render);
   }
   viewport.append(gl.domElement);
-  viewport.dataset.mode="3d";viewport.dataset.expression="neutral";viewport.dataset.view="portrait";
+  viewport.dataset.mode="3d";viewport.dataset.face="geometry";viewport.dataset.expression="neutral";viewport.dataset.view="portrait";
   layout();
   new ResizeObserver(layout).observe(viewport);
   new IntersectionObserver(([entry])=>{
     visible=entry.isIntersecting;
     if(visible&&!frame)frame=requestAnimationFrame(render);
   },{rootMargin:"140px"}).observe(viewport);
-  fallback.hidden=true;controls.hidden=false;status.textContent="LIVE / WEBGL";
+  fallback.setAttribute("hidden","");controls.hidden=false;status.textContent="LIVE / WEBGL";
   help.textContent="Move your pointer, drag on touch, or use the arrow keys in the viewer.";
 }
 
-start().catch(error=>{console.warn("Wafermind 3D preview unavailable:",error);usePhoto();});
+start().catch(error=>{console.warn("Wafermind 3D preview unavailable:",error);useStatic();});

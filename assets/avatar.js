@@ -1,21 +1,21 @@
 import * as T from "./vendor/three.module.min.js";
-import { sculptFace } from "./face-model.js";
+import { sculptFace, scalpPoint } from "./face-model.js";
 
 const viewport = document.getElementById("avatar-scene");
 const fallback = document.getElementById("avatar-fallback");
-const status = document.getElementById("render-state");
 const controls = document.getElementById("avatar-controls");
 const help = document.getElementById("avatar-instructions");
 const feedback = document.getElementById("avatar-feedback");
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
 const mix = (a,b,t) => a+(b-a)*t;
-function useStatic(message = "3D is unavailable in this browser. An illustration is shown.") {
+function useStatic() {
   viewport.dataset.mode = "static";
   fallback.removeAttribute("hidden");
   controls.hidden = true;
-  status.textContent = "STATIC PREVIEW";
-  help.textContent = message;
+  viewport.removeAttribute("tabindex");
+  viewport.removeAttribute("aria-describedby");
+  viewport.setAttribute("aria-label", "Portrait of Revanth");
 }
 
 async function start() {
@@ -24,21 +24,21 @@ async function start() {
   gl.setPixelRatio(Math.min(devicePixelRatio || 1,1.65));
   gl.outputColorSpace = T.SRGBColorSpace;
   gl.toneMapping = T.ACESFilmicToneMapping;
-  gl.toneMappingExposure = 1.15;
+  gl.toneMappingExposure = 1.04;
   gl.domElement.setAttribute("aria-hidden","true");
   const scene = new T.Scene();
   const camera = new T.OrthographicCamera(-2,2,2,-2,.1,50);
-  scene.add(new T.HemisphereLight(0xe1f5ff,0x647082,2.05));
-  for (const [x,y,z,c,i] of [[3.4,6,4,0xffe4cc,2.6],[-3,4,1,0xb3d6ff,1.4],[1,4,-3,0x78bdff,2.3]]) {
+  scene.add(new T.HemisphereLight(0xe1ebf3,0x77717c,1.65));
+  for (const [x,y,z,c,i] of [[-2.7,5,4,0xffe3cf,2.6],[2,3,2,0xc8c5ee,.83],[-3,3,-2,0x42ffda,3.2],[3,4,-2,0xd79bff,2.2]]) {
     const light = new T.DirectionalLight(c,i);light.position.set(x,y,z);scene.add(light);
   }
   const matte = (color,roughness=.8,metalness=0) => new T.MeshStandardMaterial({color,roughness,metalness});
-  const skin = matte(0xbc7e56), skinShadow = matte(0x9a603d);
-  const jacket = matte(0x233c66,.83), seam = matte(0x132745), lapel = matte(0x39547d);
+  const skin = matte(0xbc7e56);
+  const jacket = matte(0x182938,.91), seam = matte(0x101b28);
   const shirt = matte(0xe2e9e8), jeans = matte(0x192b48), boots = matte(0x131d2a);
-  const hair = [matte(0x201a19,.66),matte(0x281f1d,.65),matte(0x312522,.62),matte(0x1a1818,.68)];
+  const hair = matte(0x211d20,.58);
   const orbitMaterial = new T.MeshBasicMaterial({color:0xe5f8f5,transparent:true,opacity:.37,depthWrite:false});
-  const accent = matte(0xc1e57d,.57,.06);
+  const accent = matte(0x72e2cb,.57,.06);
   const base = matte(0x57718d,.7,.15);
   const baseEdge = matte(0x708ba6,.57,.17);
   const sphere = new T.SphereGeometry(1,24,16);
@@ -57,12 +57,6 @@ async function start() {
     const m=add(parent,new T.CylinderGeometry(bottom,top,d.length(),20,1),mat,p.x,p.y,p.z);
     m.scale.z=depth;m.quaternion.setFromUnitVectors(vec(0,1,0),d.normalize());return m;
   }
-  function ribbon(parent,mat,points,depth=.025) {
-    const shape = new T.Shape();
-    points.forEach(([x,y],i)=>i?shape.lineTo(x,y):shape.moveTo(x,y));
-    shape.closePath();
-    return add(parent,new T.ExtrudeGeometry(shape,{depth,bevelEnabled:true,bevelSize:.012,bevelThickness:.01,bevelSegments:2}),mat);
-  }
   const stage = group(scene);
   add(stage,new T.CylinderGeometry(1.19,1.27,.14,64),base,0,-.08,0);
   add(stage,new T.CylinderGeometry(1.19,1.19,.029,64),baseEdge,0,.003,0);
@@ -80,19 +74,32 @@ async function start() {
   const shadow = add(stage,new T.CircleGeometry(.83,48),new T.MeshBasicMaterial({color:0x233b55,opacity:.21,transparent:true,depthWrite:false}),0,.022,0);
   shadow.rotation.x=-Math.PI/2;shadow.scale.y=.62;
   const figure = group(scene,0,.04,0), torso = group(figure,0,1.82,0);
-  const chest = oval(torso,jacket,0,.46,0,.72,.67,.31);
-  oval(torso,jacket,0,.12,0,.54,.37,.285);
-  oval(torso,seam,0,-.08,0,.52,.18,.27);
-  const tee = ribbon(torso,shirt,[[-.23,.98],[-.123,.74],[.025,.60],[.19,.79],[.23,.97]]);
-  tee.position.z=.235;
-  for(const side of [-1,1]){
-    const l = ribbon(torso,lapel,[[side*.25,.96],[side*.47,.77],[side*.34,.57],[side*.36,.47],[side*.07,.26],[side*.15,.57]]);
-    l.position.z=.265;
-    oval(torso,jacket,side*.54,.74,-.015,.22,.23,.28);
+  // A single continuous shoulder line keeps the fabric smooth as the head turns.
+  const sweaterProfile = [
+    [.45,-.16,.25], [.53,-.11,.27], [.55,.03,.28], [.58,.39,.30],
+    [.66,.63,.31], [.69,.73,.29], [.63,.82,.265], [.47,.90,.22],
+    [.28,.98,.18], [.225,1.015,.17]
+  ].map(point=>vec(...point));
+  const outline = new T.CatmullRomCurve3(sweaterProfile);
+  const rings=52, sides=80, positions=[], triangles=[];
+  for(let row=0; row<=rings; row++) {
+    const section=outline.getPoint(row/rings);
+    for(let column=0; column<sides; column++) {
+      const angle=column*2*Math.PI/sides;
+      positions.push(section.x*Math.sin(angle),section.y,section.z*Math.cos(angle));
+      if(row<rings) {
+        const current=row*sides+column, next=row*sides+(column+1)%sides;
+        triangles.push(current,next,current+sides,next,next+sides,current+sides);
+      }
+    }
   }
-  for(const y of [.065,.22])oval(torso,accent,.087,y,.285,.029,.029,.015);
-  oval(torso,skin,0,1.035,.014,.214,.29,.205);
-  oval(torso,skinShadow,0,.942,.153,.163,.106,.104);
+  const sweater=new T.BufferGeometry();
+  sweater.setAttribute("position",new T.Float32BufferAttribute(positions,3));
+  sweater.setIndex(triangles);sweater.computeVertexNormals();
+  add(torso,sweater,jacket);
+  oval(torso,skin,0,1.12,0,.202,.285,.186);
+  const collar = add(torso,new T.CylinderGeometry(.222,.238,.07,64),seam,0,1.015,0);
+  collar.scale.z=.82;
   const legs=[];
   for(const side of [-1,1]){
     const leg=group(figure,side*.265,1.82,.012);legs.push(leg);
@@ -104,10 +111,11 @@ async function start() {
     oval(leg,boots,side*.085,-1.58,.025,.142,.147,.164);
   }
   const arms=[];
+  const sleeveShape=[ [.13,-.59],[.144,-.55],[.168,-.39],[.19,-.22],[.191,-.13],[.186,-.065],[.155,0],[.101,.043],[.002,.065] ];
+  const sleeveGeometry=new T.LatheGeometry(sleeveShape.map(([radius,y])=>new T.Vector2(radius,y)),48);
   for(const side of [-1,1]){
     const upper=group(torso,side*.56,.78,.002);
-    oval(upper,jacket,0,-.10,0,.207,.26,.229);
-    limb(upper,jacket,[0,-.10,0],[0,-.57,0],.194,.139,1.04);
+    add(upper,sleeveGeometry,jacket).scale.z=1.1;
     const lower=group(upper,0,-.56,0);
     oval(lower,jacket,0,-.017,0,.144,.144,.151);
     limb(lower,jacket,[0,-.015,0],[0,-.46,.019],.142,.102,1.02);
@@ -125,29 +133,27 @@ async function start() {
   const head = group(neck,0,.455,.018);
   const animateFace = sculptFace(head);
 
-  const capGeo = new T.SphereGeometry(1,40,24,0,Math.PI*2,0,Math.PI*.65);
-  const cap = add(head,capGeo,hair[0],0,.144,-.108);
-  cap.scale.set(.505,.526,.474);
-  for(const side of [-1,1]){
-    oval(head,hair[0],side*.391,.23,-.039,.12,.28,.214).rotation.z=-side*.18;
-    oval(head,hair[3],side*.421,.08,-.036,.062,.18,.154).rotation.z=-side*.08;
+  // Shape the hairline and swept ridges on one surface, with a longer cut at the back.
+  const hairGeo = new T.PlaneGeometry(1,1,180,76);
+  const points = hairGeo.attributes.position;
+  for(let i=0;i<points.count;i++) {
+    const u=hairGeo.attributes.uv.getX(i), v=hairGeo.attributes.uv.getY(i);
+    const azimuth=u*Math.PI*2;
+    const forward=Math.sin(azimuth), side=-Math.cos(azimuth);
+    const frontWeight=Math.max(0,forward);
+    const temple=Math.exp(-Math.pow((Math.abs(side)-.94)/.095,2));
+    const hairline=-.055+.42*frontWeight+.14*Math.min(0,forward)-.08*temple+.04*side*frontWeight;
+    const height=mix(hairline,.604,Math.sin(v*Math.PI/2));
+    const point=scalpPoint(side,forward,height);
+    const sweep=azimuth+1.15*v+.22*Math.sin(3*v+azimuth);
+    const volume=Math.pow(Math.max(0,Math.sin(Math.PI*v)),.72);
+    const ridge=.019*Math.cos(13*sweep)+.007*Math.cos(24*sweep+.5);
+    const radius=(.057+ridge+.062*frontWeight)*volume+.004*(1-v);
+    const lift=.093*v+(.070+.07*side)*frontWeight*volume;
+    points.setXYZ(i,point.x+side*radius+.035*v, height+lift, point.z+forward*radius);
   }
-  // Sweep the front locks in one direction and stagger the crown for a less uniform silhouette.
-  const locks=[
-    [-.31,.40,.217,.185,.132,.188,.48],[-.235,.498,.241,.212,.151,.174,.36],
-    [-.095,.524,.258,.242,.161,.193,.27],[.062,.543,.253,.235,.171,.179,.20],
-    [.237,.539,.22,.225,.172,.191,.20],[.355,.437,.16,.137,.165,.159,.37],
-    [-.19,.565,.066,.219,.143,.205,.07],[.011,.602,.073,.231,.139,.213,.16],
-    [.192,.598,.043,.211,.146,.215,.28],[.351,.506,-.037,.154,.162,.210,.37],
-    [-.347,.414,-.011,.134,.151,.209,.38]
-  ];
-  locks.forEach(([x,y,z,a,b,c,r],i)=>{const m=oval(head,hair[i%hair.length],x,y,z,a,b,c);m.rotation.z=r;m.rotation.y=-.16+i*.025;});
-  const strandMat=matte(0x3f2e28,.73);
-  for(let i=0;i<9;i++){
-    const x=-.24+i*.065, y=.494+.06*Math.sin(i*Math.PI/11);
-    const strand=oval(head,strandMat,x,y+.025,.349+.045*Math.cos(i/5),.111,.011,.037);
-    strand.rotation.z=.42-i*.026;strand.rotation.y=-.25;
-  }
+  hairGeo.computeVertexNormals();
+  add(head,hairGeo,hair);
 
   let targetX=0,targetY=0,x=0,y=0,wide=false,framing=0,expression="neutral",waveAt=-99,enabled=true,visible=true,frame=0;
   let smile=0,intent=0;
@@ -155,7 +161,7 @@ async function start() {
     const {width,height}=viewport.getBoundingClientRect();
     if(width<1||height<1)return;
     gl.setSize(width,height,false);
-    if(!frame)frame=requestAnimationFrame(render);
+    requestRender();
   }
   function orbit(clientX,clientY) {
     if(reduced.matches)return;
@@ -168,66 +174,88 @@ async function start() {
     expression=next;viewport.dataset.expression=next;
     controls.querySelectorAll("[data-expression]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.expression===next)));
     feedback.textContent=({neutral:"Neutral expression.",smile:"Avatar is smiling.",focus:"Avatar is focused."})[next];
+    requestRender();
   }
   gl.domElement.addEventListener("webglcontextlost",e=>{e.preventDefault();enabled=false;gl.domElement.hidden=true;useStatic();});
-  gl.domElement.addEventListener("webglcontextrestored",()=>location.reload(),{once:true});
+  gl.domElement.addEventListener("webglcontextrestored",()=>{
+    enabled=true;gl.domElement.hidden=false;fallback.hidden=true;controls.hidden=false;
+    viewport.dataset.mode="3d";viewport.tabIndex=0;
+    viewport.setAttribute("aria-label","Interactive portrait of Revanth");
+    viewport.setAttribute("aria-describedby","avatar-instructions");
+    layout();
+  });
   addEventListener("pointermove",e=>{if(e.pointerType==="mouse"||e.pointerType==="pen")orbit(e.clientX,e.clientY);},{passive:true});
   viewport.addEventListener("pointerdown",e=>{if(e.pointerType==="touch")orbit(e.clientX,e.clientY);},{passive:true});
   viewport.addEventListener("pointermove",e=>{if(e.pointerType==="touch")orbit(e.clientX,e.clientY);},{passive:true});
-  const reset=()=>{targetX=0;targetY=0;};
+  const reset=()=>{targetX=0;targetY=0;requestRender();};
   document.documentElement.addEventListener("pointerleave",reset);
   for(const event of ["pointerup","pointercancel"])viewport.addEventListener(event,e=>{if(e.pointerType==="touch")reset();});
   viewport.addEventListener("keydown",e=>{
     if(e.key==="Home"||e.key==="Escape"){e.preventDefault();reset();return;}
     const keys={ArrowLeft:[-.25,0],ArrowRight:[.25,0],ArrowUp:[0,-.25],ArrowDown:[0,.25]};
-    const d=keys[e.key];if(!d)return;e.preventDefault();targetX=clamp(targetX+d[0],-1,1);targetY=clamp(targetY+d[1],-1,1);
+    const d=keys[e.key];if(!d)return;e.preventDefault();targetX=clamp(targetX+d[0],-1,1);targetY=clamp(targetY+d[1],-1,1);requestRender();
   });
   controls.querySelectorAll("[data-expression]").forEach(b=>b.addEventListener("click",()=>pick(b.dataset.expression)));
-  document.getElementById("wave").addEventListener("click",()=>{waveAt=performance.now()/1000;pick("smile");feedback.textContent="Hey, glad you are here! The avatar waves.";});
+  let waveTimer;
+  document.getElementById("wave").addEventListener("click",()=>{
+    waveAt=performance.now()/1000;pick("smile");feedback.textContent="The avatar waves.";
+    clearTimeout(waveTimer);
+    if(reduced.matches)waveTimer=setTimeout(requestRender,2650);
+  });
   document.getElementById("view-toggle").addEventListener("click",e=>{
     wide=!wide;e.currentTarget.setAttribute("aria-pressed",String(wide));
     e.currentTarget.firstChild.textContent=wide?"Portrait ":"Full body ";
     viewport.dataset.view=wide?"full":"portrait";feedback.textContent=wide?"Full body view.":"Portrait view.";
+    requestRender();
   });
+  function requestRender(){
+    if(enabled&&visible&&!document.hidden&&!frame)frame=requestAnimationFrame(render);
+  }
+  reduced.addEventListener("change",requestRender);
+  document.addEventListener("visibilitychange",requestRender);
   function render(ms){
-    frame=0;if(!enabled||!visible)return;
+    frame=0;if(!enabled||!visible||document.hidden)return;
     const time=ms/1000, rm=reduced.matches;
     x=mix(x,targetX,rm?1:.085);y=mix(y,targetY,rm?1:.085);
     framing=mix(framing,wide?1:0,rm?1:.095);
     const a=viewport.clientWidth/Math.max(viewport.clientHeight,1);
-    const h=mix(1.21,2.33,framing);
+    const h=mix(Math.max(1.01,.67/a),Math.max(2.33,1.34/a),framing);
     camera.top=h;camera.bottom=-h;camera.left=-h*a;camera.right=h*a;camera.updateProjectionMatrix();
-    const yc=mix(3.32,2.12,framing);
+    const yc=mix(3.35,2.12,framing);
     camera.position.set(0,yc+.15,8.2);camera.lookAt(0,yc,0);
     const idle=rm?0:Math.sin(time*1.8);
     const waveTime=time-waveAt;
-    const strength=waveTime<2.65&&waveTime>=0 ? clamp(Math.min(waveTime*5,(2.65-waveTime)*3),0,1):0;
+    const strength=waveTime<2.65&&waveTime>=0 ? (rm?1:clamp(Math.min(waveTime*5,(2.65-waveTime)*3),0,1)):0;
     figure.rotation.y=x*.135;figure.rotation.z=-x*.025;
     torso.rotation.y=x*.10;torso.rotation.x=y*.07;torso.rotation.z=-x*.045;
     torso.position.y=1.82+idle*.012;
     neck.rotation.set(y*.31,x*.51,-x*.115+idle*.014);
+    halo.visible=framing>.85;
     halo.rotation.z=rm?0:time*.011;halo.position.x=-x*.055;
     const l=arms[0],r=arms[1];
     l.upper.rotation.z=-.169-x*.035;l.upper.rotation.x=y*.08;l.lower.rotation.x=-.11;
     r.upper.rotation.z=.169+x*.035+strength*1.76;r.upper.rotation.x=y*.08-strength*.17;
     r.lower.rotation.z=strength*(.57+(rm?0:.39*Math.sin(waveTime*12.5)));
     r.lower.rotation.x=-.12-strength*.14;r.hand.rotation.z=strength*(rm?-.13:-.15*Math.sin(waveTime*12.5));
-    smile=mix(smile,expression==="smile"?1:0,.15);
-    intent=mix(intent,expression==="focus"?1:0,.15);
+    smile=mix(smile,expression==="smile"?1:0,rm?1:.15);
+    intent=mix(intent,expression==="focus"?1:0,rm?1:.15);
     const b=time%5.6,blink=rm?0:Math.max(0,1-Math.abs(b-4.47)/.095);
     animateFace(smile,intent,blink,x,y);
     gl.render(scene,camera);
-    frame=requestAnimationFrame(render);
+    if(!rm)requestRender();
   }
   viewport.append(gl.domElement);
+  viewport.tabIndex=0;
+  viewport.setAttribute("aria-label","Interactive portrait of Revanth");
+  viewport.setAttribute("aria-describedby","avatar-instructions");
   viewport.dataset.mode="3d";viewport.dataset.face="geometry";viewport.dataset.expression="neutral";viewport.dataset.view="portrait";
   layout();
   new ResizeObserver(layout).observe(viewport);
   new IntersectionObserver(([entry])=>{
     visible=entry.isIntersecting;
-    if(visible&&!frame)frame=requestAnimationFrame(render);
+    if(visible)requestRender();
   },{rootMargin:"140px"}).observe(viewport);
-  fallback.setAttribute("hidden","");controls.hidden=false;status.textContent="LIVE / WEBGL";
+  fallback.setAttribute("hidden","");controls.hidden=false;
   help.textContent="Move your pointer, drag on touch, or use the arrow keys in the viewer.";
 }
 

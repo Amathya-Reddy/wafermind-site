@@ -1,43 +1,47 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Moments, a personal portfolio and interactive portrait.">
-<meta name="theme-color" content="#0d1015"><title>Moments | Personal portfolio</title>
-<link rel="stylesheet" href="assets/style.css">
-<script defer src="assets/profile.js"></script><script defer src="assets/portrait.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101319">
+<meta name="description" content="Revanth Amathya Reddy, an electronics engineering student working on semiconductor devices and nanoscale transport.">
+<title>Revanth Amathya Reddy | Wafermind</title>
+<link rel="stylesheet" href="assets/style.css?v=3">
+<script type="module" src="assets/avatar.js?v=3"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="wrap header"><a class="wordmark" href="#home" aria-label="Moments, home"><span class="mark" aria-hidden="true">M</span><span data-name>Moments</span></a><nav aria-label="Main"><a href="#portrait">The portrait</a><a href="#about">About</a></nav></header>
-<main class="wrap" id="main">
-<section class="hero" id="home" aria-labelledby="hero-title">
-<div class="intro">
-<p class="eyebrow"><span></span> PERSONAL PORTFOLIO <i></i> 001</p>
-<h1 id="hero-title">Hi, I’m<br><em data-name>Moments.</em></h1>
-<p class="lead" id="intro-copy">A little introduction, with a portrait that moves with you.</p>
-<a class="cta" href="#portrait">Try the portrait <span aria-hidden="true">↗</span></a>
+<header class="shell top"><a class="brand" href="#main"><svg viewBox="0 0 32 32" width="31" height="31" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="none" stroke="currentColor"/><path d="M6 17h20M16 6v20M8 9l16 15M8 24L24 9" stroke="currentColor" stroke-width=".65"/><circle cx="16" cy="16" r="3" fill="currentColor"/></svg> Wafermind</a><nav aria-label="Navigation"><a href="#research">Research</a><a href="#experience">Experience</a><a href="#milestones">Milestones</a></nav></header>
+<main id="main">
+<section class="hero shell" aria-labelledby="title">
+<div class="intro"><p class="label"><span class="led"></span> ELECTRONICS &amp; DEVICE RESEARCH</p><h1 id="title">Revanth<br>Amathya <em>Reddy.</em></h1><p class="lead">I study how materials and device physics shape the next generation of computing, from resistive switching to CMOS and nanoscale transport.</p><a class="cta" href="#research">Explore the research <span aria-hidden="true">↘</span></a></div>
+<figure class="avatar-card" aria-labelledby="avatar-heading">
+<header class="instrument"><h2 id="avatar-heading">INTERACTIVE AVATAR</h2><span id="render-state" aria-live="polite">PHOTO PREVIEW</span></header>
+<div class="viewport" id="avatar-scene" aria-label="3D avatar viewer" tabindex="0" aria-describedby="avatar-instructions">
+<div class="reticle" aria-hidden="true"></div><span class="fig" aria-hidden="true">FIG. 01</span>
+<img id="avatar-fallback" src="assets/portrait.png" alt="Portrait of Revanth Amathya Reddy" width="1132" height="1390" fetchpriority="high">
 </div>
-<figure class="portrait" id="portrait">
-<div class="card">
-<div class="card-top"><span>LIVE PORTRAIT</span><span class="counter">FIG. 01</span></div>
-<div class="stage" id="stage">
-<svg class="clip-def" aria-hidden="true" width="0" height="0"><defs><clipPath id="subject" clipPathUnits="objectBoundingBox"><path d="M0,.686 L.301,.576 L.358,.533 L.355,.493 Q.331,.467 .319,.443 Q.284,.453 .262,.400 Q.242,.359 .263,.333 L.253,.281 L.246,.201 Q.259,.158 .313,.129 Q.350,.080 .431,.072 Q.510,.045 .566,.071 Q.604,.045 .633,.070 Q.704,.084 .740,.122 Q.776,.153 .759,.205 Q.760,.271 .716,.335 Q.739,.345 .720,.399 Q.706,.445 .668,.443 L.637,.507 L.641,.536 L.713,.584 L1,.688 V1 H0 Z"/></clipPath></defs></svg>
-<div class="field" aria-hidden="true"><div class="rings"></div><span class="cross top-cross">+</span><span class="cross bottom-cross">+</span></div>
-<div class="rig" id="rig">
-<img class="subject" src="assets/portrait.png" alt="Portrait of Moments" width="1132" height="1390" fetchpriority="high">
+<div class="controls" id="avatar-controls" hidden>
+<div role="group" aria-label="Avatar expressions"><button type="button" data-expression="neutral" aria-pressed="true">Neutral</button><button type="button" data-expression="smile" aria-pressed="false">Smile</button><button type="button" data-expression="focus" aria-pressed="false">Focus</button><button id="wave" type="button">Wave</button></div>
+<button class="view-toggle" id="view-toggle" type="button" aria-pressed="false">Full body <span aria-hidden="true">⤢</span></button>
 </div>
-<div class="live-label" aria-hidden="true"><span></span> INTERACTIVE</div>
-</div>
-<figcaption class="card-bottom"><span>Move your pointer or drag to tilt.</span><button class="hello" id="hello" type="button" aria-pressed="false">Say hi <span aria-hidden="true">↗</span></button></figcaption>
-</div>
-<p class="message" id="greeting" role="status"></p>
-</figure>
-</section>
-<section class="about" id="about" aria-labelledby="about-title">
-<p class="eyebrow"><span></span> 01 / ABOUT</p><div><h2 id="about-title">Behind the portrait.</h2><p id="about-copy">This is my corner of the web. The interactive portrait is the first thing I’m sharing here.</p><a id="contact-link" class="cta" hidden>Get in touch <span aria-hidden="true">↗</span></a></div>
-</section>
-<section class="about" id="work" aria-labelledby="work-title" hidden><p class="eyebrow"><span></span> 02 / WORK</p><div><h2 id="work-title">Selected work.</h2><ul id="work-list"></ul></div></section>
+<figcaption id="avatar-instructions">A photo is shown if 3D is unavailable.</figcaption><p class="sr" id="avatar-feedback" role="status"></p>
+</figure></section>
+<section class="shell band" id="research"><div class="section-head"><p class="label">01 / RESEARCH</p><h2>From materials to devices.</h2></div>
+<div class="research-grid">
+<article><p class="tag">ONGOING · TCAD</p><h3>How HfO₂ memristors switch</h3><p>Building a physics-based model that connects oxygen-vacancy filament evolution to device-level electrical behavior in Synopsys Sentaurus.</p></article>
+<article><p class="tag">2026 · CHARACTERIZATION</p><h3>Charge transport in MXene devices</h3><p>Measured six resistive-switching device architectures and compared possible transport mechanisms using current–voltage analysis.</p></article>
+<article><p class="tag">2026 · FIRST PRINCIPLES</p><h3>Electronic structure of Nb₂CO₂</h3><p>Used density functional theory in Quantum ESPRESSO to study structural stability and electronic properties.</p></article>
+<article><p class="tag">2026 · DEVICE SIMULATION</p><h3>CMOS from process to performance</h3><p>Simulated fabrication steps and extracted device characteristics including threshold voltage, carrier profiles, and electric fields.</p></article>
+</div></section>
+<section class="shell band" id="experience"><div class="section-head"><p class="label">02 / EXPERIENCE</p><h2>In the lab.</h2></div>
+<div class="history">
+<article><p class="tag">MAY–JUL 2026</p><div><h3>IIT Hyderabad · Research intern</h3><p>Electrical characterization and transport analysis of memristive devices.</p></div></article>
+<article><p class="tag">JUN 2026</p><div><h3>BITS Pilani, Hyderabad · Summer research</h3><p>Hands-on exposure to cleanroom fabrication, thin-film deposition, and AFM characterization.</p></div></article>
+<article><p class="tag">EXPECTED 2027</p><div><h3>RGUKT Basar · B.Tech, Electronics &amp; Communication</h3><p>Research interests: semiconductor physics, nanoscale transport, computational materials, and fabrication.</p></div></article>
+</div></section>
+<section class="shell band" id="milestones"><div class="section-head"><p class="label">03 / MILESTONES</p><h2>Selected achievements.</h2></div><div class="awards"><article><span aria-hidden="true">01</span><h3>Academic Silver Medal</h3><p>Second-highest CGPA in Electronics and Communication Engineering at RGUKT Basar.</p></article><article><span aria-hidden="true">02</span><h3>GATE EC 2026</h3><p>All India Rank 2,389 in Electronics and Communication Engineering.</p></article></div></section>
 </main>
-<footer class="wrap footer"><span><span data-name>Moments</span> · Personal portfolio</span><a href="#home">Back to top ↑</a></footer>
-</body></html>
+<footer class="shell foot"><span>Wafermind · Revanth Amathya Reddy</span><div><a href="https://github.com/Amathya-Reddy">GitHub ↗</a><a href="#main">Top ↑</a></div></footer>
+</body>
+</html>

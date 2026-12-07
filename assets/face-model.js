@@ -36,7 +36,8 @@ export function scalpPoint(side, forward, height) {
   const x=section[0]*side;
   return P(x,height,forward>=0?front(x,height,section):section[2]*forward);
 }
-const flesh=new T.Color(0xb77e57),bronze=new T.Color(0x925c3e),cheek=new T.Color(0xc08061),warm=new T.Color(0xc58e65);
+const flesh=new T.Color(0xce9067),bronze=new T.Color(0xa06750),cheek=new T.Color(0xd98b71),warm=new T.Color(0xe0a075);
+const fuzz=new T.Color(0x3c2821);
 const ball=new T.SphereGeometry(1,22,14);
 function ellipsoid(p,color,x,y,z,a,b,c){
   const m=new T.Mesh(ball,color);m.position.set(x,y,z);m.scale.set(a,b,c);p.add(m);return m;
@@ -62,6 +63,12 @@ export function sculptFace(head) {
       const color=flesh.clone().lerp(bronze,clamp((1-fr)*.41+Math.max(0,-y-.32)*.53,0,.5));
       color.lerp(cheek,fr*.43*(G((x-.266)/.115,(y+.113)/.113)+G((x+.266)/.115,(y+.113)/.113)));
       color.lerp(warm,fr*.49*G(x/.13,(y-.12)/.34));
+      if(isFront){
+        const chin=G(x/.128,(y+.479)/.099);
+        const jaw=Math.exp(-Math.pow((Math.abs(x)-(.26+(y+.36)*.35))/.074,2)-Math.pow((y+.355)/.099,2));
+        const noise=.92+.08*Math.sin(x*170)*Math.sin(y*163);
+        color.lerp(fuzz,clamp((.81*chin+.52*jaw)*noise,0,.94));
+      }
       v.push(x,y,z);colors.push(color.r,color.g,color.b);
       if(r<R){
         const a=r*S+j, next=r*S+(j+1)%S;
@@ -73,9 +80,9 @@ export function sculptFace(head) {
   surface.geometry.setAttribute("color",new T.Float32BufferAttribute(colors,3));
 
   const upperLid=mat(0x644131),lowerLid=mat(0xa86a47),eyeWhite=mat(0xe4dad0,.4);
-  const irisEdge=mat(0x30201c,.42),irisTint=mat(0x4c3023,.47),pupilMat=mat(0x171516,.32);
+  const irisEdge=mat(0x30201c,.42),irisTint=mat(0x673b25,.45),pupilMat=mat(0x171516,.32);
   const glint=new T.MeshBasicMaterial({color:0xfff6e7});
-  const browMat=mat(0x2e211c),browDetail=mat(0x443024);
+  const browMat=mat(0x291b19),browDetail=mat(0x392824);
   const nostril=mat(0x743f32),earInner=mat(0xa96847),earRim=mat(0xb77e57);
   const eyes=[];
   for(const side of [-1,1]){
@@ -84,11 +91,11 @@ export function sculptFace(head) {
     ellipsoid(head,earRim,side*.462,-.089,.066,.025,.042,.024);
     const nx=side*.073,ny=-.153;
     const hole=ellipsoid(head,nostril,nx,ny,front(nx,ny)+.004,.027,.012,.009);hole.rotation.z=side*.20;hole.rotation.x=.26;
-    const cx=side*.177,cy=.072,eye=new T.Group();eye.position.set(cx,cy,0);head.add(eye);
+    const cx=side*.184,cy=.074,eye=new T.Group();eye.position.set(cx,cy,0);head.add(eye);
     const B=48,eyePts=[0,0,front(cx,cy)+.054],eyeFaces=[],up=[],low=[];
     for(let i=0;i<=B;i++){
-      const t=i*Math.PI*2/B,ex=Math.cos(t)*.113;
-      const ey=(i<=B/2?.050:.036)*Math.sin(t)+side*ex*.108;
+      const t=i*Math.PI*2/B,ex=Math.cos(t)*.120;
+      const ey=(i<=B/2?.075:.052)*Math.sin(t)+side*ex*.108;
       const z=front(cx+ex,cy+ey)+.017;
       eyePts.push(ex,ey,z);
       if(i<B)eyeFaces.push(0,i+1,i+2);
@@ -99,9 +106,9 @@ export function sculptFace(head) {
     // The iris and pupil are raised 3D geometry, jointly positioned by the gaze controller.
     const gaze=new T.Group();eye.add(gaze);
     const irisZ=front(cx,cy)+.058;
-    ellipsoid(gaze,irisEdge,0,.001,0,.047,.041,.014);
-    ellipsoid(gaze,irisTint,0,.001,.009,.039,.036,.010);
-    ellipsoid(gaze,pupilMat,0,.001,.017,.024,.026,.007);
+    ellipsoid(gaze,irisEdge,0,.001,0,.057,.058,.017);
+    ellipsoid(gaze,irisTint,0,.001,.009,.050,.050,.011);
+    ellipsoid(gaze,pupilMat,0,.001,.017,.033,.035,.008);
     ellipsoid(gaze,glint,-.012,.015,.024,.008,.008,.003);
     ellipsoid(gaze,glint,.011,-.008,.024,.004,.004,.002);
     gaze.position.z=irisZ;
@@ -123,6 +130,12 @@ export function sculptFace(head) {
       line(brow,[P(a.x-.009*side,a.y-.006,a.z+.005),P(a.x+.007*side,a.y+.006,a.z+.007)],.0019,browDetail);
     }
     eyes.push({side,eye,gaze,irisZ,brow});
+    const moustache=[];
+    for(let k=0;k<=8;k++){
+      const t=k/8,x=side*(.013+.134*t),y=-.214+.019*Math.sin(Math.PI*t)-.037*t*t;
+      moustache.push(P(x,y,front(x,y)+.008));
+    }
+    line(head,moustache,.0074,browMat);
   }
 
   const mouthSize=34;
@@ -147,8 +160,8 @@ export function sculptFace(head) {
       m.visible=j!==3||smile>.45;
       for(let i=0;i<=mouthSize;i++){
         const t=i*2/mouthSize-1,fall=Math.max(0,1-t*t);
-        const x=t*(.155+smile*.022-focus*.008);
-        const center=-.278+(.017+smile*.05)*t*t+.003*t;
+        const x=t*(.148+smile*.045-focus*.008);
+        const center=-.294+(.017+smile*.075)*t*t+.003*t;
         const gap=(.006+smile*.044)*Math.pow(fall,.7);
         const hi=center+.43*gap,lo=center-.57*gap;
         const bow=.029*Math.pow(fall,.65)*(1-.26*G(t/.20,0));

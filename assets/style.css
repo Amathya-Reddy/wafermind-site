@@ -193,3 +193,8 @@ summary::-webkit-details-marker { display: none; }
   .brand img { width: 28px; height: 28px; }
 }
 @media (prefers-reduced-motion: reduce) { :root { scroll-behavior: auto; } }
+
+/* The avatar's pointing pose leads to this quick tour. */
+.hero-ask{display:inline-flex;align-items:center;gap:.38em;pointer-events:auto;margin-top:1.15rem;min-height:44px;padding:.53rem .85rem;border:1px solid #7de1cf66;border-radius:999px;background:#101d29e8;color:#b0f4e9;font-size:.84rem;line-height:1.25;text-decoration:none;position:relative;white-space:nowrap}
+.hero-ask:hover,.hero-ask:focus-visible{background:#1a313b;border-color:#a2e8dd;color:#f3fffd}
+@media(max-width:760px){.hero-ask{display:none}.viewer{left:0;right:0}}

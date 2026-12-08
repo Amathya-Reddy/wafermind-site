@@ -1,0 +1,54 @@
+/* Reuse the hero's WebGL viewport; never run two renderers or trap scrolling. */
+.founder-page #avatar-scene[data-mode="3d"] { cursor: grab; }
+.founder-page #avatar-scene[data-dragging="true"] { cursor: grabbing; }
+#avatar-roamer[hidden], #avatar-roamer [hidden] { display: none !important; }
+#avatar-roamer {
+  --avatar-width: clamp(105px, 12vw, 162px);
+  --avatar-height: clamp(146px, 18vw, 218px);
+  position: fixed;
+  z-index: 5;
+  inset: 0;
+  pointer-events: none;
+}
+#avatar-roamer .viewer {
+  inset: auto auto max(50px, calc(env(safe-area-inset-bottom) + 50px)) 0;
+  width: var(--avatar-width);
+  height: var(--avatar-height);
+  transform: translate3d(var(--avatar-x, 0px), 0, 0);
+  pointer-events: auto;
+  overflow: visible;
+  border-radius: 18px;
+}
+#avatar-roamer .viewer canvas { touch-action: pan-y; }
+.avatar-roamer-controls {
+  position: absolute;
+  display: flex;
+  gap: 4px;
+  left: max(10px, env(safe-area-inset-left));
+  bottom: max(8px, calc(env(safe-area-inset-bottom) + 4px));
+  background: #0e1a23ee;
+  border: 1px solid #466568;
+  padding: 3px;
+  border-radius: 10px;
+  pointer-events: auto;
+}
+.avatar-roamer-controls button {
+  min-height: 34px;
+  padding: 4px 8px;
+  color: #e6fff7;
+  font-size: .73rem;
+  font-weight: 630;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.avatar-roamer-controls button:hover, .avatar-roamer-controls button:focus-visible {
+  border-color: #8ae2cb;
+  background: #24424b;
+}
+.avatar-roamer-controls button:focus-visible { outline: 2px solid #b6fff0; }
+@media(max-width: 480px) {
+  #avatar-roamer { --avatar-width: 90px; --avatar-height: 124px; }
+  .avatar-roamer-controls button { min-height: 39px; }
+}

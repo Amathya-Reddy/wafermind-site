@@ -1,6 +1,6 @@
 import { locations } from './cemtoura-data.js';
 import { createTourAudio } from './cemtoura-audio.js?v=cinematic1';
-import { createFlight } from './semtoura-flight.js?v=silicon1';
+import { createFlight } from './semtoura-flight.js?v=field1';
 import { playBadgeConvergence } from './semtoura-badge.js';
 import { createTourSync } from './semtoura-sync.js?v=required1';
 
@@ -72,8 +72,41 @@ function refreshRoute() {
     if(i===picked)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');
   }
 }
+function syncFieldHotspots(location,unlocked){
+  const holder=$('field-hotspots');
+  if(!holder)return;
+  if(!unlocked){holder.replaceChildren();return;}
+  const key=location.id;
+  if(holder.dataset.stop!==key||!holder.childElementCount){
+    holder.dataset.stop=key;
+    holder.replaceChildren(...location.lessons.map((lesson,i)=>{
+      const b=make('button','field-hotspot',pad(i+1));
+      b.type='button';
+      b.title=lesson.title;
+      b.setAttribute('aria-label','Study: '+lesson.title);
+      b.addEventListener('click',()=>{
+        if(!canPlay()||locations[picked]!==location||!open(picked))return;
+        const detail=$('lesson-list').querySelectorAll('details.lesson')[i];
+        if(!detail)return;
+        detail.open=true;
+        detail.querySelector('summary').focus({preventScroll:false});
+      });
+      return b;
+    }));
+  }
+  [...holder.children].forEach((b,i)=>b.toggleAttribute('data-logged',reviewed(location,i)));
+}
+function projectFieldLabels(coords){
+  const nodes=$('field-hotspots')?.children;
+  coords.forEach((a,i)=>{
+    if(!nodes?.[i])return;
+    nodes[i].style.left=(a.x*100).toFixed(2)+'%';
+    nodes[i].style.top=(a.y*100).toFixed(2)+'%';
+  });
+}
 function showDossier({opening=null,focus=false}={}) {
   const l=locations[picked], flagged=statusOf(l,picked), unlocked=flagged!=='locked';
+  syncFieldHotspots(l,unlocked);
   const dossier=$('dossier');
   dossier.style.setProperty('--accent',l.color);
   $('station-index').textContent=pad(picked+1);
@@ -263,6 +296,7 @@ for(const b of document.querySelectorAll('[data-orbit]')){
 }
 function paintAccess() {
   const account=tour.status(), allowed=canPlay();
+  document.body.dataset.tourAccess=allowed?'play':'locked';
   const current=currentUrl();
   const routeUrl='account.html?next=tour'+(current===null?'':'&stop='+encodeURIComponent(locations[current].id));
   $('tour-account').textContent=account.user?'Account':'Sign in';
@@ -320,11 +354,11 @@ function setAccess(allowed) {
   });
   if(currentUrl()!==null)flight.direct(picked,{instant:true,silent:true});
   else if(location.hash==='#expedition')flight.direct(picked);
-  import('./cemtoura-world.js?v=silicon1').then(({createPlanet})=>{
+  import('./cemtoura-world.js?v=field1').then(({createPlanet})=>{
     if(generation!==playGeneration||!canPlay())return;
     planet=createPlanet(world,{
       locations,onSelect:i=>choose(i),onStatus:worldStatus,
-      onEncounter:info=>flight?.onEncounter(info)
+      onEncounter:info=>flight?.onEncounter(info),onProjection:projectFieldLabels
     });
     planet?.setOrbitPaused?.(hold.getAttribute('aria-pressed')==='true');
     planet?.setActive(picked,{instant:true});

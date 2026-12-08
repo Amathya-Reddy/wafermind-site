@@ -51,8 +51,8 @@ const skyLight=`
 vec3 air(vec3 V,vec3 ink){
  float sun=pow(max(0.,dot(V,normalize(vec3(-.47,.24,-1.)))),12.);
  float glow=exp(-abs(V.y+.09)*3.2);
- return mix(vec3(.041,.067,.105),vec3(.23,.34,.44),glow)
-        +sun*mix(vec3(.25,.42,.50),ink*.42,.22);
+ return mix(vec3(.28,.32,.34),vec3(.68,.64,.55),glow)
+        +sun*mix(vec3(.30,.26,.20),ink*.42,.22);
 }
 `;
 
@@ -84,11 +84,11 @@ void main(){
  float broad=n2(q*.21);
  float shin=pow(max(0.,dot(n,normalize(v+L))),mix(13.,64.,chips));
  float grazing=pow(1.-abs(dot(n,v)),4.);
- vec3 albedo=mix(vec3(.079,.103,.138),vec3(.35,.42,.48),broad*.66+chips*.23);
+ vec3 albedo=mix(vec3(.17,.18,.16),vec3(.49,.45,.37),broad*.66+chips*.23);
  albedo*=.83+flakes*.41-fault*.19;
  vec3 col=albedo*(.59+1.18*direct+.21*fill);
- col+=vec3(.44,.67,.79)*shin*(.09+flakes*.44)
-      +vec3(.15,.25,.33)*grazing*(.17+direct*.52);
+ col+=vec3(.74,.68,.56)*shin*(.09+flakes*.44)
+      +vec3(.26,.23,.19)*grazing*(.17+direct*.52);
  float groundPulse=exp(-length(vec2(vP.x*.92,(vP.z+7.3)*.70))*1.5);
  col+=ink*.29*groundPulse*max(.12,n.y);
  float fog=1.-exp(-length(cameraPosition-vP)*(.041+.021*exp(-max(vP.y,0.)*.40)));
@@ -108,7 +108,7 @@ void main(){
  vec3 v=normalize(vP-cameraPosition);
  vec3 c=air(v,ink);
  float strata=n2(v.xz*9.+v.y*12.)*.06+n2(v.xz*23.+v.y*24.)*.023;
- c+=strata*vec3(.69,.81,.97)*exp(-abs(v.y+.06)*5.);
+ c+=strata*vec3(.88,.81,.70)*exp(-abs(v.y+.06)*5.);
  gl_FragColor=vec4(c,presence);
 }
 `;
@@ -128,7 +128,7 @@ void main(){
  float brushing=.72+.28*n2(vec2(vP.x*83.+vP.z*55.,vP.y*8.));
  float rim=pow(1.-max(dot(N,V),0.),3.);
  float channel=clamp(1.-length((vP.xy-vec2(0.,1.48)))*1.7,0.,1.);
- vec3 metal=vec3(.095,.14,.19)*brushing*(.83+diffuse*1.11)+vec3(.30,.51,.65)*polish;
+ vec3 metal=vec3(.20,.19,.16)*brushing*(.83+diffuse*1.11)+vec3(.62,.58,.49)*polish;
  metal+=ink*(.18*rim+.56*channel)*(.74+.26*travel);
  gl_FragColor=vec4(metal,presence);
 }

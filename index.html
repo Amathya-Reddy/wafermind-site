@@ -8,10 +8,10 @@
   <link rel="canonical" href="https://wafermind.site/">
   <link rel="icon" href="assets/wafer.svg" type="image/svg+xml">
   <link rel="preload" href="assets/geist.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="assets/cemtoura.css?v=depth2">
-  <link rel="stylesheet" href="assets/semtoura-account.css?v=required1">
+  <link rel="stylesheet" href="assets/cemtoura.css?v=audit1">
+  <link rel="stylesheet" href="assets/semtoura-account.css?v=audit1">
   <script src="assets/site-redirect.js?v=2" defer></script>
-  <script type="module" src="assets/cemtoura.js?v=required1"></script>
+  <script type="module" src="assets/cemtoura.js?v=audit1"></script>
   <title>Semtoura · Wafermind Semiconductor Expedition</title>
 </head>
 <body>
@@ -49,7 +49,7 @@
           <div id="world" aria-label="3D planet. Drag to rotate; select a beacon to explore a location." hidden inert></div>
           <div class="view-label"><span>WM / CT–01</span><span id="view-label">Orbital survey</span></div>
           <div class="arrival" id="arrival" hidden><span id="arrival-sector"></span><strong id="arrival-name"></strong><button type="button" id="arrival-open">Study location <b aria-hidden="true">↘</b></button></div>
-          <div class="globe-legend" hidden><span id="globe-hint">Drag to orbit · Select a beacon</span><div class="rotation" aria-label="Rotate planet"><button type="button" aria-label="Rotate left" data-orbit="-1">‹</button><button type="button" aria-label="Rotate right" data-orbit="1">›</button></div></div>
+          <div class="globe-legend" hidden><span id="globe-hint">Drag to orbit · Select a beacon</span><div class="rotation" aria-label="Orbit controls"><button type="button" aria-label="Rotate left" data-orbit="-1">‹</button><button type="button" aria-label="Rotate right" data-orbit="1">›</button><button type="button" id="orbit-hold" aria-pressed="false">Hold orbit</button></div></div>
         </div>
         <div class="hero-telemetry">
           <div><span>MISSION</span><strong>Silicon to systems</strong></div>
@@ -69,10 +69,6 @@
       </div>
       <p class="route-note">Preview any location. To unlock the next lesson stop, log the lessons and pass the current stop’s check. The route is for learning; design, fabrication, and qualification overlap in industry.</p>
       <div class="dispatch cinematic-dispatch" id="dispatch" hidden>
-        <section class="route" aria-labelledby="route-title">
-          <div class="section-tag"><h3 id="route-title">Flight plan</h3><span id="route-total">11 STOPS</span></div>
-          <ol id="route-list"></ol>
-        </section>
         <section class="specimen-panel" id="specimen" aria-labelledby="specimen-title">
           <div class="specimen-label"><span id="specimen-code">LANDING LAB / 01</span><span id="specimen-state">STANDBY</span></div>
           <div id="specimen-view" class="specimen-view" data-engine="fallback">
@@ -82,7 +78,7 @@
           <div class="specimen-info"><h3 id="specimen-title">Wafer Lab specimen</h3><p id="specimen-copy"></p></div>
           <div class="specimen-toolbar" aria-label="Scene controls">
             <button class="button secondary" type="button" id="return-orbit">↑ Return to orbit</button>
-            <button class="button secondary" type="button" id="replay-encounter">↻ Replay encounter</button>
+            <button class="button secondary" type="button" id="replay-encounter" hidden>↻ Replay encounter</button>
             <button class="button secondary specimen-angle" type="button" data-inspect="-1" aria-label="Rotate specimen left" hidden>‹</button>
             <button class="button secondary specimen-angle" type="button" data-inspect="1" aria-label="Rotate specimen right" hidden>›</button>
           </div>
@@ -99,6 +95,10 @@
           </form>
           <p id="quiz-result" class="feedback" role="status" hidden></p>
           <button type="button" id="next-location" class="button primary" hidden>Fly to the next location <span aria-hidden="true">↗</span></button>
+        </section>
+        <section class="route" aria-labelledby="route-title">
+          <div class="section-tag"><h3 id="route-title">Flight plan</h3><span id="route-total">11 STOPS</span></div>
+          <ol id="route-list"></ol>
         </section>
       </div>
       <section class="award" aria-labelledby="award-title"><canvas id="badge-particles" aria-hidden="true" hidden></canvas>

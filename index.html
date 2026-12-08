@@ -8,9 +8,9 @@
   <link rel="canonical" href="https://wafermind.site/">
   <link rel="icon" href="assets/wafer.svg" type="image/svg+xml">
   <link rel="preload" href="assets/geist.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="assets/cemtoura.css">
+  <link rel="stylesheet" href="assets/cemtoura.css?v=cinematic1">
   <script src="assets/site-redirect.js?v=2" defer></script>
-  <script type="module" src="assets/cemtoura.js?v=2"></script>
+  <script type="module" src="assets/cemtoura.js?v=cinematic1"></script>
   <title>Semtoura · Wafermind Semiconductor Expedition</title>
 </head>
 <body>
@@ -64,10 +64,24 @@
         </div>
       </div>
       <p class="route-note">Preview any location. To unlock the next lesson stop, log the lessons and pass the current stop’s check. The route is for learning; design, fabrication, and qualification overlap in industry.</p>
-      <div class="dispatch" id="dispatch" hidden>
+      <div class="dispatch cinematic-dispatch" id="dispatch" hidden>
         <section class="route" aria-labelledby="route-title">
           <div class="section-tag"><h3 id="route-title">Flight plan</h3><span id="route-total">11 STOPS</span></div>
           <ol id="route-list"></ol>
+        </section>
+        <section class="specimen-panel" id="specimen" aria-labelledby="specimen-title">
+          <div class="specimen-label"><span id="specimen-code">LANDING LAB / 01</span><span id="specimen-state">STANDBY</span></div>
+          <div id="specimen-view" class="specimen-view" data-engine="fallback">
+            <div id="specimen-diagram" class="specimen-diagram" aria-hidden="true"></div>
+            <span class="specimen-grid" aria-hidden="true"></span>
+          </div>
+          <div class="specimen-info"><h3 id="specimen-title">Quartzreach specimen</h3><p id="specimen-copy"></p></div>
+          <div class="specimen-toolbar" aria-label="Scene controls">
+            <button class="button secondary" type="button" id="return-orbit">↑ Return to orbit</button>
+            <button class="button secondary" type="button" id="replay-encounter">↻ Replay encounter</button>
+            <button class="button secondary specimen-angle" type="button" data-inspect="-1" aria-label="Rotate specimen left" hidden>‹</button>
+            <button class="button secondary specimen-angle" type="button" data-inspect="1" aria-label="Rotate specimen right" hidden>›</button>
+          </div>
         </section>
         <section class="dossier" id="dossier" aria-labelledby="station-title">
           <div class="dossier-meta"><span id="station-index">01</span><span id="station-sector"></span><span id="station-state"></span></div>
@@ -83,7 +97,7 @@
           <button type="button" id="next-location" class="button primary" hidden>Fly to the next location <span aria-hidden="true">↗</span></button>
         </section>
       </div>
-      <section class="award" aria-labelledby="award-title">
+      <section class="award" aria-labelledby="award-title"><canvas id="badge-particles" aria-hidden="true" hidden></canvas>
         <div class="medallion" aria-hidden="true"><svg viewBox="0 0 54 54" width="54" height="54"><path d="m27 4 20 11v24L27 50 7 39V15zM17 23l10-7 10 7-10 15z"/><circle cx="27" cy="27" r="2.5"/></svg></div>
         <div><p class="eyebrow" id="award-state">ACHIEVEMENT LOCKED</p><h3 id="award-title">Silicon Pathfinder</h3><p id="award-copy">Clear every guided location to earn this badge. Your progress stays in this browser.</p>
         <a id="award-download" class="low-link" download="semtoura-silicon-pathfinder.svg" hidden>Download badge ↓</a></div>

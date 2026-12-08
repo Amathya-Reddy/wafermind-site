@@ -1,9 +1,9 @@
 import * as THREE from './vendor/three.module.min.js';
 
 const palette = {
-  base: 0x173a39, frame: 0x2b4654, steel: 0x638396, smoked: 0x243447,
-  silver: 0xb6d0d4, cream: 0xe2eee5, copper: 0xe99153, gold: 0xffba58,
-  mint: 0x53f0b7, violet: 0x857eeb, blue: 0x37aaff, dark: 0x101e2a,
+  base: 0x154b35, frame: 0x41484d, steel: 0x8f989d, smoked: 0x363941,
+  silver: 0xc7c7bd, cream: 0xe2eee5, copper: 0xc48054, gold: 0xcda55f,
+  mint: 0x7bb993, violet: 0x6d627d, blue: 0x4b5c72, dark: 0x101e2a,
 };
 const color = (name) => palette[name] ?? name;
 const clamp = (x) => Math.min(1, Math.max(0, x));
@@ -18,6 +18,50 @@ const group = (parent) => {
 const surface = (c, glow = 0) => new THREE.MeshStandardMaterial({
   color: color(c), roughness: .41, metalness: .29, emissive: color(c), emissiveIntensity: glow,
 });
+// Repeated physical details share geometry and draw calls, even on a mobile GPU.
+function arrayMesh(p,geometry,mat,points) {
+  if(!points.length)return;
+  const m=new THREE.InstancedMesh(geometry,typeof mat==='object'?mat:surface(mat),points.length);
+  const t=new THREE.Object3D();
+  points.forEach(([x,y,z,sx=1,sy=1,sz=1],i)=>{
+    t.position.set(x,y,z);t.scale.set(sx,sy,sz);t.updateMatrix();m.setMatrixAt(i,t.matrix);
+  });
+  p.add(m);return m;
+}
+function tiles(p,mat,pts){return arrayMesh(p,new THREE.BoxGeometry(1,1,1),mat,pts);}
+function metal(c,r=.32){return new THREE.MeshStandardMaterial({color:c,metalness:.68,roughness:r});}
+function solderField(p,w,d,cols,rows,y){
+  const pts=[];
+  for(let a=0;a<cols;a++)for(let b=0;b<rows;b++){
+    if(a===0 && b===0)continue;
+    pts.push([w*(a/(cols-1)-.5),y,d*(b/(rows-1)-.5)]);
+  }
+  arrayMesh(p,new THREE.SphereGeometry(Math.min(w/(cols-1),d/(rows-1))*.32,8,5),metal(0xb4b6ae),pts);
+}
+// Recessed socket heads have a dark hexagonal center, not a painted dot.
+function fasteners(p,coords,r=.043){
+  arrayMesh(p,new THREE.CylinderGeometry(r,r,.018,16),metal(0xc9c9c0),coords);
+  arrayMesh(p,new THREE.CylinderGeometry(r*.46,r*.46,.003,6),0x343638,coords.map(([x,y,z])=>[x,y+.01,z]));
+}
+function passives(p,coords,size=.10){
+ const ceramic=[], ends=[];
+ coords.forEach(([x,y,z])=>{
+   ceramic.push([x,y,z,size,.038,size*.52]);
+   for(const q of [-1,1])ends.push([x+q*size*.41,y+.001,z,size*.22,.041,size*.54]);
+ });tiles(p,0xb19c76,ceramic);tiles(p,metal(0xc1c1bb),ends);
+}
+function dieFace(p,w,d,y,variant=0){
+ const macros=[],cores=[],bus=[],pads=[];
+ for(let i=0;i<4;i++)for(let j=0;j<5;j++){
+   let x=(i-1.5)*w*.21,z=(j-2)*d*.163;
+   (i%3===variant%3?cores:macros).push([x,y,z,w*.19,.006,d*.146]);
+   for(let k=-2;k<=2;k++)bus.push([x+k*w*.027,y+.004,z,w*.004,.002,d*.13]);
+ }
+ for(let i=0;i<15;i++)for(const side of [-1,1])
+ pads.push([(i-7)*w*.059,y+.003,side*d*.456,w*.024,.008,d*.026]);
+ tiles(p,metal(0x59525e,.39),macros);tiles(p,metal(0x727a72,.38),cores);
+ tiles(p,metal(0xb29780,.30),bus);tiles(p,metal(0xc8a76a),pads);
+}
 const put = (parent, geo, mat, x = 0, y = 0, z = 0) => {
   const node = new THREE.Mesh(geo, typeof mat === 'object' ? mat : surface(mat));
   node.position.set(x, y, z);
@@ -54,16 +98,11 @@ function chip(p, w, d, c, x = 0, y = 0, z = 0) {
   const g = group(p); g.position.set(x,y,z);
   plate(g,w,.16,d,'dark');
   plate(g,w-.09,.062,d-.09,c,0,.105,0);
-  for (let i = -1; i <= 1; i++) {
-    box(g,w*.55,.012,.025,'silver',0,.143,i*d*.18);
-  }
+  dieFace(g,w-.10,d-.10,.141,x>0?1:0);
   return g;
 }
 function pinBed(p, w, d, x, z, y = -.13) {
-  const material = surface('gold', .05);
-  for (let i=-2;i<=2;i++) for(let j=-1;j<=1;j++) {
-    orb(p,.035,material,x+i*w*.17,y,z+j*d*.26);
-  }
+  const child=group(p);child.position.set(x,0,z);solderField(child,w*.90,d*.85,12,10,y);
 }
 function tinyWafer(p, r, x, y, z, n = 4) {
   const g = group(p); g.position.set(x,y,z);
@@ -71,11 +110,16 @@ function tinyWafer(p, r, x, y, z, n = 4) {
   disk(g,r-.027,.018,'violet',0,.054,0);
   band(g,r-.025,.012,'silver',0,.064,0);
   const die = r/(n+.5);
-  const m = [surface(0x5474a2),surface(0x547d86),surface(0x7664a1)];
-  for(let i=-n;i<=n;i++) for(let j=-n;j<=n;j++){
-    if((Math.abs(i)+.47)**2+(Math.abs(j)+.47)**2>(n+.45)**2) continue;
-    box(g,die*.86,.009,die*.86,m[(i+2*j+3*n)%3],i*die,.067,j*die);
+  const batches=[[],[],[]],lines=[];
+  for(let i=-n;i<=n;i++)for(let j=-n;j<=n;j++){
+    if((Math.abs(i)+.47)**2+(Math.abs(j)+.47)**2>(n+.45)**2)continue;
+    batches[(i+2*j+3*n)%3].push([i*die,.067,j*die,die*.97,.009,die*.96]);
+    for(let k=-1;k<=1;k++)lines.push([i*die+k*die*.21,.072,j*die,.002,.002,die*.75]);
   }
+  batches.forEach((pts,i)=>tiles(g,new THREE.MeshPhysicalMaterial({
+    color:[0x666587,0x57667d,0x776980][i],roughness:.21,metalness:.44,
+    iridescence:.75,iridescenceIOR:1.5,iridescenceThicknessRange:[160,390]
+  }),pts));tiles(g,metal(0x9c888e),lines);
   return {g,die};
 }
 
@@ -89,6 +133,8 @@ function stackbridge() {
     box(carrier,.09,.027,.19,'gold',i*.248,.13,1.012);
     box(carrier,.09,.027,.19,'gold',i*.248,.13,-1.012);
   }
+  solderField(carrier,3.42,1.99,21,13,-.13);
+  passives(carrier,Array.from({length:24},(_,i)=>[(i%12-5.5)*.245,.14,i<12?-.91:.91]));
   const bridge=group(object);
   plate(bridge,3.01,.145,1.80,'violet');
   plate(bridge,2.90,.018,1.69,'smoked',0,.080,0);
@@ -117,6 +163,7 @@ function signalRange() {
   plate(object,3.86,.20,2.52,'base',0,-.71,0);
   plate(object,3.54,.11,1.88,'frame',0,-.56,0);
   for(const z of [-.84,.84]) box(object,3.18,.07,.12,'silver',0,-.48,z);
+  fasteners(object,[-1.72,1.72].flatMap(x=>[-1.03,1.03].map(z=>[x,-.60,z])));
   const stage=group(object);
   disk(stage,1.29,.14,'steel',0,-.36,0);
   const {g:wafer,die}=tinyWafer(stage,1.20,0,-.27,0,4);
@@ -126,6 +173,13 @@ function signalRange() {
     box(stage,.061,.020,.056,padMat,x+i*die,padY-.010,z);
   }
   const head=group(object);
+  // Coax cables loop from the fixed carriage to the measurement head.
+  for(const x of [-.24,0,.24]){
+    const path=new THREE.CatmullRomCurve3([[x,1.11,-.75],[x+.06,1.32,-.65],[x+.10,1.32,-.34],[x+.07,1.06,-.24]].map(a=>new THREE.Vector3(...a)));
+    put(object,new THREE.TubeGeometry(path,16,.028,7,false),0x333332);
+  }
+  fasteners(head,[-.69,.69].flatMap(x=>[-.46,.46].map(z=>[x,.091,z])));
+  passives(head,Array.from({length:10},(_,i)=>[(i-4.5)*.102,.105,-.41]),.065);
   const contact = surface('mint',.12);
   plate(head,1.77,.17,1.25,'base');
   plate(head,1.17,.087,.86,'frame',0,-.105,0);
@@ -170,6 +224,14 @@ function stressforge(){
   box(object,2.28,.05,.055,'silver',ch,.84,.338);
   for(let i=-2;i<=2;i++) box(object,.16,.09,.028,heat,ch+i*.33,.68,-1.015);
   for(const x of [ch-.61,ch+.61]) box(object,.075,.041,2.00,'silver',x,-.433,.04);
+  // Rear circulation fan and punched grille in a brushed chamber liner.
+  const fan=group(object);fan.position.set(ch,.24,-1.013);fan.rotation.x=Math.PI/2;
+  disk(fan,.40,.025,0x414548,0,0,0);band(fan,.373,.018,'silver',0,.021,0);
+  for(let i=0;i<7;i++){const arm=group(fan);arm.rotation.y=i*Math.PI*2/7;
+    const blade=box(arm,.133,.02,.245,'steel',.06,.018,.17);blade.rotation.y=.44;}
+  disk(fan,.083,.05,'silver',0,.034,0);
+  tiles(fan,metal(0xb1b4b2),Array.from({length:11},(_,i)=>{const z=(i-5)*.062;
+    return [0,.052,z,2*Math.sqrt(.36**2-z*z),.013,.016];}));
   const rack=group(object);
   plate(rack,1.44,.09,.77,'frame',ch,-.353,0);
   for (const x of [ch-.64,ch+.64]) for (const z of [-.31,.31]){
@@ -221,6 +283,8 @@ function memoryDelta() {
   for(let i=-8;i<=8;i++) for(const z of [-.94,.94]){
     box(object,.081,.021,.097,'gold',i*.188,-.453,z);
   }
+  solderField(object,3.42,2.03,22,13,-.855);
+  passives(object,Array.from({length:20},(_,i)=>[(i%10-4.5)*.279,-.451,i<10?.79:-.79]),.106);
   const cpu=chip(object,1.18,1.36,b,-.87,-.36,0);
   for(const x of [-.21,.21]) for(const z of [-.29,.29]){
     plate(cpu,.22,.016,.26,'steel',x,.156,z);
@@ -233,6 +297,8 @@ function memoryDelta() {
     for(const x of [-.37,.37]) for(const z of [-.45,-.22,0,.22,.45]){
       box(level,.026,.025,.049,'gold',x,-.053,z);
     }
+    solderField(level,.79,.96,9,11,-.059);
+    dieFace(level,.87,1.0,.068,i);
     levels.push(level);
   }
   const leds=[];
@@ -306,7 +372,14 @@ function portSilicon(){
     box(object,.102,.049,.123,'steel',x+xo,-.397,z);
   }
   plate(object,.365,.049,.338,'dark',x,-.386,-.16);
-  const packetMat=surface('gold',.90);
+  // Plated through-holes, edge receptacle and an original board component layout.
+  passives(object,Array.from({length:12},(_,i)=>[x+(i%2?-.25:.25),-.392,-.49+Math.floor(i/2)*.105]),.077);
+  const holes=[[-.35,-.66],[.35,-.66],[-.35,.21],[.35,.21]];
+  holes.forEach(([dx,z])=>band(object,.032,.010,'gold',x+dx,-.401,z));
+  box(object,.32,.12,.16,'silver',x,-.36,-.65);
+  box(object,.24,.067,.01,'dark',x,-.36,-.734);
+  for(const st of stations)fasteners(object,[-.411,.411].map(q=>[st+q,-.522,.43]),.03);
+  const packetMat=metal(0x525768,.22);
   const packet=group(object);
   plate(packet,.22,.09,.22,packetMat);
   plate(packet,.154,.014,.154,'cream',0,.049,0);

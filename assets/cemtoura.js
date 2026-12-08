@@ -1,8 +1,8 @@
 import { locations } from './cemtoura-data.js';
 import { createTourAudio } from './cemtoura-audio.js?v=cinematic1';
-import { createFlight } from './semtoura-flight.js';
+import { createFlight } from './semtoura-flight.js?v=depth2';
 import { playBadgeConvergence } from './semtoura-badge.js';
-import { createTourSync } from './semtoura-sync.js';
+import { createTourSync } from './semtoura-sync.js?v=required1';
 
 const $ = id => document.getElementById(id);
 const tour = createTourSync();
@@ -11,10 +11,11 @@ const audio = createTourAudio();
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const indices = new Map(locations.map((l,i)=>[l.id,i]));
 const pad = n => String(n).padStart(2,'0');
-let soundOn = false, planet, flight, picked = 0;
+let soundOn = false, planet, flight, picked = 0, playOpen = false, playGeneration = 0;
 let data = tour.progress.state();
 let priorUid = tour.progress.uid, inLocalAction = false;
 let quizFeedback = '', lastHistoryHash = location.hash;
+const canPlay=()=>tour.status().user?.emailVerified===true && tour.progress.uid!==null;
 const primary = text => {
   const b = make('button','button primary',text);
   b.type='button';return b;
@@ -50,15 +51,12 @@ function renderProgress() {
   $('mission-progress').max=max;
   $('mission-progress').value=cleared;
   $('mission-progress').textContent=`${cleared} of ${max}`;
-  $('start').firstChild.textContent=finished?'View expedition log ':cleared||Object.keys(data.lessons).length?'Resume expedition ':'Begin expedition ';
+  if(playOpen)$('start').firstChild.textContent=finished?'View expedition log ':cleared||Object.keys(data.lessons).length?'Resume expedition ':'Begin expedition ';
   $('award-state').textContent=finished?'ACHIEVEMENT UNLOCKED':'ACHIEVEMENT LOCKED';
   $('award-title').closest('.award').dataset.earned=String(finished);
   const account = tour.status();
-  const status = account.user?.emailVerified ? ({synced:'Progress synced',syncing:'Syncing progress…',offline:'Offline • progress on this device',error:'Sync needs attention'}[account.phase]||'Account progress') :
-    account.user?'Verify email to sync progress':account.configured?'Sign in to sync progress':'Manage tour progress';
-  $('tour-sync-label').textContent=status;
-  $('tour-account').textContent=account.user?'Account':account.configured?'Sign in':'Account';
-  $('award-copy').textContent=finished?`You cleared ${max} locations and ${allLessons} guided lessons, from the starting wafer to the finished chip ecosystem.`:'Clear every guided location to earn this badge. '+(account.user&&account.phase==='synced'?'Your progress is saved to your account.':account.persistent?'Your progress is saved in this browser.':'This browser cannot save progress locally.');
+  $('tour-sync-label').textContent=({synced:'Progress synced',syncing:'Syncing progress…',offline:'Offline • progress on this device',error:'Sync needs attention'}[account.phase]||'Account progress');
+  $('award-copy').textContent=finished?`You cleared ${max} locations and ${allLessons} guided lessons, from the starting wafer to the finished chip ecosystem.`:'Clear every guided location to earn this badge. '+(account.phase==='synced'?'Your progress is saved to your account.':account.persistent?'Your progress will sync when connected.':'This browser cannot save progress locally.');
   const badge=$('award-download');
   badge.hidden=!finished;
   if(finished && !badge.hasAttribute('href')){
@@ -107,7 +105,7 @@ function showDossier({opening=null,focus=false}={}) {
       record.type='button'; record.disabled=reviewed(l,i);
       record.dataset.lesson=String(i);
       record.addEventListener('click',()=>{
-        if(!open(picked)||locations[picked]!==l||reviewed(l,i))return;
+        if(!canPlay()||!open(picked)||locations[picked]!==l||reviewed(l,i))return;
         inLocalAction=true;
         tour.progress.log(l.id,i);
         inLocalAction=false;
@@ -148,7 +146,7 @@ function showDossier({opening=null,focus=false}={}) {
 }
 function update({focus=false}={}){refreshRoute();renderProgress();showDossier({focus});}
 function choose(index,{historyMode='push',focus=false,quiet=false,scroll=true,replay=false}={}){
-  if(!Number.isInteger(index)||index<0||index>=locations.length)return;
+  if(!canPlay()||!Number.isInteger(index)||index<0||index>=locations.length)return;
   const moving=index!==picked;
   picked=index;quizFeedback='';
   if(historyMode==='push'){
@@ -169,28 +167,30 @@ function choose(index,{historyMode='push',focus=false,quiet=false,scroll=true,re
   }
 }
 function goToLog(e){
+  if(!canPlay())return;
   e?.preventDefault();
   choose(firstOpen(),{focus:e?.detail===0});
 }
 $('start').addEventListener('click',goToLog);
 $('return-orbit').addEventListener('click',()=>{
+  if(!canPlay())return;
   flight?.orbit();
   $('start').focus({preventScroll:true});
 });
-$('replay-encounter').addEventListener('click',()=>flight?.direct(picked,{replay:true,scroll:false}));
+$('replay-encounter').addEventListener('click',()=>{if(canPlay())flight?.direct(picked,{replay:true,scroll:false});});
 for(const b of document.querySelectorAll('[data-inspect]')){
-  b.addEventListener('click',()=>planet?.inspectBy?.(Number(b.dataset.inspect)*.30));
+  b.addEventListener('click',()=>{if(canPlay())planet?.inspectBy?.(Number(b.dataset.inspect)*.30);});
 }
 $('arrival-open').addEventListener('click',()=>choose(picked,{focus:true}));
 $('next-location').addEventListener('click',()=>{
-  if(!done(locations[picked]))return;
+  if(!canPlay()||!done(locations[picked]))return;
   if(picked===locations.length-1){$('award-title').scrollIntoView({block:'center'});$('award-download').focus({preventScroll:true});return;}
   choose(picked+1);
 });
 $('location-quiz').addEventListener('submit',e=>{
   e.preventDefault();
   const location=locations[picked];
-  if(!open(picked)||done(location)||!location.lessons.every((_,i)=>reviewed(location,i)))return;
+  if(!canPlay()||!open(picked)||done(location)||!location.lessons.every((_,i)=>reviewed(location,i)))return;
   const raw=new FormData(e.currentTarget).get('answer');
   if(raw===null)return;
   if(Number(raw)!==location.quiz.answer){
@@ -220,17 +220,20 @@ locations.forEach((l,i)=>{
   b.addEventListener('click',()=>choose(i,{focus:true}));
   li.append(b);$('route-list').append(li);
 });
-$('sound').hidden=false;
 $('sound').addEventListener('click',async()=>{
-  const b=$('sound');
+  if(!canPlay())return;
+  const b=$('sound'), generation=playGeneration;
   b.disabled=true;
-  soundOn=await audio.setEnabled(!soundOn);
+  const enabled=await audio.setEnabled(!soundOn);
+  if(generation!==playGeneration||!canPlay()){audio.setEnabled(false);b.disabled=false;return;}
+  soundOn=enabled;
   b.setAttribute('aria-pressed',String(soundOn));
   $('sound-label').textContent=soundOn?'Sound on':'Sound off';
   b.disabled=false;
   if(soundOn)audio.cue('open');
 });
 const onHistory=()=>{
+  if(!canPlay()){paintAccess();return;}
   if(lastHistoryHash===location.hash)return;
   lastHistoryHash=location.hash;
   const target=currentUrl();
@@ -241,6 +244,7 @@ addEventListener('popstate',onHistory);
 addEventListener('hashchange',onHistory);
 const stage=$('stage');
 const worldStatus = mode => {
+  if(!canPlay())return;
   flight?.onStatus(mode);
   document.querySelector('.globe-legend').hidden=false;
   document.querySelector('.rotation').hidden=mode!=='ready';
@@ -248,12 +252,89 @@ const worldStatus = mode => {
   $('globe-hint').textContent=mode==='ready'?'Drag to orbit · Select a beacon':'Use the flight plan below';
 };
 for(const b of document.querySelectorAll('[data-orbit]')){
-  b.addEventListener('click',()=>planet?.orbitBy(Number(b.dataset.orbit)*.44));
+  b.addEventListener('click',()=>{if(canPlay())planet?.orbitBy(Number(b.dataset.orbit)*.44);});
 }
-$('dispatch').hidden=false;
-update();
+function paintAccess() {
+  const account=tour.status(), allowed=canPlay();
+  const current=currentUrl();
+  const routeUrl='account.html?next=tour'+(current===null?'':'&stop='+encodeURIComponent(locations[current].id));
+  $('tour-account').textContent=account.user?'Account':'Sign in';
+  $('tour-account').href=allowed?'account.html':routeUrl;
+  $('start').href=allowed?'#expedition':routeUrl;
+  if(!allowed) {
+    $('start').firstChild.textContent=account.user?'Verify email to play ':'Sign in to play ';
+    $('hero-progress').textContent='Sign in to begin';
+  }
+}
+function setAccess(allowed) {
+  if(playOpen===allowed)return;
+  playOpen=allowed;
+  const generation=++playGeneration;
+  const section=$('expedition'), world=$('world');
+  const hadPlayFocus=section.contains(document.activeElement)||world.contains(document.activeElement)||document.activeElement===$('sound');
+  section.hidden=!allowed;
+  section.inert=!allowed;
+  world.hidden=!allowed;
+  world.inert=!allowed;
+  $('dispatch').hidden=!allowed;
+  $('sound').hidden=!allowed;
+  $('flight-plan-link').hidden=!allowed;
+  $('arrival').hidden=true;
+  if(!allowed){
+    flight?.destroy?.();
+    // Reset public stage even if the renderer was in flight and its canvas moved.
+    flight?.cancel?.();flight=null;planet?.destroy();planet=null;
+    if(world.parentElement!==stage)stage.prepend(world);
+    world.removeAttribute('style');
+    stage.dataset.engine='fallback';
+    $('view-label').textContent='Orbital survey';
+    document.querySelector('.globe-legend').hidden=true;
+    $('lesson-list').replaceChildren();
+    $('quiz-options').replaceChildren();
+    $('quiz-result').textContent='';
+    $('quiz-result').hidden=true;
+    $('award-download').hidden=true;
+    $('award-download').removeAttribute('href');
+    quizFeedback='';
+    soundOn=false;audio.setEnabled(false);
+    $('sound').setAttribute('aria-pressed','false');
+    $('sound-label').textContent='Sound off';
+    if(hadPlayFocus)$('start').focus();
+    return;
+  }
+  picked=currentUrl()??(location.hash==='#expedition'?firstOpen():0);
+  lastHistoryHash=location.hash;
+  stage.dataset.engine='loading';
+  update();
+  flight=createFlight({
+    world,stage,view:$('specimen-view'),specimen:$('specimen'),
+    locations,getPlanet:()=>planet,audio,reduced,
+  });
+  if(currentUrl()!==null)flight.direct(picked,{instant:true,silent:true});
+  else if(location.hash==='#expedition')flight.direct(picked);
+  import('./cemtoura-world.js?v=depth2').then(({createPlanet})=>{
+    if(generation!==playGeneration||!canPlay())return;
+    planet=createPlanet(world,{
+      locations,onSelect:i=>choose(i),onStatus:worldStatus,
+      onEncounter:info=>flight?.onEncounter(info)
+    });
+    planet?.setActive(picked,{instant:true});
+    flight?.sync();
+  }).catch(e=>{
+    if(generation!==playGeneration||!canPlay())return;
+    worldStatus('fallback');console.warn('Semtoura 3D view unavailable',e);
+  });
+}
+$('lesson-list').addEventListener('toggle',e=>{if(canPlay()&&e.target.open)flight?.settleForReading();},true);
+$('location-quiz').addEventListener('focusin',()=>{if(canPlay())flight?.settleForReading();});
 tour.subscribe(()=>{
-  const next=tour.progress.state(), uid=tour.progress.uid, switching=uid!==priorUid;
+  const next=tour.progress.state(), uid=tour.progress.uid;
+  const allowed=canPlay(), switching=uid!==priorUid;
+  paintAccess();
+  if(allowed!==playOpen){
+    data=next;priorUid=uid;setAccess(allowed);return;
+  }
+  if(!allowed)return;
   const changed=JSON.stringify(next)!==JSON.stringify(data);
   if(changed||switching){
     const previousDone=done(locations[picked]), previousOpen=open(picked);
@@ -263,8 +344,6 @@ tour.subscribe(()=>{
       const selectedAfter=data.lessons[locations[picked].id]||[];
       if(switching||previousDone!==done(locations[picked])||previousOpen!==open(picked)||
         JSON.stringify(selectedBefore)!==JSON.stringify(selectedAfter)){
-        // Background sync does not navigate, fly, scroll, play the award animation,
-        // reopen the quiz or dismiss an in-progress lesson in the same account.
         const panels=[...$('lesson-list').querySelectorAll('details')];
         const openPanels=switching?[]:panels.map((el,i)=>el.open?i:-1).filter(i=>i>=0);
         const oldActive=document.activeElement;
@@ -286,21 +365,5 @@ tour.subscribe(()=>{
   }
   if(!inLocalAction)renderProgress();
 });
+paintAccess();
 tour.start();
-flight=createFlight({
-  world:$('world'),stage,view:$('specimen-view'),specimen:$('specimen'),
-  locations,getPlanet:()=>planet,audio,reduced,
-});
-$('lesson-list').addEventListener('toggle',e=>{if(e.target.open)flight?.settleForReading();},true);
-$('location-quiz').addEventListener('focusin',()=>flight?.settleForReading());
-if(currentUrl()!==null)flight.direct(picked,{instant:true,silent:true});
-import('./cemtoura-world.js?v=cinematic1').then(({createPlanet})=>{
-  planet=createPlanet($('world'),{
-    locations,
-    onSelect:i=>choose(i),
-    onStatus:worldStatus,
-    onEncounter:info=>flight.onEncounter(info)
-  });
-  planet?.setActive(picked,{instant:true});
-  flight.sync();
-}).catch(e=>{worldStatus('fallback');console.warn('Semtoura 3D view unavailable',e);});

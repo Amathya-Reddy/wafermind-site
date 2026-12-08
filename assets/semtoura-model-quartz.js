@@ -3,6 +3,23 @@ import * as THREE from './vendor/three.module.min.js';
 const saturate=x=>Math.max(0,Math.min(1,x));
 const ease=x=>{x=saturate(x);return x*x*(3-2*x);};
 const mat = (color, metalness=.55, roughness=.28) => new THREE.MeshStandardMaterial({color,metalness,roughness});
+// A tiny HDR studio panorama: broad cleanroom ceiling panels and dark walls.
+// Kept procedural/offline so the polished wafer reflects *space* as it rotates.
+let studio;
+export function specimenStudio(){
+ if(studio)return studio;
+ const w=192,h=96,data=new Uint16Array(w*h*4);
+ for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+  const u=i/w,v=j/h;
+  const bar=(x,y,wx,wy)=>Math.exp(-Math.pow(Math.abs(Math.atan2(Math.sin((u-x)*6.283),Math.cos((u-x)*6.283))/6.283)/wx,8)-Math.pow((v-y)/wy,8));
+  const cool=2.45*bar(.21,.67,.080,.031)+1.65*bar(.72,.74,.125,.036),warm=1.40*bar(.50,.59,.034,.108);
+  const base=.11+.28*v+.12*Math.exp(-((v-.48)**2)/.004);let k=(j*w+i)*4;
+  for(const val of [base+cool*.90+warm,base+cool*.98+warm*.93,base+cool*1.10+warm*.82,1]) data[k++]=THREE.DataUtils.toHalfFloat(val);
+ }
+ studio=new THREE.DataTexture(data,w,h,THREE.RGBAFormat,THREE.HalfFloatType);
+ studio.mapping=THREE.EquirectangularReflectionMapping;studio.colorSpace=THREE.LinearSRGBColorSpace;
+ studio.minFilter=studio.magFilter=THREE.LinearFilter;studio.needsUpdate=true;return studio;
+}
 /* A polished, unprocessed wafer: no die streets or patterns on this specimen. */
 export function buildQuartzreach(){
   const object=new THREE.Group();object.name='Quartzreach — single-crystal silicon';
@@ -24,39 +41,40 @@ export function buildQuartzreach(){
   const collar = new THREE.Mesh(new THREE.TorusGeometry(.748,.010,8,112),mat(0xbbcbd0,.83,.22));
   collar.rotation.y=Math.PI/2;collar.position.x=-.042;object.add(collar);
   const wafer=new THREE.Group();wafer.name='Blank notched wafer';
-  const outline=new THREE.Shape(), segments=144;
+  const outline=new THREE.Shape(), segments=360;
   const point=(a)=>{
     const d=Math.abs(Math.atan2(Math.sin(a+Math.PI*.53),Math.cos(a+Math.PI*.53)));
-    const depth=.074*Math.max(0,1-d/.064);
+    const depth=.030*Math.max(0,1-d/.035);
     return [(.753-depth)*Math.cos(a),(.753-depth)*Math.sin(a)];
   };
   for(let i=0;i<=segments;i++){
     const xy=point(i/segments*Math.PI*2);
     if(i)outline.lineTo(...xy);else outline.moveTo(...xy);
   }
-  const geo=new THREE.ExtrudeGeometry(outline,{depth:.044,bevelEnabled:true,bevelSize:.011,bevelThickness:.009,bevelSegments:3,steps:1,curveSegments:32});
-  geo.translate(0,0,-.022);
-  const polished=mat(0xb4b9c6,.77,.105);
-  const edge=mat(0xddf0f0,.64,.19);
-  const sheet = new THREE.Mesh(geo,[polished,edge]);wafer.add(sheet);
-  const iridescence=new THREE.ShaderMaterial({
-    uniforms:{flash:{value:0}},vertexShader:`
-      varying vec3 nv; varying vec3 pv; varying vec2 xy;
-      void main(){vec4 p=modelViewMatrix*vec4(position,1.);pv=p.xyz;nv=normalize(normalMatrix*normal);xy=position.xy;gl_Position=projectionMatrix*p;}`,
-    fragmentShader:`
-      uniform float flash; varying vec3 nv; varying vec3 pv; varying vec2 xy;
-      void main(){
-       float facing=abs(dot(normalize(nv),normalize(-pv)));
-       float film=0.5+0.5*sin(3.8*facing+1.6*xy.x-2.*xy.y);
-       vec3 c=mix(vec3(.09,.49,.57),vec3(.78,.41,.74),film);
-       float sweep=exp(-abs(xy.x+xy.y*.38-(flash-.5)*.8)*9.);
-       c+=vec3(.8,.91,.98)*sweep*flash*.57;
-       gl_FragColor=vec4(c,.19+(.21*sweep+.16)*flash+.13*pow(1.-facing,2.));
-      }`,transparent:true,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1
-  });
-  const layer=new THREE.ShapeGeometry(outline,104);
-  const filmA=new THREE.Mesh(layer,iridescence);filmA.position.z=.023;wafer.add(filmA);
-  const filmB=new THREE.Mesh(layer,iridescence);filmB.position.z=-.023;wafer.add(filmB);
+  const geo=new THREE.ExtrudeGeometry(outline,{depth:.0028,bevelEnabled:true,bevelSize:.0018,bevelThickness:.00055,bevelSegments:3,steps:1,curveSegments:32});
+  geo.translate(0,0,-.0014);
+  const polished=new THREE.MeshPhysicalMaterial({color:0x515963,metalness:.20,roughness:.056,ior:3.48,envMap:specimenStudio(),envMapIntensity:1.10});
+  // Near-field reflection of a finite softbox. Unlike a distant environment,
+  // the box spans only part of a flat wafer and moves with the viewing angle.
+  polished.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec2 waferPlane; varying vec3 waferEye;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n waferPlane=position.xy; vec3 localView=normalize(cameraPosition-(modelMatrix*vec4(position,1.)).xyz); waferEye=vec3(dot(localView,normalize(modelMatrix[0].xyz)),dot(localView,normalize(modelMatrix[1].xyz)),dot(localView,normalize(modelMatrix[2].xyz)));');
+    shader.fragmentShader='varying vec2 waferPlane; varying vec3 waferEye;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      vec3 vw=normalize(waferEye);
+      float h=waferPlane.y+.52*waferPlane.x+.43*vw.x-.23*vw.y;
+      float strip=1.-smoothstep(.085,.23,abs(h-.16));
+      float rim=1.-smoothstep(.015,.045,abs(h+.15));
+      outgoingLight+=vec3(.32,.37,.41)*strip+vec3(.10,.11,.12)*rim;
+      #include <opaque_fragment>
+    `);
+  };
+  const edge=mat(0x899099,.39,.27);edge.envMap=specimenStudio();
+  const sheet=new THREE.Mesh(geo,[polished,edge]);sheet.name='Polished silicon • orientation notch';wafer.add(sheet);
+  body.material.envMap=cap.material.envMap=specimenStudio();
+  // Two V-blocks beneath the boule provide a grounded reference for scale.
+  for(const x of [-1.25,-.45])for(const side of [-1,1]){
+    const pad=new THREE.Mesh(new THREE.BoxGeometry(.15,.31,.43),mat(0x46494d,.27,.44));
+    pad.position.set(x,-.755,side*.34);pad.rotation.x=side*.30;object.add(pad);
+  }
   wafer.rotation.y=Math.PI/2;object.add(wafer);
 
   // Low-contrast etched mounting rings give a sense of scale without implying a die pattern.
@@ -76,9 +94,9 @@ export function buildQuartzreach(){
     wafer.rotation.x=.11*settle;
     // The glancing rim appears when separation is obvious, before the front face settles.
     const sparkle=Math.exp(-Math.pow((t-.43)/.069,2));
-    iridescence.uniforms.flash.value=sparkle;
-    pulse.intensity=sparkle*3.7;
+
+    pulse.intensity=sparkle*.7;
   }
   update(0);
-  return {object,update,title:'From ingot to wafer',caption:'A blank notched wafer separates from a single-crystal silicon ingot. Thickness and spacing are exaggerated for clarity.'};
+  return {object,update,title:'From ingot to wafer',caption:'A blank notched wafer separates from a single-crystal silicon ingot. The broad reflections come from the mirror-polished surface, not a circuit pattern. Separation is exaggerated.'};
 }

@@ -8,10 +8,10 @@
   <link rel="canonical" href="https://wafermind.site/">
   <link rel="icon" href="assets/wafer.svg" type="image/svg+xml">
   <link rel="preload" href="assets/geist.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="assets/cemtoura.css?v=cinematic1">
-  <link rel="stylesheet" href="assets/semtoura-account.css">
+  <link rel="stylesheet" href="assets/cemtoura.css?v=depth2">
+  <link rel="stylesheet" href="assets/semtoura-account.css?v=required1">
   <script src="assets/site-redirect.js?v=2" defer></script>
-  <script type="module" src="assets/cemtoura.js?v=accounts1"></script>
+  <script type="module" src="assets/cemtoura.js?v=required1"></script>
   <title>Semtoura · Wafermind Semiconductor Expedition</title>
 </head>
 <body>
@@ -21,7 +21,7 @@
       <a class="brand" href="./"><img src="assets/wafer.svg" width="34" height="34" alt=""> Wafermind</a>
       <nav aria-label="Main navigation"><a aria-current="page" href="./">Home</a><a href="founder.html">Founder</a></nav>
       <div class="tour-account-tools">
-      <a class="account-link" id="tour-account" href="account.html">Account</a>
+      <a class="account-link" id="tour-account" href="account.html">Sign in</a>
       <button class="sound" id="sound" type="button" aria-pressed="false" hidden>
         <svg viewBox="0 0 21 21" width="17" height="17" aria-hidden="true"><path d="M3 8h3l4-3v11l-4-3H3z" class="speaker"/><path class="audio-waves" d="M13 8q3 2.5 0 5m2-7q5 4.5 0 9"/><path class="audio-cross" d="m13 9 4 4m0-4-4 4"/></svg>
         <span id="sound-label">Sound off</span>
@@ -39,14 +39,14 @@
           <p class="tagline">From crystal to chip.</p>
           <p class="intro">A planet built around the semiconductor journey. Land at each location, study the lessons, and earn your expedition badge.</p>
           <div class="hero-actions">
-            <a class="button primary" id="start" href="#expedition">Begin expedition <span aria-hidden="true">↗</span></a>
+            <a class="button primary" id="start" href="account.html?next=tour">Sign in to play <span aria-hidden="true">↗</span></a>
             <a class="low-link" href="atlas.html">Browse the atlas <span aria-hidden="true">↗</span></a>
           </div>
         </div>
-        <div class="globe-stage" id="stage" data-engine="loading">
+        <div class="globe-stage" id="stage" data-engine="fallback">
           <div class="globe-grid" aria-hidden="true"></div>
           <img src="assets/cemtoura-orbit.svg" class="globe-fallback" alt="" width="760" height="650" fetchpriority="high">
-          <div id="world" aria-label="3D planet. Drag to rotate; select a beacon to explore a location."></div>
+          <div id="world" aria-label="3D planet. Drag to rotate; select a beacon to explore a location." hidden inert></div>
           <div class="view-label"><span>WM / CT–01</span><span id="view-label">Orbital survey</span></div>
           <div class="arrival" id="arrival" hidden><span id="arrival-sector"></span><strong id="arrival-name"></strong><button type="button" id="arrival-open">Study location <b aria-hidden="true">↘</b></button></div>
           <div class="globe-legend" hidden><span id="globe-hint">Drag to orbit · Select a beacon</span><div class="rotation" aria-label="Rotate planet"><button type="button" aria-label="Rotate left" data-orbit="-1">‹</button><button type="button" aria-label="Rotate right" data-orbit="1">›</button></div></div>
@@ -54,12 +54,12 @@
         <div class="hero-telemetry">
           <div><span>MISSION</span><strong>Silicon to systems</strong></div>
           <div><span>DESTINATIONS</span><strong id="hero-destinations">11 locations</strong></div>
-          <div><span>FLIGHT LOG</span><strong id="hero-progress">0 / 11 cleared</strong></div>
-          <a href="#expedition" class="journey-link">View flight plan <b aria-hidden="true">↓</b></a>
+          <div><span>FLIGHT LOG</span><strong id="hero-progress">Sign in to begin</strong></div>
+          <a href="#expedition" class="journey-link" id="flight-plan-link" hidden>View flight plan <b aria-hidden="true">↓</b></a>
         </div>
       </div>
     </section>
-    <section id="expedition" class="expedition frame" aria-labelledby="expedition-title">
+    <section id="expedition" class="expedition frame" aria-labelledby="expedition-title" hidden inert>
       <div class="exp-head">
         <div><p class="eyebrow"><i></i> EXPEDITION LOG</p><h2 id="expedition-title">The chip journey</h2></div>
         <div class="progress-box">
@@ -79,7 +79,7 @@
             <div id="specimen-diagram" class="specimen-diagram" aria-hidden="true"></div>
             <span class="specimen-grid" aria-hidden="true"></span>
           </div>
-          <div class="specimen-info"><h3 id="specimen-title">Quartzreach specimen</h3><p id="specimen-copy"></p></div>
+          <div class="specimen-info"><h3 id="specimen-title">Wafer Lab specimen</h3><p id="specimen-copy"></p></div>
           <div class="specimen-toolbar" aria-label="Scene controls">
             <button class="button secondary" type="button" id="return-orbit">↑ Return to orbit</button>
             <button class="button secondary" type="button" id="replay-encounter">↻ Replay encounter</button>
@@ -89,7 +89,7 @@
         </section>
         <section class="dossier" id="dossier" aria-labelledby="station-title">
           <div class="dossier-meta"><span id="station-index">01</span><span id="station-sector"></span><span id="station-state"></span></div>
-          <h3 id="station-title" tabindex="-1">Quartzreach</h3>
+          <h3 id="station-title" tabindex="-1">Wafer Lab</h3>
           <p id="station-brief"></p>
           <p class="station-lock" id="station-lock" hidden></p>
           <div id="lesson-list"></div>
@@ -103,11 +103,11 @@
       </div>
       <section class="award" aria-labelledby="award-title"><canvas id="badge-particles" aria-hidden="true" hidden></canvas>
         <div class="medallion" aria-hidden="true"><svg viewBox="0 0 54 54" width="54" height="54"><path d="m27 4 20 11v24L27 50 7 39V15zM17 23l10-7 10 7-10 15z"/><circle cx="27" cy="27" r="2.5"/></svg></div>
-        <div><p class="eyebrow" id="award-state">ACHIEVEMENT LOCKED</p><h3 id="award-title">Silicon Pathfinder</h3><p id="award-copy">Clear every guided location to earn this badge. Your progress stays in this browser.</p><p class="tour-sync-line"><a href="account.html" id="tour-sync-label">Manage tour progress</a></p>
+        <div><p class="eyebrow" id="award-state">ACHIEVEMENT LOCKED</p><h3 id="award-title">Silicon Pathfinder</h3><p id="award-copy">Clear every guided location to earn this badge. Your progress saves to your account.</p><p class="tour-sync-line"><a href="account.html" id="tour-sync-label">Account</a></p>
         <a id="award-download" class="low-link" download="semtoura-silicon-pathfinder.svg" hidden>Download badge ↓</a></div>
       </section>
-      <noscript><p class="route-note">Semtoura requires JavaScript for the planet, sound, and progress. The <a href="atlas.html">semiconductor atlas</a> is also available.</p></noscript>
     </section>
+    <noscript><p class="frame route-note">Enable JavaScript to sign in and play. The <a href="atlas.html">semiconductor atlas</a> is still available.</p></noscript>
   </main>
   <footer class="frame footer"><span>WAFERMIND <b>·</b> A SEMICONDUCTOR &amp; VLSI FIELD GUIDE</span><div><a href="atlas.html">Semiconductor atlas ↗</a><a href="founder.html">Meet the founder ↗</a></div></footer>
 </body>

@@ -1,128 +1,67 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#090e17">
-  <meta name="description" content="Revanth Amathya Reddy’s semiconductor research portfolio. Explore work on memristors, nanoscale transport, CMOS simulation, and computational materials.">
-  <title>Revanth Amathya Reddy · Wafermind</title>
-  <link rel="icon" href="assets/wafer.svg" type="image/svg+xml">
-  <link rel="preload" as="font" type="font/ttf" href="assets/geist.ttf" crossorigin>
-  <link rel="stylesheet" href="assets/style.css?v=6">
-  <link rel="stylesheet" href="assets/resume-bot.css?v=1">
-  <script type="module" src="assets/avatar.js?v=6"></script>
-  <script type="module" src="assets/resume-bot.js?v=1"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#070b16">
+<meta name="description" content="An interactive map of semiconductors and VLSI. Explore how chips are fabricated, designed and tested.">
+<link rel="canonical" href="https://wafermind.site/">
+<link rel="icon" href="assets/wafer.svg" type="image/svg+xml">
+<link rel="preload" href="assets/geist.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="assets/atlas.css?v=1">
+<script src="assets/site-redirect.js" defer></script>
+<script type="module" src="assets/atlas.js?v=1"></script>
+<title>Wafermind | Semiconductor Technology &amp; VLSI</title>
 </head>
 <body>
-  <a class="skip" href="#main">Skip to content</a>
-  <header class="mast">
-    <div class="mast-inner">
-      <a class="brand" href="#main"><img src="assets/wafer.svg" width="32" height="32" alt="">Wafermind</a>
-      <nav aria-label="Main navigation"><a href="#about">About</a><a href="#research">Research</a><a href="#contact">Contact</a></nav>
-      <a class="cv" href="assets/revanth-amathya-reddy-cv.pdf">Résumé <svg viewBox="0 0 18 20" width="16" height="18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3.5 1.8h7l4 4v12.4h-11zM10.5 2v4h4M6.5 10h5m-5 3h5"/></svg></a>
+<a class="skip" href="#main">Skip to content</a>
+<header class="mast"><div class="shell mast-inner">
+  <a class="brand" href="./"><img src="assets/wafer.svg" width="36" height="36" alt="">Wafermind</a>
+  <nav aria-label="Main navigation"><a href="./" aria-current="page">Home</a><a href="founder.html">Founder <span aria-hidden="true">↗</span></a></nav>
+</div></header>
+<main class="shell" id="main">
+  <section class="intro" aria-labelledby="page-title">
+    <div class="eyebrow"><span></span> THE SEMICONDUCTOR ATLAS</div>
+    <h1 id="page-title">The world inside <em>a chip.</em></h1>
+    <p>Explore how chips are fabricated, designed, and tested. Start at the root, then follow a branch to the processes, tools, and companies behind silicon.</p>
+  </section>
+  <section class="atlas" aria-labelledby="atlas-title">
+    <header class="atlas-head">
+      <div><span class="tag"><i></i> INTERACTIVE MAP</span><h2 id="atlas-title">The semiconductor tree</h2></div>
+      <div class="view-controls" hidden><button type="button" id="reset-map" title="Reset to Semiconductors"><span aria-hidden="true">⟲</span> Reset</button><button type="button" id="toggle-view" aria-pressed="false">List view</button></div>
+    </header>
+    <div class="atlas-body">
+      <div class="map" id="map" role="group" aria-label="Interactive tree. Drag the background to rotate, or select a node to explore.">
+        <div class="map-stage" id="map-stage">
+          <svg class="tree" id="tree" viewBox="0 0 960 570" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <radialGradient id="ground-fill"><stop offset="0%" stop-color="#26a9cb" stop-opacity=".20"/><stop offset="100%" stop-color="#102147" stop-opacity=".05"/></radialGradient>
+              <linearGradient id="trunk-fill" x1="0%" x2="0%" y1="100%" y2="0%" gradientUnits="objectBoundingBox">
+                <stop stop-color="#53f7d2"/><stop offset="1" stop-color="#5ec5ff"/>
+              </linearGradient>
+            </defs>
+            <g id="floor"></g><g id="edges"></g><g id="sparks"></g>
+          </svg>
+          <div id="map-nodes"></div>
+        </div>
+        <div class="map-coord" aria-hidden="true">WM / 01<br>FIELD MAP</div>
+        <div class="map-hint" aria-hidden="true"><span>⤢</span> Drag to orbit <b>·</b> Select to explore</div>
+      </div>
+      <aside id="details" class="details" aria-labelledby="selection-title">
+        <div class="details-meta"><span class="tag"><i></i> <span id="node-kind">ROOT NODE</span></span><span id="node-index">00</span></div>
+        <div id="trail" class="trail" aria-label="Current path"></div>
+        <h3 id="selection-title" tabindex="-1">Semiconductors</h3>
+        <p id="selection-summary">Choose Fabrication, Design, or Test to start exploring.</p>
+        <a class="source" id="node-source" hidden target="_blank" rel="noopener noreferrer">Official source ↗</a>
+        <div class="child-label" id="child-label">EXPLORE A BRANCH</div>
+        <div id="children" class="child-list"></div>
+        <button type="button" class="back" id="go-back" hidden><span aria-hidden="true">←</span> Up a level</button>
+      </aside>
     </div>
-  </header>
-  <main id="main">
-    <section class="hero" aria-labelledby="title">
-      <div class="hero-stage">
-        <div class="hero-orbit" aria-hidden="true"></div>
-        <div id="avatar-scene" class="viewer" role="group" aria-label="Portrait of Revanth">
-          <img id="avatar-fallback" src="assets/character-preview.webp" alt="Stylized avatar of Revanth in a blue T-shirt and navy jeans, pointing right" width="722" height="996" fetchpriority="high">
-        </div>
-        <div class="hero-intro"><p class="intro-line">Hello, I’m</p><h1 id="title">Revanth<br>Amathya<br>Reddy<span>.</span></h1></div>
-        <div class="hero-role"><p class="intro-line">I study</p><p class="role-type"><span>Device</span><br>physics<span class="period">.</span></p><a class="hero-ask" href="#resume-bot" data-resume-open>Ask about my work <span aria-hidden="true">↗</span></a></div>
-        <div class="hero-meta"><div><span class="mono">Based in</span><p>Kothagudem, India</p></div><div class="hero-links"><a href="https://github.com/Amathya-Reddy">GitHub</a><span aria-hidden="true">/</span><a href="https://linkedin.com/in/reddy-revanth-amathya">LinkedIn</a></div></div>
-        <div class="portrait-tools" id="avatar-controls" hidden>
-          <details><summary>Avatar controls</summary><div class="control-panel">
-            <p id="avatar-instructions">Move your pointer or use the arrow keys in the viewer.</p>
-            <div class="expression-row" role="group" aria-label="Avatar expression"><button type="button" data-expression="neutral" aria-pressed="false">Neutral</button><button type="button" data-expression="smile" aria-pressed="true">Smile</button><button type="button" data-expression="focus" aria-pressed="false">Focus</button></div>
-            <div class="view-row"><button type="button" id="wave">Wave</button><button type="button" id="view-toggle" aria-pressed="true">Portrait</button></div>
-          </div></details>
-        </div>
-        <p class="sr" id="avatar-feedback" role="status"></p>
-      </div>
-      <div class="hero-foot"><a class="current-work" href="#memristor"><span class="mono">Current research</span><span>HfO₂ memristor switching</span></a><a class="scroll-link" href="#about"><span aria-hidden="true" class="scroll-icon"></span>Scroll to explore</a></div>
-    </section>
-    <section id="about" class="about section">
-      <div class="shell about-grid">
-        <div class="section-label">About me</div>
-        <div><h2 class="statement">How do <em>materials</em> change the way a device conducts electricity?</h2>
-          <div class="about-copy"><p>During my internship at IIT Hyderabad, I measured how current flows through resistive-switching devices. Now I’m modeling how oxygen vacancies form conductive filaments in hafnium oxide.</p><p>I study electronics and communication engineering at RGUKT Basar. I work across device simulation, electrical measurements, and first-principles calculations to connect what happens inside a material to what we can measure at its terminals.</p></div>
-        </div>
-      </div>
-    </section>
-    <section id="research" class="section research">
-      <div class="shell">
-        <div class="section-top"><div><p class="section-label">Research &amp; projects</p><h2>Selected <em>work.</em></h2></div><p>Device physics, computational materials,<br class="desktop-break"> and electronics design.</p></div>
-        <div class="gallery">
-          <article class="project" id="memristor">
-            <img class="project-image" src="assets/memristor.webp" width="512" height="512" alt="" loading="lazy">
-            <div class="project-body"><p class="project-meta"><span>Device modeling</span><span>Ongoing</span></p><h3>HfO₂ memristor switching</h3><p>How does a filament of oxygen vacancies change the resistance of hafnium oxide?</p>
-              <details><summary aria-label="Research notes for HfO₂ memristor switching">Project notes</summary><div class="notes"><p>I’m coupling a model of filament evolution to Synopsys Sentaurus and studying how trap-assisted tunneling, electrostatic potential, and energy bands change as the device switches.</p><p class="tools">TCAD · Synopsys Sentaurus</p></div></details>
-            </div>
-          </article>
-          <article class="project" id="transport">
-            <img class="project-image" src="assets/transport.webp" width="512" height="512" alt="" loading="lazy">
-            <div class="project-body"><p class="project-meta"><span>Characterization</span><span>2026</span></p><h3>Transport in MXene devices</h3><p>I compared the high- and low-resistance states of six MXene-based WO₃/ITO device architectures.</p>
-              <details><summary aria-label="Research notes for Transport in MXene devices">Project notes</summary><div class="notes"><p>I used logarithmic current–voltage analysis to investigate which measurements were consistent with Schottky emission, space-charge-limited conduction, or tunneling.</p><p class="tools">I–V analysis · Resistive switching</p></div></details>
-            </div>
-          </article>
-          <article class="project" id="lattice">
-            <img class="project-image" src="assets/lattice.webp" width="512" height="512" alt="" loading="lazy">
-            <div class="project-body"><p class="project-meta"><span>Computational materials</span><span>2026</span></p><h3>Electronic structure of Nb₂CO₂</h3><p>I used density functional theory to investigate the structure and electronic properties of this MXene.</p>
-              <details><summary aria-label="Research notes for Electronic structure of Nb₂CO₂">Project notes</summary><div class="notes"><p>I optimized the crystal structure in Quantum ESPRESSO, evaluated structural stability through total-energy calculations, and visualized the electronic structure with VESTA.</p><p class="tools">Quantum ESPRESSO · VESTA</p></div></details>
-            </div>
-          </article>
-          <article class="project" id="cmos">
-            <img class="project-image" src="assets/cmos.webp" width="512" height="512" alt="" loading="lazy">
-            <div class="project-body"><p class="project-meta"><span>Device simulation</span><span>2026</span></p><h3>CMOS from process to device</h3><p>I followed a CMOS device from simulated fabrication steps to its electrical characteristics.</p>
-              <details><summary aria-label="Research notes for CMOS from process to device">Project notes</summary><div class="notes"><p>In Sentaurus Process, I simulated oxidation, implantation, diffusion, annealing, gate formation, and metallization. Device simulations yielded transfer and output curves, carrier profiles, electric fields, and threshold voltage.</p><p class="tools">Sentaurus Process · Sentaurus Device</p></div></details>
-            </div>
-          </article>
-          <article class="project" id="ecg">
-            <img class="project-image" src="assets/ecg.webp" width="512" height="512" alt="" loading="lazy">
-            <div class="project-body"><p class="project-meta"><span>Signal processing</span><span>2025</span></p><h3>Filtering noise from ECG signals</h3><p>I analyzed MIT-BIH electrocardiograms in the frequency domain to identify distortions in the recordings.</p>
-              <details><summary aria-label="Research notes for Filtering noise from ECG signals">Project notes</summary><div class="notes"><p>I applied spectral filtering in MATLAB to reconstruct the ECG waveform while preserving features of the signal.</p><p class="tools">MATLAB · Spectral analysis</p></div></details>
-            </div>
-          </article>
-          <article class="project" id="fpga">
-            <img class="project-image" src="assets/fpga.webp" width="512" height="512" alt="" loading="lazy">
-            <div class="project-body"><p class="project-meta"><span>Digital design</span><span>2025</span></p><h3>A calendar on an FPGA</h3><p>I implemented a Gregorian calendar in hardware using Verilog and a Spartan-6 FPGA.</p>
-              <details><summary aria-label="Research notes for A calendar on an FPGA">Project notes</summary><div class="notes"><p>I designed and verified the register-transfer logic that reads a date from a keypad and computes the corresponding day.</p><p class="tools">Verilog HDL · Spartan-6</p></div></details>
-            </div>
-          </article>
-        </div>
-      </div>
-    </section>
-    <section id="experience" class="section">
-      <div class="shell split-section">
-        <div class="side-heading"><p class="section-label">Experience</p><h2>In the <em>lab.</em></h2></div>
-        <div class="timeline">
-          <article><p class="meta">May–July 2026</p><h3>IIT Hyderabad</h3><p class="position">Research Intern</p><p>Characterized memristive devices electrically and analyzed the transport mechanisms behind their switching behavior.</p></article>
-          <article><p class="meta">June 2026</p><h3>BITS Pilani, Hyderabad Campus</h3><p class="position">Summer Research Program</p><p>Gained hands-on exposure to photolithography, spin coating, thin-film deposition, etching, and atomic force microscopy.</p></article>
-          <article><p class="meta">June–August 2026 · Remote</p><h3>India Semiconductor Workforce Development Program</h3><p class="position">Semiconductor process and device training</p><p>Trained in CMOS technology, process simulation, and device characterization using Synopsys Sentaurus TCAD.</p></article>
-          <article><p class="meta">May 2025</p><h3>C-DAC Hyderabad &amp; IIT Roorkee</h3><p class="position">Quantum computing training</p><p>Studied quantum gates and algorithms and worked with IBM Quantum platforms.</p></article>
-        </div>
-      </div>
-    </section>
-    <section id="milestones" class="section education"><div class="shell">
-      <div class="section-top"><div><p class="section-label">Academic background</p><h2>Education &amp; <em>honors.</em></h2></div></div>
-      <div class="education-grid">
-        <div><h3>RGUKT Basar</h3><p class="school">Rajiv Gandhi University of Knowledge Technologies</p><div class="degree"><span class="meta">Expected 2027</span><h4>B.Tech in Electronics and Communication Engineering</h4><p>CGPA 8.86</p></div><div class="degree"><span class="meta">2023</span><h4>Pre-University Course</h4><p>CGPA 9.36</p></div></div>
-        <div><h3>Academic honors</h3><ul class="honors"><li><strong>Silver Medal</strong><span>Second-highest CGPA in the ECE department at RGUKT Basar.</span></li><li><strong>GATE EC 2026</strong><span>All India Rank 2,389 in Electronics and Communication Engineering.</span></li><li><strong>TS POLYCET 2021</strong><span>State Rank 1,631.</span></li></ul></div>
-      </div>
-    </div></section>
-    <section class="section skills"><div class="shell split-section">
-      <div class="side-heading"><p class="section-label">Technical expertise</p><h2>Tools &amp; <em>methods.</em></h2></div>
-      <div class="methods"><div><h3>Device simulation</h3><p>Synopsys Sentaurus Process &amp; Device, Silvaco ATLAS, Quantum ESPRESSO, VESTA, LTspice</p></div><div><h3>Fabrication &amp; characterization</h3><p>Photolithography, spin coating, PVD, CVD, dry etching, AFM, Keithley 2450 SMU and SCS-4200</p></div><div><h3>Programming &amp; digital design</h3><p>Verilog HDL, C, Java, MATLAB, AMD Vivado</p></div><div><h3>Certifications</h3><ul class="certs"><li>Engineering Foundations of Quantum Technologies · E and ICT (FDP), 2026</li><li>Chip-Based VLSI Design for Industrial Applications · L&amp;T EduTech and Coursera, 2025</li><li>Digital Design Using Verilog · NPTEL Elite, 82%, 2024</li></ul></div></div>
-    </div></section>
-    <section class="section contact" id="contact"><div class="shell">
-      <p class="section-label">Contact</p><h2>Get in <em>touch.</em></h2>
-      <a class="email" href="mailto:revanthamathyareddy@gmail.com">revanthamathyareddy@gmail.com</a>
-      <div class="contact-links"><a href="https://linkedin.com/in/reddy-revanth-amathya">LinkedIn</a><a href="https://github.com/Amathya-Reddy">GitHub</a><a href="assets/revanth-amathya-reddy-cv.pdf">View résumé</a></div>
-    </div></section>
-  </main>
-  <footer class="shell foot"><span>Wafermind · Revanth Amathya Reddy</span><a href="#main">Back to top</a></footer>
-  <div id="resume-bot"></div>
+    <div class="atlas-foot"><ul aria-label="Branch colors"><li class="co-fab"><i></i> Fabrication</li><li class="co-design"><i></i> Design</li><li class="co-test"><i></i> Test</li></ul><span id="atlas-count">A MAP OF THE CHIP INDUSTRY</span></div>
+    <noscript><p class="fallback">The interactive map needs JavaScript. Fabrication builds chips; design defines their behavior; testing checks that they work and meet specifications.</p></noscript>
+  </section>
+</main>
+<footer class="shell footer"><span>Wafermind <b>·</b> Semiconductor technology &amp; VLSI</span><a href="founder.html">Meet the founder ↗</a></footer>
 </body>
 </html>

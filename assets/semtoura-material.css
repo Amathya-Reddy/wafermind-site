@@ -1,0 +1,35 @@
+/* Common wafer identity for the reference pages; base styles still own their layout. */
+body.wafer-reference{
+ --signal-mint:#b1eddd;--signal-amber:#f1bb97;
+ background:radial-gradient(ellipse at 60% -260px,#182d37,transparent 65%),#0a1019;
+}
+.wafer-reference .mast{
+ background:#101922;border-bottom-color:#38515a;
+}
+.wafer-reference .brand img{filter:drop-shadow(0 0 9px #7ae6d944)}
+.wafer-reference .brand:focus-visible,.wafer-reference nav a:focus-visible{outline:2px solid var(--signal-mint)}
+.wafer-reference .mast nav a:hover,.wafer-reference .mast nav a[aria-current=page]{background:#1b2b35;border-color:#48616c}
+.wafer-reference .atlas{
+ border-color:#3d565f;background:linear-gradient(137deg,#172833,#0b1520 65%);
+ box-shadow:0 0 0 1px #d6f0ed08, 0 24px 85px #03080c8a;
+}
+.wafer-reference .atlas-head,.wafer-reference .atlas-foot{background:linear-gradient(113deg,#1c2d36,#111c29);border-color:#344b56}
+.wafer-reference .map{
+ background:radial-gradient(ellipse at 48% 77%,#27505344,transparent 55%),radial-gradient(ellipse at 48% 30%,#1e394d,transparent 70%),#0b1622;
+}
+.wafer-reference .details{background:linear-gradient(155deg,#182d35,#101b25 66%);border-color:#344b56}
+.wafer-reference .map-legend b,.wafer-reference .eyebrow>span{color:var(--signal-amber)}
+.wafer-reference .intro h1 em{
+ background-image:linear-gradient(105deg,#deddf9,#a0e6e1,#dbedd8);
+}
+.wafer-reference .hero-stage{
+ background:radial-gradient(ellipse at 57% 42%,#28424c61,transparent 70%);
+}
+.wafer-reference .hero-orbit{border-color:#a4e3d43c;box-shadow:0 0 28px #9ccbdc13}
+.wafer-reference .hero-intro h1 span{color:var(--signal-amber)}
+.wafer-reference .project{border-color:#45616a}
+.wafer-reference .contact{border-color:#45616a}
+@media(prefers-reduced-motion:no-preference){
+ .wafer-reference .intro,.wafer-reference .hero-stage{animation:wafer-resolve .42s ease-out both}
+ @keyframes wafer-resolve{from{opacity:.6;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+}

@@ -1,5 +1,7 @@
 import { locations } from './cemtoura-data.js';
-import { createTourAudio } from './cemtoura-audio.js';
+import { createTourAudio } from './cemtoura-audio.js?v=cinematic1';
+import { createFlight } from './semtoura-flight.js';
+import { playBadgeConvergence } from './semtoura-badge.js';
 
 const $ = id => document.getElementById(id);
 const storeKey = 'wafermind.cemtoura.v1';
@@ -8,10 +10,9 @@ const audio = createTourAudio();
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const indices = new Map(locations.map((l,i)=>[l.id,i]));
 const pad = n => String(n).padStart(2,'0');
-let soundOn = false, planet, picked = 0, persistent = true;
+let soundOn = false, planet, flight, picked = 0, persistent = true;
 let data = readProgress();
-let quizFeedback = '';
-let previewTimer;
+let quizFeedback = '', lastHistoryHash = location.hash;
 const primary = text => {
   const b = make('button','button primary',text);
   b.type='button';return b;
@@ -56,7 +57,7 @@ function currentUrl(){
   const id=location.hash.slice(6);
   return location.hash.startsWith('#tour-')&&indices.has(id)?indices.get(id):null;
 }
-picked=currentUrl()??firstOpen();
+picked=currentUrl()??0;
 function statusOf(l,i) {return done(l)?'clear':open(i)?'active':'locked';}
 function renderProgress() {
   const cleared=data.cleared.length, max=locations.length, finished=cleared===max;
@@ -157,30 +158,20 @@ function showDossier({opening=null,focus=false}={}) {
   if(focus)$('station-title').focus({preventScroll:false});
 }
 function update({focus=false}={}){refreshRoute();renderProgress();showDossier({focus});}
-function choose(index,{historyMode='push',focus=false,preview=false,quiet=false}={}){
+function choose(index,{historyMode='push',focus=false,quiet=false,scroll=true,replay=false}={}){
   if(!Number.isInteger(index)||index<0||index>=locations.length)return;
   const moving=index!==picked;
   picked=index;quizFeedback='';
   if(historyMode==='push'){
     const hash='#tour-'+locations[index].id;
     if(location.hash!==hash)history.pushState(null,'',hash);
+    lastHistoryHash=location.hash;
   }
-  if(moving&&!quiet)audio.cue('travel');
-  planet?.setActive(index,{instant:quiet||reduced.matches});
-  if(preview){
-    const l=locations[index];
-    $('arrival-sector').textContent=`LOCATION ${pad(index+1)} / ${l.sector}`;
-    $('arrival-name').textContent=l.name;
-    const b=$('arrival-open');
-    b.firstChild.textContent=open(index)?'Study location ':'Preview location ';
-    $('arrival').hidden=false;
-    clearTimeout(previewTimer);
-    previewTimer=setTimeout(()=>audio.cue('open'),reduced.matches?0:550);
-  }else{
-    clearTimeout(previewTimer);
-    $('arrival').hidden=true;
-  }
-  update({focus});
+  $('arrival').hidden=true;
+  // Update study and lock state immediately, without making completion depend on graphics.
+  update();
+  flight?.direct(index,{instant:quiet,scroll,replay});
+  if(focus)$('station-title').focus({preventScroll:true});
   const d=$('dossier');
   if(moving&&!reduced.matches){
     d.classList.remove('is-arriving');
@@ -190,18 +181,22 @@ function choose(index,{historyMode='push',focus=false,preview=false,quiet=false}
 }
 function goToLog(e){
   e?.preventDefault();
-  choose(firstOpen(),{quiet:true});
-  $('expedition').scrollIntoView({block:'start',behavior:reduced.matches?'instant':'smooth'});
+  choose(firstOpen(),{focus:e?.detail===0});
 }
 $('start').addEventListener('click',goToLog);
-$('arrival-open').addEventListener('click',()=> {
-  $('dossier').scrollIntoView({block:'start',behavior:'instant'});$('station-title').focus({preventScroll:true});
+$('return-orbit').addEventListener('click',()=>{
+  flight?.orbit();
+  $('start').focus({preventScroll:true});
 });
+$('replay-encounter').addEventListener('click',()=>flight?.direct(picked,{replay:true,scroll:false}));
+for(const b of document.querySelectorAll('[data-inspect]')){
+  b.addEventListener('click',()=>planet?.inspectBy?.(Number(b.dataset.inspect)*.30));
+}
+$('arrival-open').addEventListener('click',()=>choose(picked,{focus:true}));
 $('next-location').addEventListener('click',()=>{
   if(!done(locations[picked]))return;
   if(picked===locations.length-1){$('award-title').scrollIntoView({block:'center'});$('award-download').focus({preventScroll:true});return;}
-  window.scrollTo({top:0,behavior:'instant'});
-  choose(picked+1,{preview:true});
+  choose(picked+1);
 });
 $('location-quiz').addEventListener('submit',e=>{
   e.preventDefault();
@@ -215,9 +210,16 @@ $('location-quiz').addEventListener('submit',e=>{
   }
   data.cleared=[...data.cleared,location.id];
   save();quizFeedback='';
-  audio.cue(data.cleared.length===locations.length?'achievement':'success');
+  const finished=data.cleared.length===locations.length;
   update();
-  $('next-location').focus({preventScroll:false});
+  if(finished){
+    $('award-title').scrollIntoView({block:'center',behavior:reduced.matches?'instant':'smooth'});
+    $('award-download').focus({preventScroll:true});
+    playBadgeConvergence($('badge-particles'),{reduced:reduced.matches,onResolve:()=>audio.cue('achievement')});
+  } else {
+    audio.cue('success');
+    $('next-location').focus({preventScroll:false});
+  }
 });
 locations.forEach((l,i)=>{
   const li=make('li',''),b=make('button','route-choice');
@@ -237,12 +239,18 @@ $('sound').addEventListener('click',async()=>{
   b.disabled=false;
   if(soundOn)audio.cue('open');
 });
-const onHistory=()=>{const target=currentUrl();if(target!==null&&target!==picked)choose(target,{historyMode:'none'});};
+const onHistory=()=>{
+  if(lastHistoryHash===location.hash)return;
+  lastHistoryHash=location.hash;
+  const target=currentUrl();
+  if(target!==null&&(target!==picked||flight?.atOrbit()))choose(target,{historyMode:'none'});
+  else if(target===null&&!location.hash)flight?.orbit();
+};
 addEventListener('popstate',onHistory);
 addEventListener('hashchange',onHistory);
 const stage=$('stage');
 const worldStatus = mode => {
-  stage.dataset.engine=mode;
+  flight?.onStatus(mode);
   document.querySelector('.globe-legend').hidden=false;
   document.querySelector('.rotation').hidden=mode!=='ready';
   $('view-label').textContent=mode==='ready'?'Orbital survey':'Static orbital view';
@@ -253,11 +261,20 @@ for(const b of document.querySelectorAll('[data-orbit]')){
 }
 $('dispatch').hidden=false;
 update();
-import('./cemtoura-world.js').then(({createPlanet})=>{
+flight=createFlight({
+  world:$('world'),stage,view:$('specimen-view'),specimen:$('specimen'),
+  locations,getPlanet:()=>planet,audio,reduced,
+});
+$('lesson-list').addEventListener('toggle',e=>{if(e.target.open)flight?.settleForReading();},true);
+$('location-quiz').addEventListener('focusin',()=>flight?.settleForReading());
+if(currentUrl()!==null)flight.direct(picked,{instant:true,silent:true});
+import('./cemtoura-world.js?v=cinematic1').then(({createPlanet})=>{
   planet=createPlanet($('world'),{
     locations,
-    onSelect:i=>choose(i,{preview:true}),
-    onStatus:worldStatus
+    onSelect:i=>choose(i),
+    onStatus:worldStatus,
+    onEncounter:info=>flight.onEncounter(info)
   });
   planet?.setActive(picked,{instant:true});
+  flight.sync();
 }).catch(e=>{worldStatus('fallback');console.warn('Semtoura 3D view unavailable',e);});

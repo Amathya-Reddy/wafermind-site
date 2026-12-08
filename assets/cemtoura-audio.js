@@ -1,17 +1,21 @@
 /**
- * Cemtoura sound design: an original, wholly synthesized score and vocabulary.
+ * Semtoura sound design: an original, wholly synthesized score and vocabulary.
  * Nothing is fetched, played, or instantiated before the visitor opts in.
  */
 export function createTourAudio() {
-  let ctx = null, master = null, effects = null, grain = null;
-  let enabled = false, disposed = false, generation = 0;
+  let ctx = null, master = null, bed = null, duck = null, effects = null, grain = null;
+  let enabled = false, disposed = false, reading = false, generation = 0;
   let volume = 0.62, sleep = null;
   const lastCue = new Map();
+  const retiring = new Map();
+  let oneShots = new Set();
+  const bedLevel = () => reading ? 0.19 : 0.54;
+  const inactive = () => !enabled || doc?.hidden;
   const doc = typeof document !== 'undefined' ? document : null;
   const constructor = () => globalThis.AudioContext || globalThis.webkitAudioContext;
   const semitone = n => 440 * Math.pow(2, (n - 69) / 12);
 
-  function setGain(gain, value, t) {
+  function setGain(gain, value, t, tau = 0.035) {
     // Smooth from the running value even after rapidly toggling sound.
     if (gain.cancelAndHoldAtTime) gain.cancelAndHoldAtTime(t);
     else {
@@ -19,12 +23,12 @@ export function createTourAudio() {
       gain.cancelScheduledValues(t);
       gain.setValueAtTime(previous, t);
     }
-    gain.setTargetAtTime(value, t, 0.035);
+    gain.setTargetAtTime(value, t, tau);
   }
 
   function sync() {
     if (!ctx || !master || ctx.state === 'closed') return;
-    setGain(master.gain, enabled && !doc?.hidden ? volume * 0.72 : 0, ctx.currentTime);
+    setGain(master.gain, inactive() ? 0 : volume * 0.72, ctx.currentTime);
   }
 
   function connectPanned(node, destination, pan) {
@@ -87,12 +91,11 @@ export function createTourAudio() {
     guard.attack.value = 0.013;
     guard.release.value = 0.21;
     master.connect(guard).connect(ctx.destination);
-    effects = ctx.createGain();
-    effects.gain.value = 0.88;
-    effects.connect(master);
-    const bed = ctx.createGain();
-    bed.gain.value = 0.54;
-    bed.connect(master);
+    effects = newEffectsBus();
+    bed = ctx.createGain();
+    duck = ctx.createGain();
+    bed.gain.value = bedLevel();
+    bed.connect(duck).connect(master);
     const darken = filter('lowpass', 410);
     darken.connect(bed);
 
@@ -128,14 +131,18 @@ export function createTourAudio() {
     far.gain.value = 0.074;
     dust.connect(wind).connect(far).connect(bed);
     dust.start();
-    doc?.addEventListener('visibilitychange', sync);
+    doc?.addEventListener('visibilitychange', visibility);
     return true;
   }
 
   function cleanAudio() {
-    doc?.removeEventListener('visibilitychange', sync);
+    doc?.removeEventListener('visibilitychange', visibility);
+    cancelSleep();
+    for (const timer of retiring.values()) clearTimeout(timer);
+    retiring.clear();
+    oneShots.clear();
     const old = ctx;
-    ctx = master = effects = grain = null;
+    ctx = master = bed = duck = effects = grain = null;
     if (old && old.state !== 'closed') {
       try { Promise.resolve(old.close()).catch(() => {}); } catch {}
     }
@@ -148,23 +155,81 @@ export function createTourAudio() {
     }
   }
 
+  function newEffectsBus() {
+    const bus = ctx.createGain();
+    bus.gain.value = 0.88;
+    bus.connect(master);
+    return bus;
+  }
+
+  function cancelCues() {
+    if (!ctx || ctx.state === 'closed') return;
+    lastCue.clear();
+    const t = ctx.currentTime;
+    const old = effects;
+    if (old && oneShots.size) {
+      effects = newEffectsBus();
+      // Duck the old bus before stopping its sources. Future notes on it never
+      // become audible, and active transients end without a discontinuity.
+      setGain(old.gain, 0, t, 0.006);
+      for (const source of oneShots) {
+        try { source.stop(t + 0.036); } catch {}
+      }
+      oneShots = new Set();
+      const timer = setTimeout(() => {
+        old.disconnect();
+        retiring.delete(old);
+      }, 80);
+      retiring.set(old, timer);
+    }
+    if (duck) setGain(duck.gain, 1, t, 0.085);
+  }
+
+  function setReading(value) {
+    reading = Boolean(value);
+    if (bed && ctx.state !== 'closed') setGain(bed.gain, bedLevel(), ctx.currentTime, 0.21);
+  }
+
+  function resumeVisible(existing = ctx) {
+    if (!existing || existing !== ctx || inactive() || disposed) return;
+    try {
+      Promise.resolve(existing.resume()).then(() => { if (existing === ctx) sync(); }).catch(() => {});
+    } catch {}
+  }
+
+  function pauseWhenInactive() {
+    cancelSleep();
+    const existing = ctx;
+    if (!existing || !inactive()) return;
+    sleep = setTimeout(() => {
+      sleep = null;
+      if (existing === ctx && inactive() && existing.state === 'running') {
+        try { Promise.resolve(existing.suspend()).then(() => resumeVisible(existing)).catch(() => {}); } catch {}
+      }
+    }, 235);
+  }
+
+  function visibility() {
+    if (!ctx || disposed) return;
+    sync();
+    if (inactive()) {
+      cancelCues();
+      pauseWhenInactive();
+    } else {
+      cancelSleep();
+      resumeVisible();
+    }
+  }
+
   async function setEnabled(on) {
     if (disposed) return false;
     const token = ++generation;
     cancelSleep();
     if (!on) {
       enabled = false;
-      lastCue.clear();
+      cancelCues();
       sync();
-      const existing = ctx;
-      if (existing) {
-        sleep = setTimeout(() => {
-          sleep = null;
-          if (!enabled && token === generation && existing.state === 'running') {
-            try { Promise.resolve(existing.suspend()).catch(() => {}); } catch {}
-          }
-        }, 235);
-      }
+      pauseWhenInactive();
       return false;
     }
     let timeout = null;
@@ -180,6 +245,7 @@ export function createTourAudio() {
       enabled = existing.state === 'running';
       sync();
       if (!enabled) cleanAudio();
+      else if (inactive()) pauseWhenInactive();
       return enabled;
     } catch {
       if (generation === token && !disposed) {
@@ -219,7 +285,12 @@ export function createTourAudio() {
     overtone.start(when);
     tone.stop(when + duration + 0.015);
     overtone.stop(when + duration + 0.015);
+    const playing = oneShots;
+    playing.add(tone);
+    playing.add(overtone);
     tone.onended = () => {
+      playing.delete(tone);
+      playing.delete(overtone);
       tone.disconnect();
       overtone.disconnect();
       bright.disconnect();
@@ -228,23 +299,26 @@ export function createTourAudio() {
     };
   }
 
-  function sweep(when, duration, peak, from, to) {
+  function sweep(when, duration, peak, from, to, { direction = 1, attack = 0.24, q = 1.45, pan = 0.4 } = {}) {
     const cloud = ctx.createBufferSource();
-    const band = filter('bandpass', from, 1.45);
+    const band = filter('bandpass', from, q);
     const amp = ctx.createGain();
     cloud.buffer = grain;
     band.frequency.setValueAtTime(from, when);
     band.frequency.exponentialRampToValueAtTime(to, when + duration * 0.81);
     cloud.connect(band).connect(amp);
-    const spatial = connectPanned(amp, effects, -0.38);
+    const spatial = connectPanned(amp, effects, -pan * direction);
     if (spatial) {
-      spatial.pan.setValueAtTime(-0.38, when);
-      spatial.pan.linearRampToValueAtTime(0.33, when + duration * 0.88);
+      spatial.pan.setValueAtTime(-pan * direction, when);
+      spatial.pan.linearRampToValueAtTime(pan * direction, when + duration * 0.88);
     }
-    envelope(amp, when, duration, peak, duration * 0.24);
+    envelope(amp, when, duration, peak, duration * attack);
     cloud.start(when, 1.13);
     cloud.stop(when + duration + 0.015);
+    const playing = oneShots;
+    playing.add(cloud);
     cloud.onended = () => {
+      playing.delete(cloud);
       cloud.disconnect();
       band.disconnect();
       amp.disconnect();
@@ -252,18 +326,40 @@ export function createTourAudio() {
     };
   }
 
-  function cue(name) {
-    if (!enabled || disposed || ctx?.state !== 'running' || doc?.hidden) return;
-    if (!['travel', 'open', 'success', 'achievement'].includes(name)) return;
+  function cue(name, options = {}) {
+    if (inactive() || disposed || ctx?.state !== 'running') return;
+    if (!['travel', 'rim', 'probe', 'open', 'success', 'achievement'].includes(name)) return;
     const now = ctx.currentTime;
-    if (now - (lastCue.get(name) ?? -Infinity) < (name === 'achievement' ? 2 : 0.17)) return;
+    const minimumGap = name === 'achievement' ? 2 : name === 'probe' ? 0.08 : 0.17;
+    if (now - (lastCue.get(name) ?? -Infinity) < minimumGap) return;
     lastCue.set(name, now);
-    const t = now + 0.018;
+    const direction = options?.direction === 'reverse' || Number(options?.direction) < 0 ? -1 : 1;
+    // A transient scheduling lead below 10 ms keeps visual reflection and
+    // decoded sound perceptually aligned while avoiding a missed render quantum.
+    const t = now + (name === 'rim' || name === 'probe' ? 0.006 : 0.012);
     switch (name) {
       case 'travel':
-        sweep(t, 0.74, 0.24, 240, 1780);
-        note(t + 0.04, 0.64, 81, 0.076, -0.15, { end: 149, type: 'triangle', shimmer: 0.075 });
-        note(t + 0.12, 0.58, 122, 0.028, 0.29, { end: 234, shimmer: 0.16 });
+        // Separate duck and reading gains let departure briefly trade the
+        // harmonic bed for moving filtered air and then restore the current bed.
+        if (duck) {
+          setGain(duck.gain, 0.24, now, 0.065);
+          duck.gain.setTargetAtTime(1, t + 0.34, 0.27);
+        }
+        sweep(t, 0.58, 0.39, direction > 0 ? 300 : 1160, direction > 0 ? 1600 : 290, { direction, q: 1.12 });
+        note(t + 0.025, 0.51, direction > 0 ? 79 : 147, 0.064, -0.23 * direction,
+          { end: direction > 0 ? 151 : 82, type: 'triangle', shimmer: 0.075 });
+        note(t + 0.12, 0.40, 127, 0.026, 0.30 * direction, { end: 213, shimmer: 0.14 });
+        break;
+      case 'rim':
+        // D and its fifth as slightly inharmonic glass partials, not a long UI chime.
+        note(t, 0.29, semitone(86), 0.103, -0.18, { shimmer: 0.31 });
+        note(t + 0.019, 0.24, semitone(93), 0.042, 0.33, { shimmer: 0.17 });
+        note(t + 0.049, 0.32, semitone(74), 0.037, 0.08, { shimmer: 0.24 });
+        break;
+      case 'probe':
+        // Short filtered contact noise plus one damped inharmonic impulse.
+        sweep(t, 0.052, 0.245, 2330, 1160, { attack: 0.065, q: 0.83, pan: 0.08 });
+        note(t, 0.038, 944, 0.123, 0.08, { end: 737, shimmer: 0.18 });
         break;
       case 'open':
         note(t, 0.53, semitone(62), 0.085, -0.20, { shimmer: 0.18 });
@@ -278,7 +374,7 @@ export function createTourAudio() {
         sweep(t, 1.24, 0.16, 352, 1120);
         note(t, 1.92, semitone(38), 0.104, 0, { type: 'triangle' });
         note(t + 0.27, 1.70, semitone(45), 0.068, -0.31, { shimmer: 0.13 });
-        [62, 69, 73, 76, 78].forEach((p, i) => {
+        [62, 69, 76, 78, 74].forEach((p, i) => {
           note(t + i * 0.155, 1.14 + i * 0.07, semitone(p), 0.079 - i * 0.009, i % 2 ? 0.44 : -0.38);
         });
         note(t + 0.81, 1.28, semitone(74), 0.072, 0.13, { shimmer: 0.19 });
@@ -303,5 +399,5 @@ export function createTourAudio() {
     cleanAudio();
   }
 
-  return { setEnabled, cue, setVolume, destroy };
+  return { setEnabled, cue, cancelCues, setReading, setVolume, destroy };
 }

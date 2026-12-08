@@ -1,5 +1,6 @@
-import { createSiliconLandscape } from './semtoura-silicon-landscape.js?v=silicon1';
-import { ORBIT_END, DOCK } from './semtoura-flight-state.mjs';
+import { createFieldEnvironment } from './semtoura-field-environment.js?v=field1';
+import { createSiliconLandscape } from './semtoura-silicon-landscape.js?v=field1';
+import { ORBIT_END, DOCK } from './semtoura-flight-state.mjs?v=field1';
 /* Semtoura | original procedural flight instrument. All rendering stays in the browser. */
 import * as THREE from './vendor/three.module.min.js';
 import { loadEncounter } from './semtoura-encounters.js?v=audit1';
@@ -87,7 +88,7 @@ function miniatures(markers){
  return new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.55,metalness:.26}));
 }
 
-export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()=>{},onEncounter=()=>{}}={}){
+export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()=>{},onEncounter=()=>{},onProjection=()=>{}}={}){
  const noop=()=>{};
  const empty={setActive:noop,setEncounter:noop,inspectBy:noop,orbitBy:noop,setIdle:noop,setOrbitPaused:noop,destroy:noop};
  if(!container){onStatus('fallback');return empty;}
@@ -116,7 +117,7 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
  host.append(canvas);
  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(36,1,.1,80);
  const terrainScene=new THREE.Scene(), terrainCamera=new THREE.PerspectiveCamera(40,1,.17,85);
- let terrain=null,blend=null;
+ let terrain=null,blend=null,field=null,fieldFault=false;
  const panLook=new THREE.Vector3();
  function prepareBlend(){
   if(blend)return blend;
@@ -148,7 +149,7 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
   quad.frustumCulled=false;fxScene.add(quad);
   return blend={orbit,ground,quad,fxScene,fxCamera:new THREE.Camera()};
  }
- function drawTerrain(p, weight){
+ function drawTerrain(p, weight, arrival){
   if(!terrain)terrain=createSiliconLandscape(THREE,terrainScene);
   const t=smooth(band(.34,DOCK,p)), wing=encounter?.i%2?-1:1;
   terrainCamera.aspect=camera.aspect;
@@ -157,12 +158,14 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
   panLook.set(wing*.32*(1-t),.36+1.07*t,-7.4-4.2*t*t);
   terrainCamera.lookAt(panLook);terrainCamera.updateMatrixWorld(true);
   terrain.setFrame({opacity:1,progress:t,destination:markers[active]?.location,camera:terrainCamera});
-  if(weight>=.998){renderer.render(terrainScene,terrainCamera);return;}
+  if(weight>=.998&&arrival<=.002){renderer.render(terrainScene,terrainCamera);return;}
   const b=prepareBlend(), rw=Math.max(1,Math.round(w*.82)),rh=Math.max(1,Math.round(h*.82));
   if(b.orbit.width!==rw||b.orbit.height!==rh){b.orbit.setSize(rw,rh);b.ground.setSize(rw,rh);}
-  renderer.setRenderTarget(b.orbit);renderer.render(scene,camera);
-  renderer.setRenderTarget(b.ground);renderer.render(terrainScene,terrainCamera);
-  renderer.setRenderTarget(null);b.quad.material.uniforms.amount.value=weight;renderer.render(b.fxScene,b.fxCamera);
+  renderer.setRenderTarget(b.orbit);
+  if(arrival>.002)renderer.render(terrainScene,terrainCamera);else renderer.render(scene,camera);
+  renderer.setRenderTarget(b.ground);
+  if(arrival>.002)renderer.render(scene,camera);else renderer.render(terrainScene,terrainCamera);
+  renderer.setRenderTarget(null);b.quad.material.uniforms.amount.value=arrival>.002?arrival:weight;renderer.render(b.fxScene,b.fxCamera);
  }
 
  const world=new THREE.Group();scene.add(world);
@@ -282,7 +285,7 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
    origin.add(result.object);holder.add(origin);
    holder.scale.setScalar(1.73/extent);
    inspectRig.add(holder);
-   specimen={...result,holder};
+   specimen={...result,holder,halfHeight:size.y*.865/extent};
    loadState='ready';reportEncounter({status:'ready'});queue();
   }).catch(()=>{
    if(dead||token!==serial)return;
@@ -332,7 +335,16 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
   world.scale.setScalar(1-.42*threshold);
   frame.visible=world.visible;
   frame.position.copy(world.position);frame.scale.copy(world.scale);
-  const showSpecimen=docked&&!!specimen;
+  const approaching=!reduced&&p>.615&&p<DOCK;
+  const atField=(docked||approaching)&&!!specimen;
+  const showSpecimen=atField;
+  if(atField&&!field&&!fieldFault){
+   try{field=createFieldEnvironment(THREE,scene,renderer);}catch(error){console.warn('Semtoura field environment unavailable',error);fieldFault=true;}
+  }
+  stand.visible=!field;
+  world.visible=world.visible&&!atField;
+  frame.visible=frame.visible&&!atField;
+  dust.points.visible=!atField;
   workshop.visible=!!showSpecimen;labLights.visible=!!showSpecimen;
   if(showSpecimen&&!studioTried){
    studioTried=true;
@@ -341,9 +353,10 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
   scene.environment=showSpecimen?(studio?.texture??null):null;
   scene.environmentIntensity=.62;
   if(showSpecimen){
-   workshop.position.set(0,0,0);
-   workshop.scale.setScalar(w<490?1.12:1.23);
-   workshop.rotation.x=.17;
+   const exhibitScale=field?1.09:w<490?1.12:1.23;
+   workshop.position.set(0,field?-.872+specimen.halfHeight*exhibitScale:0,0);
+   workshop.scale.setScalar(exhibitScale);
+   workshop.rotation.x=field?0:.17;
    inspectRig.rotation.set(inspectTilt,.22+inspectYaw,0,'YXZ');
    const sample=s;
    if(sample!==lastSample){
@@ -362,6 +375,14 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
   const side=(encounter?.i??0)%2===0?1:-1;
   camera.position.set(.23*bank*side,-.14*bank,baseDist+dollyNow);
   camera.lookAt(.08*side*bank,lookY-.075*bank,0);
+  if(atField&&field){
+   const port=smooth(band(.615,DOCK,p));
+   camera.position.set(-.26*(1-port),1.08+.33*(1-port),5.35+1.6*(1-port));
+   camera.lookAt(0,-.22,-.64);
+   if(w>=850)camera.setViewOffset(w,h,Math.round(w*.16),0,w,h);
+   else camera.clearViewOffset();
+  }else if(camera.view?.enabled)camera.clearViewOffset();
+  field?.setFrame({opacity:atField?1:0,progress:s,location:markers[active]?.location,index:active,camera,reduced});
   dust.update(p,{quiet:reduced,orbit:encounter?.dy??0,tilt:encounter?.dx??0,clock:motionT});
   camera.updateMatrixWorld();world.updateMatrixWorld(true);
   const a=.42+motionT*.092;flightDot.position.set(1.187*Math.cos(a),1.187*Math.sin(a),0);
@@ -379,11 +400,20 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
    }catch{terrain=null;host.dataset.surfaceFault='true';}
   }
   if(weight>.002&&!host.dataset.surfaceFault){
-   try{drawTerrain(p,weight);cinematic=true;}
+   try{drawTerrain(p,weight,field&&atField?smooth(band(.615,DOCK,p)):0);cinematic=true;}
    catch(error){renderer.setRenderTarget(null);if(!host.dataset.surfaceFault){console.warn('Semtoura terrain unavailable',error);host.dataset.surfaceFault='true';}renderer.render(scene,camera);}
   }else renderer.render(scene,camera);
   host.dataset.shot=cinematic?(weight>.97?'terrain':'entry'):docked?'inspection':'orbit';
   if(!status){status=true;notify('ready');}
+  if(docked&&showSpecimen){
+   workshop.updateMatrixWorld(true);
+   // Use actual camera projection, shared with the specimen; overlays remain keyboard-operable.
+   const coords=[[-.84,.38,.18],[.83,.17,.14]].map(([x,y,z])=>{
+    scratch.set(x,y,z).applyMatrix4(workshop.matrixWorld).project(camera);
+    return {x:clamp(.5+.5*scratch.x,.085,.87),y:clamp(.5-.5*scratch.y,.15,.77)};
+   });
+   onProjection(coords);
+  }
   const occupied=[];
   const ordered=markers.map((m,i)=>({m,i,rank:i===active?1:0})).sort((a,b)=>b.rank-a.rank);
   for(const {m,i} of ordered){
@@ -507,7 +537,7 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
   ro?.disconnect();io?.disconnect();mq.removeEventListener?.('change',media);document.removeEventListener('visibilitychange',visibility);window.removeEventListener('resize',resize);
   canvas.removeEventListener('webglcontextlost',contextLost);canvas.removeEventListener('webglcontextrestored',restored);
   scene.traverse(o=>{o.geometry?.dispose();if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(mat=>mat.dispose());});
-  terrain?.dispose?.();
+  terrain?.dispose?.();field?.dispose?.();
   if(blend){blend.orbit.dispose();blend.ground.dispose();blend.quad.geometry.dispose();blend.quad.material.dispose();}
   studio?.dispose?.();texture?.dispose();renderer.dispose();host.remove();
  }

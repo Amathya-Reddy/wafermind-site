@@ -1,6 +1,6 @@
 /* Shared native-scroll and destination state for the orbital/inspection scene. */
 import { mountSpecimenPoster } from './semtoura-specimen-posters.js';
-import { ORBIT_END, DOCK, advanceCues, cuePlan } from './semtoura-flight-state.mjs';
+import { ORBIT_END, DOCK, advanceCues, cuePlan, phaseFromScroll } from './semtoura-flight-state.mjs?v=field1';
 const clip=n=>Math.max(0,Math.min(1,n));
 const mix=(a,b,t)=>a+(b-a)*t;
 const smooth=n=>{n=clip(n);return n*n*(3-2*n);};
@@ -33,7 +33,7 @@ export function createFlight({world,stage,view,specimen,locations,getPlanet,audi
   const controls=[...document.querySelectorAll('[data-inspect]')];
   const runway=$('flight-runway');
   const legend=stage.querySelector('.globe-legend'), rotation=stage.querySelector('.rotation');
-  const specTarget=()=>Math.max(160,Math.round(window.scrollY+specimen.parentElement.getBoundingClientRect().top-82));
+  const specTarget=()=>Math.max(160,Math.round(window.scrollY+$('dispatch').getBoundingClientRect().top-18));
   const startTarget=()=>Math.min(85,stage.offsetHeight*.10);
   const clearFrame=()=>{if(renderFrame)cancelAnimationFrame(renderFrame);renderFrame=0;};
   const resetCues=()=>{audio.cancelCues?.();cues.clear();};
@@ -78,13 +78,13 @@ export function createFlight({world,stage,view,specimen,locations,getPlanet,audi
       // Keep one drawing-buffer size throughout transit. CSS translates the
       // viewport as the camera banks, then ResizeObserver resizes at docking.
       const width=innerWidth;
-      const height=Math.round(innerHeight*.83);
+      const height=innerHeight;
       const left=mix(a.left+(a.width-width)*.5,0,smooth((q-.13)/.60));
       const top=mix(Math.max(-height*.16,a.top+(a.height-height)*.5),
-        Math.max(36,innerHeight*.08),q);
+        0,smooth((q-.12)/.58));
       world.dataset.flight='crossing';
       world.dataset.chapter=p<.325?'orbital':p<.505?'entry':'approach';
-      world.style.setProperty('--arrival-blend',smooth((p-.625)/.065).toFixed(3));
+      world.style.setProperty('--arrival-blend','0');
       const flightLabel=$('flight-hud');
       const title=p<.325?'Orbital approach':p<.505?'Atmospheric entry':'Surface approach';
       if(flightLabel.dataset.title!==title){flightLabel.dataset.title=title;$('flight-phase').textContent=title;}
@@ -99,6 +99,8 @@ export function createFlight({world,stage,view,specimen,locations,getPlanet,audi
     legend.hidden=!orbital||mutedState==='loading';
     rotation.hidden=!orbital||mutedState!=='ready';
     view.dataset.engine=live?'ready':docking||mutedState!=='ready'?'poster':'transit';
+    view.toggleAttribute('data-field-active',live);
+    $('field-hotspots')?.toggleAttribute('data-field-active',live);
     view.dataset.model=details?.index===index?details.status||'queued':'queued';
     view.dataset.phase=docking?'inspection':orbital?'orbit':'approach';
     let state=orbital?'STANDBY':!docking?'ON APPROACH':live?'INSPECTION':
@@ -143,8 +145,9 @@ export function createFlight({world,stage,view,specimen,locations,getPlanet,audi
     }
     // A button flight advances page and camera from the same animation clock.
     // Replay samples the specimen in place without briefly showing the globe.
-    const from=different&&phase>=DOCK?DOCK:Math.min(phase,DOCK);
-    const begin=performance.now(),duration=replay?1350:from>=DOCK?920:2780-from*910;
+    const localFlight=different&&phase>=DOCK;
+    const from=localFlight?.505:Math.min(phase,DOCK);
+    const begin=performance.now(),duration=replay?1350:localFlight?1600:from>=DOCK?920:2780-from*910;
     motion={token,replay};
     display(replay?1:from,{silent:true,reset:different,replaySample:replay?0:null});
     if(!replay&&!silent&&from>=.16){audio.cue('travel',{direction:i%2?-1:1});cues.add('travel');}
@@ -152,12 +155,17 @@ export function createFlight({world,stage,view,specimen,locations,getPlanet,audi
     const step=now=>{
       if(job!==token)return;
       const u=clip((now-begin)/duration),t=smooth(u);
-      if(scroll)window.scrollTo({top:mix(startY,specTarget(),t),behavior:'instant'});
+      const target=specTarget(),y=mix(startY,target,t);
+      if(scroll)window.scrollTo({top:y,behavior:'instant'});
       if(replay){
         if(!silent)advanceCues(cues,cuePlan(locations[index].id,true),sample,t,kind=>playCue(kind));
         sample=t;
         display(1,{silent:true,replaySample:u<1?t:null});
-      }else display(mix(from,1,t),{silent});
+      }else{
+        const start=startTarget(),relative=clip((y-start)/(target-start));
+        const p=scroll&&!localFlight&&from<DOCK?Math.max(from,phaseFromScroll(relative)):mix(from,1,t);
+        display(p,{silent});
+      }
       if(u<1){renderFrame=requestAnimationFrame(step);return;}
       renderFrame=0;motion=null;
     };
@@ -169,7 +177,7 @@ export function createFlight({world,stage,view,specimen,locations,getPlanet,audi
     const end=specTarget(),start=startTarget(),y=scrollY;
     const next=clip((y-start)/(end-start));
     if(manual&&phase>=.965&&y>=end-38){position(phase);return;}
-    const p=reduced.matches?(next>.56?1:0):next;
+    const p=reduced.matches?(next>.56?1:0):phaseFromScroll(next);
     manual=false;
     display(p,{silent:reduced.matches});
   }
@@ -218,6 +226,8 @@ export function createFlight({world,stage,view,specimen,locations,getPlanet,audi
     document.removeEventListener('visibilitychange',visibilityChanged);
     park(stage);
     runway.hidden=true;
+    view.removeAttribute('data-field-active');
+    $('field-hotspots')?.removeAttribute('data-field-active');
     delete world.dataset.surface;
     legend.hidden=true;
   }

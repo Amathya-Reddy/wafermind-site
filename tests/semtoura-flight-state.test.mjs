@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { advanceCues, cuePlan, DOCK } from '../assets/semtoura-flight-state.mjs';
+import { advanceCues, cuePlan, DOCK, phaseFromScroll } from '../assets/semtoura-flight-state.mjs';
 
 test('a slow rewind rearms every cue, including specimen contact',()=>{
   const played=[], fired=new Set(), plan=cuePlan('quartzreach');
@@ -22,4 +22,13 @@ test('replay contact matches the model timeline and starts after docking on desc
     assert.deepEqual(cuePlan(id,true)[0],[sample,key]);
     assert.deepEqual(cuePlan(id)[1],[DOCK+(1-DOCK)*sample,key]);
   }
+});
+
+test('the field scene docks as the viewport reaches the exhibit',()=>{
+  assert.equal(phaseFromScroll(0),0);
+  assert.equal(phaseFromScroll(.955),DOCK);
+  assert.equal(phaseFromScroll(1),1);
+  assert.ok(phaseFromScroll(.6)<.5);
+  assert.ok(phaseFromScroll(.9)<DOCK);
+  assert.ok(phaseFromScroll(.98)>DOCK);
 });

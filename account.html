@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a0c12">
+  <meta name="robots" content="noindex">
+  <title>Expedition account · Wafermind</title>
+  <link rel="icon" href="assets/wafer.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/cemtoura.css?v=cinematic1">
+  <link rel="stylesheet" href="assets/semtoura-account.css">
+  <script src="assets/site-redirect.js?v=2" defer></script>
+  <script src="assets/semtoura-account.js" type="module"></script>
+</head>
+<body class="account-page">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-head"><div class="frame top">
+    <a class="brand" href="./"><img src="assets/wafer.svg" width="34" height="34" alt=""> Wafermind</a>
+    <nav aria-label="Main navigation"><a href="./">Home</a><a href="founder.html">Founder</a></nav>
+    <a class="account-link" href="account.html" aria-current="page">Account</a>
+  </div></header>
+  <main id="main" class="frame account-shell">
+    <section class="account-card" aria-labelledby="account-title">
+      <p class="eyebrow"><i></i> SEMTOURA / EXPEDITION LOG</p>
+      <h1 id="account-title">Keep your progress.</h1>
+      <p class="account-intro">Sign in to pick up where you left off, even on a different device. You can still explore Semtoura without an account.</p>
+      <div class="account-meter">
+        <div><p id="progress-scope">Guest progress</p><strong id="account-count">0 of 11 stops cleared</strong></div>
+        <span id="sync-state" role="status">Checking account…</span>
+      </div>
+      <p id="account-identity" hidden></p>
+      <p id="account-error" role="alert" hidden></p>
+      <p id="account-notice" role="status" hidden></p>
+      <form id="account-form" hidden>
+        <label for="account-email">Email</label>
+        <input type="email" id="account-email" autocomplete="username" required maxlength="320">
+        <label for="account-password">Password</label>
+        <input type="password" id="account-password" autocomplete="current-password" required>
+        <p id="signup-hint" hidden>Use at least 12 characters. We’ll email you a link to verify your address.</p>
+        <div class="account-actions">
+          <button type="submit" class="button primary" id="account-signin" disabled>Sign in</button>
+          <button type="button" class="button secondary" id="account-mode">Create an account</button>
+          <button type="button" class="button secondary" id="account-reset">Reset password</button>
+        </div>
+      </form>
+      <section id="verify-account" class="import-panel" aria-labelledby="verify-title" hidden>
+        <h2 id="verify-title">Verify your email to turn on sync</h2>
+        <p>Open the link sent to your email, then come back here. You can still continue as a guest.</p>
+        <div class="account-actions">
+          <button class="button primary" id="account-checked" type="button">I verified my email</button>
+          <button class="button secondary" id="account-resend" type="button">Resend verification</button>
+        </div>
+      </section>
+      <div class="account-actions">
+        <button type="button" class="button secondary" id="account-signout" hidden>Sign out</button>
+        <button type="button" class="button secondary" id="account-retry" hidden>Retry sync</button>
+        <a class="button secondary" href="./" id="account-return">Continue as guest</a>
+      </div>
+      <section id="guest-import" class="import-panel" aria-labelledby="guest-title" hidden>
+        <h2 id="guest-title">Bring your guest progress with you</h2>
+        <p id="guest-copy"></p>
+        <button class="button secondary" type="button" id="copy-guest">Copy guest progress to my account</button>
+      </section>
+      <section class="backup-panel" aria-labelledby="backup-title">
+        <h2 id="backup-title">Keep a backup</h2>
+        <p>Download your progress as a file you can restore here. The file contains completed lessons and checks, not your email or sign-in details.</p>
+        <div class="account-actions">
+          <button type="button" class="button secondary" id="download-progress">Download progress backup</button>
+          <button type="button" class="button secondary" id="restore-progress">Restore from file</button>
+          <input type="file" accept=".json,application/json" id="restore-file" hidden>
+        </div>
+        <p id="backup-result" role="status" hidden></p>
+      </section>
+      <details class="privacy-details">
+        <summary>What gets saved?</summary>
+        <p>Firebase Authentication handles your email, password and verification. This site’s progress database stores an account ID and completed lessons and checks, not your email or password. In guest mode, progress stays in this browser. If you work offline, keep this browser’s site data until you see “Synced”, or download a backup.</p>
+      </details>
+      <noscript><p>Enable JavaScript to manage progress. <a href="./">Return to Semtoura</a>.</p></noscript>
+    </section>
+  </main>
+</body>
+</html>

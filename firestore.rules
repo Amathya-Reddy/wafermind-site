@@ -1,0 +1,22 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /semtouraProgressV1/{uid} {
+      function ownAccount() {
+        return request.auth != null && request.auth.uid == uid && request.auth.token.email_verified == true;
+      }
+      function validFlags() {
+        let flags = request.resource.data;
+        return flags.keys().hasOnly([
+          "quartzreach_l0", "quartzreach_l1", "quartzreach_clear", "junction-mesa_l0", "junction-mesa_l1", "junction-mesa_clear", "circuit-harbor_l0", "circuit-harbor_l1", "circuit-harbor_clear", "layout-citadel_l0", "layout-citadel_l1", "layout-citadel_clear", "lensspire_l0", "lensspire_l1", "lensspire_clear", "waferworks_l0", "waferworks_l1", "waferworks_clear", "stackbridge_l0", "stackbridge_l1", "stackbridge_clear", "signal-range_l0", "signal-range_l1", "signal-range_clear", "stressforge_l0", "stressforge_l1", "stressforge_clear", "memory-delta_l0", "memory-delta_l1", "memory-delta_clear", "port-silicon_l0", "port-silicon_l1", "port-silicon_clear"
+        ]) && flags.values().hasOnly([true]);
+      }
+      // No listing across accounts; no fields storing profile information.
+      allow get: if ownAccount();
+      allow create: if ownAccount() && validFlags();
+      allow update: if ownAccount() && validFlags()
+        && request.resource.data.diff(resource.data).removedKeys().size() == 0;
+      // A whole-document reset is not part of normal progress sync.
+    }
+  }
+}

@@ -3,15 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0a0c12">
+  <meta name="theme-color" content="#e9dfca">
   <meta name="description" content="Semtoura is Wafermind’s interactive 3D planet for semiconductor technology and VLSI. Follow silicon from crystal to finished chip.">
   <link rel="canonical" href="https://wafermind.site/">
   <link rel="icon" href="assets/wafer.svg" type="image/svg+xml">
   <link rel="preload" href="assets/geist.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="assets/cemtoura.css?v=silicon1">
+  <link rel="stylesheet" href="assets/cemtoura.css?v=field1">
   <link rel="stylesheet" href="assets/semtoura-account.css?v=audit1">
+  <link rel="stylesheet" href="assets/semtoura-field.css?v=field1">
   <script src="assets/site-redirect.js?v=2" defer></script>
-  <script type="module" src="assets/cemtoura.js?v=silicon1"></script>
+  <script type="module" src="assets/cemtoura.js?v=field1"></script>
   <title>Semtoura · Wafermind Semiconductor Expedition</title>
 </head>
 <body>
@@ -37,7 +38,7 @@
           <p class="eyebrow"><i></i> WAFERMIND <span>/</span> SEMICONDUCTOR TOUR</p>
           <h1 id="title">Semtoura<span>.</span></h1>
           <p class="tagline">From crystal to chip.</p>
-          <p class="intro">A planet built around the semiconductor journey. Land at each location, study the lessons, and earn your expedition badge.</p>
+          <p class="intro">Follow a grain of silicon into a working chip. Land on Semtoura, inspect each specimen, and record what you discover.</p>
           <div class="hero-actions">
             <a class="button primary" id="start" href="account.html?next=tour">Sign in to play <span aria-hidden="true">↗</span></a>
             <a class="low-link" href="atlas.html">Browse the atlas <span aria-hidden="true">↗</span></a>
@@ -68,12 +69,13 @@
           <progress id="mission-progress" max="11" value="0">0 of 11</progress>
         </div>
       </div>
-      <p class="route-note">Preview any location. To unlock the next lesson stop, log the lessons and pass the current stop’s check. The route is for learning; design, fabrication, and qualification overlap in industry.</p>
+
       <div class="dispatch cinematic-dispatch" id="dispatch" hidden>
         <section class="specimen-panel" id="specimen" aria-labelledby="specimen-title">
           <div class="specimen-label"><span id="specimen-code">LANDING LAB / 01</span><span id="specimen-state">STANDBY</span></div>
           <div id="specimen-view" class="specimen-view" data-engine="fallback">
             <div id="specimen-diagram" class="specimen-diagram" aria-hidden="true"></div>
+            <div id="field-hotspots" aria-label="Specimen annotations"></div>
             <span class="specimen-grid" aria-hidden="true"></span>
           </div>
           <div class="specimen-info"><h3 id="specimen-title">Wafer Lab specimen</h3><p id="specimen-copy"></p></div>
@@ -97,10 +99,11 @@
           <p id="quiz-result" class="feedback" role="status" hidden></p>
           <button type="button" id="next-location" class="button primary" hidden>Fly to the next location <span aria-hidden="true">↗</span></button>
         </section>
-        <section class="route" aria-labelledby="route-title">
-          <div class="section-tag"><h3 id="route-title">Flight plan</h3><span id="route-total">11 STOPS</span></div>
+        <details class="route" id="field-route">
+          <summary class="section-tag"><strong id="route-title">Explore the flight plan</strong><span id="route-total">11 STOPS</span></summary>
+          <p class="route-note">Preview any location. To unlock the next stop, log the lessons and pass the current check. In industry, design, fabrication, and qualification overlap.</p>
           <ol id="route-list"></ol>
-        </section>
+        </details>
       </div>
       <section class="award" aria-labelledby="award-title"><canvas id="badge-particles" aria-hidden="true" hidden></canvas>
         <div class="medallion" aria-hidden="true"><svg viewBox="0 0 54 54" width="54" height="54"><path d="m27 4 20 11v24L27 50 7 39V15zM17 23l10-7 10 7-10 15z"/><circle cx="27" cy="27" r="2.5"/></svg></div>

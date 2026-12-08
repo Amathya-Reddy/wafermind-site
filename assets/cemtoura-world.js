@@ -1,3 +1,4 @@
+import { createSiliconLandscape } from './semtoura-silicon-landscape.js?v=silicon1';
 import { ORBIT_END, DOCK } from './semtoura-flight-state.mjs';
 /* Semtoura | original procedural flight instrument. All rendering stays in the browser. */
 import * as THREE from './vendor/three.module.min.js';
@@ -114,6 +115,56 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
  const canvas=renderer.domElement;canvas.tabIndex=0;canvas.setAttribute('role','group');canvas.setAttribute('aria-label','3D planet. Drag to rotate; use left or right arrow keys to orbit. Focus a numbered landing site to select it.');
  host.append(canvas);
  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(36,1,.1,80);
+ const terrainScene=new THREE.Scene(), terrainCamera=new THREE.PerspectiveCamera(40,1,.17,85);
+ let terrain=null,blend=null;
+ const panLook=new THREE.Vector3();
+ function prepareBlend(){
+  if(blend)return blend;
+  const tgt=()=>new THREE.WebGLRenderTarget(1,1,{depthBuffer:true,stencilBuffer:false});
+  const orbit=tgt(), ground=tgt(), fxScene=new THREE.Scene();
+  const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
+   uniforms:{orbit:{value:orbit.texture},ground:{value:ground.texture},amount:{value:0}},
+   vertexShader:`varying vec2 uvP;void main(){uvP=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+   fragmentShader:`
+    uniform sampler2D orbit,ground;
+    uniform float amount;
+    varying vec2 uvP;
+    void main(){
+     vec4 a=texture2D(orbit,uvP),b=texture2D(ground,uvP);
+     float h=length((uvP-vec2(.52,.52))*vec2(.75,1.));
+     float edge=h*.72+.038*sin(uvP.x*13.+uvP.y*9.);
+     float ramp=amount*1.55-.36-edge;
+     float t=smoothstep(-.24,.24,ramp);
+     float ion=sin(t*3.1415927)*smoothstep(.01,.16,amount)*(1.-smoothstep(.79,.99,amount));
+     vec4 result=mix(a,b,t);
+     result.rgb+=vec3(.09,.16,.22)*ion*.29;
+     result.a=max(result.a,ion*.25);
+     gl_FragColor=result;
+     #include <tonemapping_fragment>
+     #include <colorspace_fragment>
+    }`,
+   depthTest:false,depthWrite:false,
+  }));
+  quad.frustumCulled=false;fxScene.add(quad);
+  return blend={orbit,ground,quad,fxScene,fxCamera:new THREE.Camera()};
+ }
+ function drawTerrain(p, weight){
+  if(!terrain)terrain=createSiliconLandscape(THREE,terrainScene);
+  const t=smooth(band(.34,DOCK,p)), wing=encounter?.i%2?-1:1;
+  terrainCamera.aspect=camera.aspect;
+  terrainCamera.fov=42-3*t;terrainCamera.updateProjectionMatrix();
+  terrainCamera.position.set(wing*(1.35*(1-t)-.38*Math.sin(Math.PI*t)),4.6-3.04*t,15.2-22.8*Math.pow(t,1.24));
+  panLook.set(wing*.32*(1-t),.36+1.07*t,-7.4-4.2*t*t);
+  terrainCamera.lookAt(panLook);terrainCamera.updateMatrixWorld(true);
+  terrain.setFrame({opacity:1,progress:t,destination:markers[active]?.location,camera:terrainCamera});
+  if(weight>=.998){renderer.render(terrainScene,terrainCamera);return;}
+  const b=prepareBlend(), rw=Math.max(1,Math.round(w*.82)),rh=Math.max(1,Math.round(h*.82));
+  if(b.orbit.width!==rw||b.orbit.height!==rh){b.orbit.setSize(rw,rh);b.ground.setSize(rw,rh);}
+  renderer.setRenderTarget(b.orbit);renderer.render(scene,camera);
+  renderer.setRenderTarget(b.ground);renderer.render(terrainScene,terrainCamera);
+  renderer.setRenderTarget(null);b.quad.material.uniforms.amount.value=weight;renderer.render(b.fxScene,b.fxCamera);
+ }
+
  const world=new THREE.Group();scene.add(world);
  const bodyGeometry=new THREE.SphereGeometry(1,100,66);
  const pv=bodyGeometry.attributes.position,unit=new THREE.Vector3();
@@ -121,6 +172,11 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
  bodyGeometry.computeVertexNormals();
  const surface=new THREE.ShaderMaterial({vertexShader:globeV,fragmentShader:globeF,uniforms:{plate:{value:null},hasPlate:{value:0}}});
  const body=new THREE.Mesh(bodyGeometry,surface);world.add(body);
+ const scanSource=new THREE.IcosahedronGeometry(1.027,3);
+ const scanGeometry=new THREE.WireframeGeometry(scanSource);scanSource.dispose();
+ const scan=new THREE.LineSegments(scanGeometry,new THREE.LineBasicMaterial({color:0x83c9ef,transparent:true,opacity:0,depthWrite:false}));
+ scan.visible=false;world.add(scan);
+
  const halo=new THREE.Mesh(new THREE.SphereGeometry(1.042,72,36),new THREE.ShaderMaterial({vertexShader:glowV,fragmentShader:glowF,side:THREE.BackSide,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));halo.renderOrder=4;world.add(halo);
  scene.add(new THREE.HemisphereLight(0xe1ffff,0x2b404c,1.65));
  const sun=new THREE.DirectionalLight(0xf9e7c5,2.2);sun.position.set(-3,4,4);scene.add(sun);
@@ -309,7 +365,24 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
   dust.update(p,{quiet:reduced,orbit:encounter?.dy??0,tilt:encounter?.dx??0,clock:motionT});
   camera.updateMatrixWorld();world.updateMatrixWorld(true);
   const a=.42+motionT*.092;flightDot.position.set(1.187*Math.cos(a),1.187*Math.sin(a),0);
-  renderer.render(scene,camera);
+  const weight=!reduced&&!docked?smooth(band(.325,.505,p)):0;
+  // Run the sterile orbital scan once, only while the visitor stays in orbit.
+  const scanAge=motionT;
+  scan.visible=!reduced&&p<ORBIT_END&&scanAge<1.23;
+  if(scan.visible)scan.material.opacity=.34*(1-smooth(band(.14,1.23,scanAge)));
+  let cinematic=false;
+  if(!reduced&&p>.14&&p<.325&&!terrain&&!host.dataset.surfaceFault){
+   try{
+    terrain=createSiliconLandscape(THREE,terrainScene);
+    terrain.setFrame({opacity:1,destination:markers[active]?.location});
+    renderer.compileAsync(terrainScene,terrainCamera).catch(()=>{});
+   }catch{terrain=null;host.dataset.surfaceFault='true';}
+  }
+  if(weight>.002&&!host.dataset.surfaceFault){
+   try{drawTerrain(p,weight);cinematic=true;}
+   catch(error){renderer.setRenderTarget(null);if(!host.dataset.surfaceFault){console.warn('Semtoura terrain unavailable',error);host.dataset.surfaceFault='true';}renderer.render(scene,camera);}
+  }else renderer.render(scene,camera);
+  host.dataset.shot=cinematic?(weight>.97?'terrain':'entry'):docked?'inspection':'orbit';
   if(!status){status=true;notify('ready');}
   const occupied=[];
   const ordered=markers.map((m,i)=>({m,i,rank:i===active?1:0})).sort((a,b)=>b.rank-a.rank);
@@ -317,7 +390,7 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
    scratch.copy(m.point).applyMatrix4(world.matrixWorld);const z=scratch.z;
    screen.copy(scratch).project(camera);let x=(screen.x*.5+.5)*w,y=(-screen.y*.5+.5)*h;
    m.z=z;m.x=x;m.y=y;
-   const transitLabel=p>=ORBIT_END&&p<DOCK-.035&&i===active;
+   const transitLabel=p>=ORBIT_END&&p<.365&&i===active;
    let show=(p<ORBIT_END||transitLabel)&&z>1.14/(baseDist+dollyNow)+.025 && x>16&&x<w-16&&y>15&&y<h-(w<490?66:15);
    if(show&&w>=490&&y>h-60&&x>w-352)show=false;
    // Pin anchor is the center of the numbered disk even with an expanded name.
@@ -434,6 +507,8 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
   ro?.disconnect();io?.disconnect();mq.removeEventListener?.('change',media);document.removeEventListener('visibilitychange',visibility);window.removeEventListener('resize',resize);
   canvas.removeEventListener('webglcontextlost',contextLost);canvas.removeEventListener('webglcontextrestored',restored);
   scene.traverse(o=>{o.geometry?.dispose();if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(mat=>mat.dispose());});
+  terrain?.dispose?.();
+  if(blend){blend.orbit.dispose();blend.ground.dispose();blend.quad.geometry.dispose();blend.quad.material.dispose();}
   studio?.dispose?.();texture?.dispose();renderer.dispose();host.remove();
  }
  return {setActive,setEncounter,inspectBy,orbitBy,setIdle,setOrbitPaused,destroy};

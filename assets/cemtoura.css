@@ -88,3 +88,20 @@ body:has(#world[data-flight="crossing"]) :is(.exp-head,.route-note){
 }
 
 @media(max-width:740px){.specimen-view{width:100%;min-width:0}}
+
+/* Flight telemetry stays attached to the shot, never to a lesson card. */
+.flight-hud{display:none;position:absolute;z-index:3;left:clamp(24px,8vw,114px);bottom:16%;width:min(260px,60vw);padding:10px 12px 8px;border:1px solid #426170;border-radius:5px;color:#defffe;background:#0b1724e6;pointer-events:none;font:600 .61rem/1.35 var(--mono);letter-spacing:.065em;text-transform:uppercase}
+.flight-hud span{display:flex;gap:7px 14px;justify-content:space-between;flex-wrap:wrap;margin-bottom:6px}
+.flight-hud b:last-child{color:#a1e4d9}.flight-hud>i,.flight-hud>i>i{display:block;height:2px;background:#37535d}
+.flight-hud>i>i{background:#96e5d6;transform-origin:0 50%}
+#world[data-flight="crossing"] .flight-hud{display:block}
+#world[data-flight="crossing"]{opacity:calc(1 - var(--arrival-blend,0)*.92)}
+#world[data-chapter="entry"],#world[data-chapter="approach"]{
+  mask-image:linear-gradient(to bottom,transparent,#000 8%,#000 90%,transparent),linear-gradient(to right,transparent,#000 4%,#000 96%,transparent);
+}
+#world[data-chapter="approach"]::before{opacity:0}
+@media(max-width:600px){.flight-hud{left:18px;bottom:20%;font-size:.56rem}}
+
+/* Native scrolling supplies a full scenic beat before any study cards enter. */
+#flight-runway:not([hidden]){height:clamp(490px,100svh,920px)}
+@media(prefers-reduced-motion:reduce){#flight-runway{display:none!important}}

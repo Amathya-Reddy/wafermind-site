@@ -31,6 +31,7 @@ export function createFlight({world,stage,view,specimen,locations,getPlanet,audi
   let reading=false,idle=true,heading=document.getElementById('specimen-title');
   const $=id=>document.getElementById(id);
   const controls=[...document.querySelectorAll('[data-inspect]')];
+  const runway=$('flight-runway');
   const legend=stage.querySelector('.globe-legend'), rotation=stage.querySelector('.rotation');
   const specTarget=()=>Math.max(160,Math.round(window.scrollY+specimen.parentElement.getBoundingClientRect().top-82));
   const startTarget=()=>Math.min(85,stage.offsetHeight*.10);
@@ -57,6 +58,8 @@ export function createFlight({world,stage,view,specimen,locations,getPlanet,audi
     if(world.parentElement!==root)root.prepend(world);
     Object.assign(world.style,{position:'absolute',inset:'0',width:'',height:'',transform:'',left:'',top:'',zIndex:'',pointerEvents:''});
     delete world.dataset.flight;
+    delete world.dataset.chapter;
+    world.style.removeProperty("--arrival-blend");
     world.style.removeProperty('--dust-crossing');
   }
   function position(p){
@@ -70,16 +73,24 @@ export function createFlight({world,stage,view,specimen,locations,getPlanet,audi
       park(stage);
     }else{
       if(world.parentElement!==document.body)document.body.append(world);
-      const a=stage.getBoundingClientRect(),b=view.getBoundingClientRect();
+      const a=stage.getBoundingClientRect();
       const q=smooth((p-ORBIT_END)/(DOCK-ORBIT_END));
       // Keep one drawing-buffer size throughout transit. CSS translates the
       // viewport as the camera banks, then ResizeObserver resizes at docking.
-      const width=Math.round(Math.min(innerWidth*.92,Math.max(a.width,b.width,innerWidth*.72)));
-      const height=Math.round(Math.min(innerHeight*.68,Math.max(a.height,b.height)));
-      const left=mix(a.left+(a.width-width)*.5,b.left+(b.width-width)*.5,q);
+      const width=innerWidth;
+      const height=Math.round(innerHeight*.83);
+      const left=mix(a.left+(a.width-width)*.5,0,smooth((q-.13)/.60));
       const top=mix(Math.max(-height*.16,a.top+(a.height-height)*.5),
-        Math.max(36,Math.min(innerHeight*.27,b.top+(b.height-height)*.5)),q);
+        Math.max(36,innerHeight*.08),q);
       world.dataset.flight='crossing';
+      world.dataset.chapter=p<.325?'orbital':p<.505?'entry':'approach';
+      world.style.setProperty('--arrival-blend',smooth((p-.625)/.065).toFixed(3));
+      const flightLabel=$('flight-hud');
+      const title=p<.325?'Orbital approach':p<.505?'Atmospheric entry':'Surface approach';
+      if(flightLabel.dataset.title!==title){flightLabel.dataset.title=title;$('flight-phase').textContent=title;}
+      const destination=locations[index].name;
+      if($('flight-destination').textContent!==destination)$('flight-destination').textContent=destination;
+      $('flight-meter').style.transform=`scaleX(${q.toFixed(3)})`;
       world.style.setProperty('--dust-crossing',(Math.sin(Math.PI*q)*.7).toFixed(3));
       Object.assign(world.style,{position:'fixed',inset:'auto',left:'0',top:'0',width:`${width}px`,height:`${height}px`,transform:`translate3d(${Math.round(left)}px,${Math.round(top)}px,0)`,zIndex:'6',pointerEvents:'none'});
     }
@@ -124,16 +135,16 @@ export function createFlight({world,stage,view,specimen,locations,getPlanet,audi
     if(different)details=null;
     writeCopy(i,true);
     manual=true;
-    const target=specTarget(),startY=scrollY;
+    const startY=scrollY;
     const snap=instant||reduced.matches;
     if(snap){
-      if(scroll)window.scrollTo({top:target,behavior:'instant'});
+      if(scroll)window.scrollTo({top:specTarget(),behavior:'instant'});
       display(1,{silent:true,reset:different});return;
     }
     // A button flight advances page and camera from the same animation clock.
     // Replay samples the specimen in place without briefly showing the globe.
     const from=different&&phase>=DOCK?DOCK:Math.min(phase,DOCK);
-    const begin=performance.now(),duration=replay?1350:1870-from*600;
+    const begin=performance.now(),duration=replay?1350:from>=DOCK?920:2780-from*910;
     motion={token,replay};
     display(replay?1:from,{silent:true,reset:different,replaySample:replay?0:null});
     if(!replay&&!silent&&from>=.16){audio.cue('travel',{direction:i%2?-1:1});cues.add('travel');}
@@ -141,7 +152,7 @@ export function createFlight({world,stage,view,specimen,locations,getPlanet,audi
     const step=now=>{
       if(job!==token)return;
       const u=clip((now-begin)/duration),t=smooth(u);
-      if(scroll)window.scrollTo({top:mix(startY,target,t),behavior:'instant'});
+      if(scroll)window.scrollTo({top:mix(startY,specTarget(),t),behavior:'instant'});
       if(replay){
         if(!silent)advanceCues(cues,cuePlan(locations[index].id,true),sample,t,kind=>playCue(kind));
         sample=t;
@@ -177,7 +188,17 @@ export function createFlight({world,stage,view,specimen,locations,getPlanet,audi
   }
   const resize=()=>position(phase);
   const interruptedByKey=e=>{if(['PageUp','PageDown','Home','End','Escape'].includes(e.key))cancel();};
-  const mediaChanged=()=>{cancel();scroll();};
+  function setupRunway(){
+    const nextHidden=reduced.matches||mutedState!=='ready';
+    if(runway.hidden===nextHidden)return;
+    const at=scrollY,oldTarget=specTarget();
+    runway.hidden=nextHidden;
+    // Preserve the selected stop if the renderer starts after a deep link or is lost.
+    if(!motion&&phase>=DOCK&&at>=oldTarget-42){
+      window.scrollTo({top:Math.max(0,at+specTarget()-oldTarget),behavior:'instant'});
+    }
+  }
+  const mediaChanged=()=>{cancel();setupRunway();scroll();};
   const visibilityChanged=()=>{if(document.hidden&&motion){cancel();scroll();}};
   addEventListener('scroll',scroll,{passive:true});
   addEventListener('resize',resize,{passive:true});
@@ -196,6 +217,7 @@ export function createFlight({world,stage,view,specimen,locations,getPlanet,audi
     reduced.removeEventListener?.('change',mediaChanged);
     document.removeEventListener('visibilitychange',visibilityChanged);
     park(stage);
+    runway.hidden=true;
     delete world.dataset.surface;
     legend.hidden=true;
   }
@@ -203,7 +225,7 @@ export function createFlight({world,stage,view,specimen,locations,getPlanet,audi
     if(destroyed||m.index!==index)return;
     details=m;writeCopy(index,true);position(phase);
   }
-  function onStatus(s){mutedState=s;position(phase);}
+  function onStatus(s){mutedState=s;setupRunway();position(phase);}
   function sync(){getPlanet()?.setIdle?.(phase<ORBIT_END);display(phase,{silent:true});}
   function settleForReading(){
     if(!motion&&phase>=.965)return;

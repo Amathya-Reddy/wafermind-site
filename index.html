@@ -8,10 +8,10 @@
   <link rel="canonical" href="https://wafermind.site/">
   <link rel="icon" href="assets/wafer.svg" type="image/svg+xml">
   <link rel="preload" href="assets/geist.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="assets/cemtoura.css?v=audit1">
+  <link rel="stylesheet" href="assets/cemtoura.css?v=silicon1">
   <link rel="stylesheet" href="assets/semtoura-account.css?v=audit1">
   <script src="assets/site-redirect.js?v=2" defer></script>
-  <script type="module" src="assets/cemtoura.js?v=audit1"></script>
+  <script type="module" src="assets/cemtoura.js?v=silicon1"></script>
   <title>Semtoura · Wafermind Semiconductor Expedition</title>
 </head>
 <body>
@@ -46,7 +46,7 @@
         <div class="globe-stage" id="stage" data-engine="fallback">
           <div class="globe-grid" aria-hidden="true"></div>
           <img src="assets/cemtoura-orbit.svg" class="globe-fallback" alt="" width="760" height="650" fetchpriority="high">
-          <div id="world" aria-label="3D planet. Drag to rotate; select a beacon to explore a location." hidden inert></div>
+          <div id="world" aria-label="3D planet. Drag to rotate; select a beacon to explore a location." hidden inert><div class="flight-hud" id="flight-hud" aria-hidden="true"><span><b id="flight-phase"></b><b id="flight-destination"></b></span><i><i id="flight-meter"></i></i></div></div>
           <div class="view-label"><span>WM / CT–01</span><span id="view-label">Orbital survey</span></div>
           <div class="arrival" id="arrival" hidden><span id="arrival-sector"></span><strong id="arrival-name"></strong><button type="button" id="arrival-open">Study location <b aria-hidden="true">↘</b></button></div>
           <div class="globe-legend" hidden><span id="globe-hint">Drag to orbit · Select a beacon</span><div class="rotation" aria-label="Orbit controls"><button type="button" aria-label="Rotate left" data-orbit="-1">‹</button><button type="button" aria-label="Rotate right" data-orbit="1">›</button><button type="button" id="orbit-hold" aria-pressed="false">Hold orbit</button></div></div>
@@ -59,6 +59,7 @@
         </div>
       </div>
     </section>
+    <div id="flight-runway" aria-hidden="true" hidden></div>
     <section id="expedition" class="expedition frame" aria-labelledby="expedition-title" hidden inert>
       <div class="exp-head">
         <div><p class="eyebrow"><i></i> EXPEDITION LOG</p><h2 id="expedition-title">The chip journey</h2></div>

@@ -9,20 +9,24 @@
   <link rel="icon" href="assets/wafer.svg" type="image/svg+xml">
   <link rel="preload" href="assets/geist.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="assets/cemtoura.css?v=cinematic1">
+  <link rel="stylesheet" href="assets/semtoura-account.css">
   <script src="assets/site-redirect.js?v=2" defer></script>
-  <script type="module" src="assets/cemtoura.js?v=cinematic1"></script>
+  <script type="module" src="assets/cemtoura.js?v=accounts1"></script>
   <title>Semtoura · Wafermind Semiconductor Expedition</title>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  <header class="site-head">
+  <header class="site-head tour-account-head">
     <div class="frame top">
       <a class="brand" href="./"><img src="assets/wafer.svg" width="34" height="34" alt=""> Wafermind</a>
       <nav aria-label="Main navigation"><a aria-current="page" href="./">Home</a><a href="founder.html">Founder</a></nav>
+      <div class="tour-account-tools">
+      <a class="account-link" id="tour-account" href="account.html">Account</a>
       <button class="sound" id="sound" type="button" aria-pressed="false" hidden>
         <svg viewBox="0 0 21 21" width="17" height="17" aria-hidden="true"><path d="M3 8h3l4-3v11l-4-3H3z" class="speaker"/><path class="audio-waves" d="M13 8q3 2.5 0 5m2-7q5 4.5 0 9"/><path class="audio-cross" d="m13 9 4 4m0-4-4 4"/></svg>
         <span id="sound-label">Sound off</span>
       </button>
+      </div>
     </div>
   </header>
   <main id="main">
@@ -99,7 +103,7 @@
       </div>
       <section class="award" aria-labelledby="award-title"><canvas id="badge-particles" aria-hidden="true" hidden></canvas>
         <div class="medallion" aria-hidden="true"><svg viewBox="0 0 54 54" width="54" height="54"><path d="m27 4 20 11v24L27 50 7 39V15zM17 23l10-7 10 7-10 15z"/><circle cx="27" cy="27" r="2.5"/></svg></div>
-        <div><p class="eyebrow" id="award-state">ACHIEVEMENT LOCKED</p><h3 id="award-title">Silicon Pathfinder</h3><p id="award-copy">Clear every guided location to earn this badge. Your progress stays in this browser.</p>
+        <div><p class="eyebrow" id="award-state">ACHIEVEMENT LOCKED</p><h3 id="award-title">Silicon Pathfinder</h3><p id="award-copy">Clear every guided location to earn this badge. Your progress stays in this browser.</p><p class="tour-sync-line"><a href="account.html" id="tour-sync-label">Manage tour progress</a></p>
         <a id="award-download" class="low-link" download="semtoura-silicon-pathfinder.svg" hidden>Download badge ↓</a></div>
       </section>
       <noscript><p class="route-note">Semtoura requires JavaScript for the planet, sound, and progress. The <a href="atlas.html">semiconductor atlas</a> is also available.</p></noscript>

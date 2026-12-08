@@ -23,7 +23,7 @@ function fakeCloud() {
       let set;
       return {
         onUser(fn) { set=fn; fn(null); },
-        async signIn(){ set({uid:chooseUser(),email:'learner@example.test',emailVerified:true}); },
+        async signIn(){ const choice=chooseUser();set(typeof choice==='string'?{uid:choice,email:'learner@example.test',emailVerified:true}:choice); },
         async signOut(){ set(null); },
         watch(uid,fn) {
           const bucket=listeners.get(uid)||new Set(); listeners.set(uid,bucket); bucket.add(fn);
@@ -74,22 +74,44 @@ test('later stop does not unlock without previous clears and complete lessons',(
   p.merge(first);
   assert.deepEqual(p.state().cleared,[q,id]);
 });
-test('same account syncs across independent devices, without picking up guest or a different account',async()=>{
-  const cloud=fakeCloud(), wa=device(), wb=device();
+test('same verified account resumes across devices, without transferring guest or account data',async()=>{
+  const cloud=fakeCloud(), before=new Map(), wa=device(before), wb=device();
+  before.set(legacyKey,JSON.stringify({lessons:{[q]:[0,1]},cleared:[q]}));
   let which='alice';
   const a=createTourSync({win:wa,config:{},load:async()=>cloud.client(()=>which)});
   const b=createTourSync({win:wb,config:{},load:async()=>cloud.client(()=>'alice')});
   await a.start();await b.start();
-  a.progress.merge(first);assert.equal(a.status().phase,'guest');
+  a.progress.merge(first);assert.equal(a.status().phase,'signed-out');
+  assert.deepEqual(a.progress.flags(),{});assert.equal(before.size,1);
   await a.signIn();await b.signIn();await turn();
   assert.equal(b.progress.state().cleared.length,0);
-  a.importGuest();await turn();
+  a.progress.merge(first);await turn();
   assert.equal(a.status().phase,'synced');
   assert.deepEqual(b.progress.state().cleared,[q]);
   await a.signOut(); which='bob';await a.signIn();await turn();
   assert.equal(a.progress.state().cleared.length,0);
   assert.equal(cloud.docs.has('bob'),false);
-  await a.signOut();assert.deepEqual(a.progress.state().cleared,[q]);
+  await a.signOut();assert.deepEqual(a.progress.state().cleared,[]);
+  which='alice';await a.signIn();await turn();
+  assert.deepEqual(a.progress.state().cleared,[q]);
+});
+test('unverified accounts cannot save or receive expedition progress',async()=>{
+  const w=device(), writes=[];
+  let signedIn;
+  const a=createTourSync({win:w,config:{},load:async()=>({
+    onUser(fn){ signedIn=fn;fn(null); },
+    async signIn(){ signedIn({uid:'fresh',email:'fresh@example.test',emailVerified:false}); },
+    async refresh(){return {uid:'fresh',email:'fresh@example.test',emailVerified:true};},
+    watch(uid,fn){assert.equal(uid,'fresh');fn(first,true);return ()=>{};},
+    async append(uid,flags){writes.push({uid,flags});}
+  })});
+  await a.start();await a.signIn();await turn();
+  assert.equal(a.status().phase,'unverified');assert.equal(a.progress.uid,null);
+  a.progress.log(q,0);a.progress.clear(q);await turn();
+  assert.deepEqual(a.progress.flags(),{});assert.deepEqual(writes,[]);
+  await a.refreshVerification();
+  assert.equal(a.status().phase,'synced');
+  assert.deepEqual(a.progress.state().cleared,[q]);
 });
 test('offline independent writes merge when reconnected; saved status waits for acknowledgement',async()=>{
   const cloud=fakeCloud(), wa=device(), wb=device();

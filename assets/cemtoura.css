@@ -19,16 +19,21 @@
 
 /* Review: a common 3D viewport travels between the orbit and landing lab. */
 .globe-stage[data-engine="transit"] .globe-fallback{opacity:.25}
-.cinematic-dispatch{grid-template-columns:minmax(152px,.72fr) minmax(0,1.52fr) minmax(0,1.32fr);align-items:start}
+.cinematic-dispatch{grid-template-columns:minmax(0,1.52fr) minmax(0,1.32fr) minmax(152px,.72fr);align-items:start}
 .specimen-panel{position:sticky;top:16px;border:1px solid #476169;border-radius:11px;background:linear-gradient(150deg,#182a34,#101a23 55%,#0b151e);min-width:0;overflow:hidden;scroll-margin-top:16px}
 .specimen-label{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid #36535b;padding:11px 13px;color:#98cbc6;font:640 .64rem/1.35 var(--mono);letter-spacing:.10em}
 .specimen-label span:last-child{color:#edb793;text-align:right}
 .specimen-view{position:relative;isolation:isolate;aspect-ratio:4/3;min-height:260px;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 48% 34%,#243646 0%,#172939 42%,#10202e 66%,#0a1721)}
 .specimen-grid{position:absolute;inset:0;z-index:-1;pointer-events:none;background-image:linear-gradient(#85afbb29 1px,transparent 1px),linear-gradient(90deg,#85afbb29 1px,transparent 1px);background-size:22px 22px;mask-image:radial-gradient(ellipse at 50% 50%,#000 25%,transparent 80%)}
-.specimen-diagram{position:absolute;inset:0;display:grid;place-items:center;opacity:.91;transition:opacity .3s;pointer-events:none}
+.specimen-diagram{position:absolute;inset:0;display:grid;place-items:center;opacity:.91;pointer-events:none}
 .specimen-diagram svg{width:96%;max-height:97%}.specimen-view[data-engine="ready"] .specimen-diagram{opacity:0}
-.specimen-view[data-phase="approach"] .specimen-diagram{opacity:.36}
-.specimen-view[data-live-approach="true"] .specimen-diagram{opacity:0}
+.specimen-view[data-engine="transit"] .specimen-diagram{visibility:hidden}
+#world[data-surface="parked"],#world[data-surface="panel"] .cm-world-engine:not([data-view="specimen"]){visibility:hidden}
+.globe-stage[data-engine="transit"] :is(.globe-fallback,.view-label){visibility:hidden}
+.cm-waypoint[aria-hidden="true"]{pointer-events:none}
+.rotation #orbit-hold{padding-inline:7px;font:650 .64rem/1.15 var(--mono)}
+.rotation #orbit-hold[aria-pressed="true"]{background:#345253;border-color:var(--mint)}
+@media(max-width:430px){.globe-legend{gap:5px}.rotation #orbit-hold{max-width:54px}}
 .specimen-info{padding:13px 15px 4px;position:relative}
 .specimen-info h3{font-size:1.13rem;line-height:1.15;letter-spacing:-.039em;margin:0 0 6px}
 .specimen-info p{font-size:.84rem;line-height:1.56;color:#bacbcc;margin:0 0 7px}
@@ -48,21 +53,21 @@
 }
 @media(max-width:740px){
  .cinematic-dispatch{grid-template-columns:minmax(0,1fr)}
- .specimen-panel{position:relative;top:0;order:-1}
+ .specimen-panel{position:relative;top:0}
  .cinematic-dispatch .route ol{grid-template-columns:repeat(2,minmax(0,1fr));max-height:164px}
  .cinematic-dispatch .route-choice{grid-template-columns:18px 1fr}
  .cinematic-dispatch .route-choice .state{grid-column:2}.cinematic-dispatch .route-choice .level{grid-row:1/3}
  .specimen-view{min-height:235px;aspect-ratio:3/2}
 }
 @media(prefers-reduced-motion:reduce){.specimen-diagram{transition:none}}
-@media(max-width:740px){.cinematic-dispatch .dossier{order:0}.cinematic-dispatch .route{order:1}}
+
 
 /* Station text stays legible in front of the temporary flight canvas. */
 body:has(#world[data-flight="crossing"]) :is(.exp-head,.route-note,.dossier,.route){
   position:relative;z-index:7;
 }
 body:has(#world[data-flight="crossing"]) :is(.exp-head,.route-note){
-  text-shadow:0 1px 7px #02070e,0 0 17px #02070e;
+  background:#0c141f;border-radius:8px;box-shadow:0 0 0 7px #0c141f;
 }
 
 /* The same orbit canvas opens into a wider, depth-lit viewport during flight.

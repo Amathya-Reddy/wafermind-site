@@ -3,7 +3,7 @@
 .account-page{min-height:100vh;background:radial-gradient(ellipse at 65% 15%,#12302d 0%,#0a111b 48%,#090c12 88%)}
 .account-shell{padding-block:clamp(2rem,7vh,5rem)}
 .account-card{max-width:690px;margin-inline:auto;border:1px solid #354d54;border-radius:1.1rem;padding:clamp(1.1rem,5vw,3.3rem);background:#101924;box-shadow:0 32px 90px #0007}
-.account-card h1{font-size:clamp(2rem,6vw,3.7rem);line-height:1.04;letter-spacing:-.045em;margin:.65rem 0 1rem}
+.account-card h1{min-width:0;max-width:100%;overflow-wrap:anywhere;font-size:clamp(2rem,6vw,3.7rem);line-height:1.04;letter-spacing:-.045em;margin:.65rem 0 1rem}
 .account-intro,.account-card section p{color:#c3d5dc;line-height:1.6}
 .account-meter{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.8rem;margin:1.6rem 0 .9rem;padding:1rem;border-left:3px solid #6ad9c6;background:#182932;border-radius:.35rem}
 .account-meter p{margin:0 0 .35rem;color:#a4c8ca;font-size:.86rem}

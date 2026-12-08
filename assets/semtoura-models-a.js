@@ -1,7 +1,7 @@
 // Semtoura · procedural teaching exhibits, not to scale. No external assets or time-based state.
 import * as T from './vendor/three.module.min.js';
 
-import {specimenStudio} from './semtoura-model-quartz.js';
+import {specimenStudio} from './semtoura-specimen-studio.js?v=audit1';
 const pi=Math.PI, clamp=x=>Math.min(1,Math.max(0,x));
 const ease=(t,a,b)=>{const s=clamp((t-a)/(b-a)); return s*s*(3-2*s)};
 function finish(root,title,caption,fn){const update=t=>fn(clamp(Number.isFinite(t)?t:0));update(0);return{object:root,update,title,caption}}

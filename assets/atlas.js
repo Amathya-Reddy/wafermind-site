@@ -104,12 +104,15 @@ function point(m,item,p,kind) {
   if (display) el.setAttribute('aria-label',item.name);
   el.append(document.createTextNode(display||item.name));
   if(item===selected)el.setAttribute('aria-current','true');
-  el.addEventListener('click',e=>{
-    select(item,innerWidth<=740 && e.detail===0);
-    if(e.detail===0 && innerWidth>740)title.focus({preventScroll:true});
-    else if(e.detail!==0)m.label.parentElement?.querySelector(`[data-node="${item.id}"]:not([disabled])`)?.focus({preventScroll:true});
+  el.addEventListener('click',()=>{
+    select(item);
+    focusSelection();
   });
   m.label.append(el);m.points.push({p,el});m.positions.set(item.id,p);
+}
+function focusSelection(){
+  const next=model?.label.querySelector('[aria-current="true"]');
+  (next?.isConnected?next:title).focus({preventScroll:true});
 }
 function dot(m,p,color,solid=false){
   const el=svg('circle',{r:solid?3:1.8,fill:color,opacity:.76});
@@ -121,6 +124,9 @@ function createModel(){
   const width=map.clientWidth;
   const small=width<650;
   map.classList.toggle("is-narrow",small);
+  const leaves=selected.children.length || Math.min(6,(selected.parent?.children.length||1)-1);
+  // Two even lanes, with enough pixels for a two-line touch target in every row.
+  map.style.setProperty('--map-mobile-height',small&&selected!==root?`${Math.max(470,Math.ceil(leaves/2)*119)}px`:'470px');
   const base=[0,462,0],trunk=[0,343,-20];
   connect(m,[0,505,-9],base,'#62fce3',3.5);
   connect(m,base,trunk,'#62fce3',6);
@@ -156,12 +162,13 @@ function createModel(){
     connect(m,stem,anchor,branchColor(selected),5);
     const kids=selected.children;
     const leaves=kids.length?kids:(previous?.children.filter(n=>n!==selected).slice(0,6)||[]);
-    const cols=small?3:4;
+    const cols=small?2:4;
+    const rows=Math.ceil(leaves.length/cols);
     for(let i=0;i<leaves.length;i++){
       const row=Math.floor(i/cols),col=i%cols,n=Math.min(cols,leaves.length-row*cols);
-      const q=[(col-(n-1)/2)*(small?254:197),72+row*62+col%2*17,(col%2?1:-1)*28+row*13];
+      const q=[(col-(n-1)/2)*(small?425:213),small?65+row*(192/Math.max(3,rows-1)):72+row*62+col%2*17,small?0:(col%2?1:-1)*28+row*13];
       connect(m,anchor,q,branchColor(leaves[i]),kids.length?2.35:1.3,kids.length>0);
-      if(row<3)point(m,leaves[i],q,'leaf');else dot(m,q,branchColor(leaves[i]),true);
+      if(small||row<3)point(m,leaves[i],q,'leaf');else dot(m,q,branchColor(leaves[i]),true);
     }
     point(m,selected,anchor,'branch');
   }
@@ -181,8 +188,9 @@ function renderMap(move=null) {
   if(listMode)return;
   cancelFlight();
   const old=model;
+  const oldHadFocus=old?.label.contains(document.activeElement);
   model=createModel();
-  if(!old||reduce.matches||!move){remove(old);mount(model);draw();return;}
+  if(!old||reduce.matches||!move){remove(old);mount(model);draw();if(oldHadFocus)focusSelection();return;}
   const {previous,next}=move;
   const outward=next.depth<previous.depth;
   const out=old.positions.get(outward?previous.id:next.id) || old.positions.get(previous.id) || [0,280,0];
@@ -192,6 +200,7 @@ function renderMap(move=null) {
   mount(model);
   flight={old,out,incoming,outward,dir,time:performance.now(),duration:760};
   map.classList.add('is-flying');draw(0);
+  if(oldHadFocus)focusSelection();
   motionFrame=requestAnimationFrame(fly);
 }
 function perspective(phase) {
@@ -212,8 +221,11 @@ function updateScene(m,view=homeCamera,opacity=1){
   for(const {p,el,dots} of m.points){
     const [x,y,z,depth]=project(p,view);
     if(el){
-      el.style.left=`${(x/W*100).toFixed(3)}%`;el.style.top=`${(y/H*100).toFixed(3)}%`;
-      el.style.transform=`translate(-50%,-50%) scale(${z.toFixed(3)})`;
+      const pinned=map.classList.contains('is-narrow')&&el.classList.contains('is-leaf')&&!flight;
+      // Keep the tap targets on nonoverlapping lanes while the branch geometry orbits beneath them.
+      const lx=pinned?p[0]+W/2:x,ly=pinned?p[1]:y;
+      el.style.left=`${(lx/W*100).toFixed(3)}%`;el.style.top=`${(ly/H*100).toFixed(3)}%`;
+      el.style.transform=`translate(-50%,-50%) scale(${(pinned?1:z).toFixed(3)})`;
       el.style.zIndex=String(100+Math.max(-98,Math.floor(depth/8))+(el.hasAttribute('aria-current')?12:0));
     }
     if(dots)for(const d of dots){d.setAttribute('cx',f(x));d.setAttribute('cy',f(y));}
@@ -323,8 +335,12 @@ function select(next, focus=false, historyMode='push'){
   if(focus) title.focus({preventScroll:false});
 
 }
-addEventListener('popstate',()=>select(fromHash(),false,'none'));
-addEventListener('hashchange',()=>select(fromHash(),false,'none'));
+const navigateHistory=()=>{
+  const next=fromHash();
+  if(next!==selected)select(next,false,'none');
+};
+addEventListener('popstate',navigateHistory);
+addEventListener('hashchange',navigateHistory);
 $('go-back').addEventListener('click',()=>select(selected.parent||root,true));
 $('reset-map').addEventListener('click',()=>{goalYaw=goalTilt=yaw=tilt=0;select(root,false);});
 $('toggle-view').addEventListener('click',()=>{
@@ -344,6 +360,7 @@ const searchField=$('topic-search');
 function searchKey(txt){
   return txt.normalize('NFD').toLowerCase().replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
 }
+const aliases={hbm:['HBM'],euv:['EUV'],duv:['DUV']};
 function renderSearch(){
   const q=searchKey(searchField.value), wrap=$('search-results'), results=$('matches');
   results.replaceChildren();wrap.hidden=!q;
@@ -351,9 +368,10 @@ function renderSearch(){
   const tokens=q.split(' ');
   const hits=[...records.values()].map(n=>{
     const name=searchKey(n.name),desc=searchKey(n.summary),tree=searchKey(chain(n).slice(1,-1).map(a=>a.name).join(' '));
-    const all=[name,desc,tree].join(' ');
+    const keys=[n.id,...(aliases[n.id]??[])].map(searchKey);
+    const all=[name,desc,tree,...keys].join(' ');
     if(!tokens.every(t=>all.includes(t)))return null;
-    const score=(name===q?110:name.startsWith(q)?75:name.includes(q)?57:0)+tokens.filter(t=>name.includes(t)).length*12+(desc.includes(q)?3:0);
+    const score=(name===q||keys.includes(q)?180:name.startsWith(q)?75:name.includes(q)?57:0)+tokens.filter(t=>name.includes(t)).length*12+(desc.includes(q)?3:0);
     return {n,score};
   }).filter(Boolean).sort((a,b)=>b.score-a.score||a.n.number-b.n.number);
   $('search-status').textContent=!hits.length?'No matching topics.':hits.length>10?`Top 10 of ${hits.length} matches`:`${hits.length} ${hits.length===1?'match':'matches'}`;

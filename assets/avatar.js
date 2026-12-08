@@ -246,8 +246,7 @@ async function start() {
     if(reduced.matches)waveTimer=setTimeout(requestRender,2650);
   });
   document.getElementById("view-toggle").addEventListener("click",e=>{
-    wide=!wide;e.currentTarget.setAttribute("aria-pressed",String(wide));
-    e.currentTarget.firstChild.textContent=wide?"Portrait ":"Full body ";
+    wide=!wide;e.currentTarget.setAttribute("aria-pressed",String(!wide));
     viewport.dataset.view=wide?"full":"portrait";feedback.textContent=wide?"Full body view.":"Portrait view.";
     requestRender();
   });

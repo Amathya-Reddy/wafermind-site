@@ -1,8 +1,9 @@
+import { ORBIT_END, DOCK } from './semtoura-flight-state.mjs';
 /* Semtoura | original procedural flight instrument. All rendering stays in the browser. */
 import * as THREE from './vendor/three.module.min.js';
-import { loadEncounter } from './semtoura-encounters.js';
+import { loadEncounter } from './semtoura-encounters.js?v=audit1';
 import { createOrbitalDust } from './semtoura-dust.js';
-import { createSpecimenStudio } from './semtoura-specimen-studio.js';
+import { createSpecimenStudio, isSharedSpecimenTexture } from './semtoura-specimen-studio.js?v=audit1';
 
 const TAU = Math.PI * 2, RAD = Math.PI / 180;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -87,7 +88,7 @@ function miniatures(markers){
 
 export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()=>{},onEncounter=()=>{}}={}){
  const noop=()=>{};
- const empty={setActive:noop,setEncounter:noop,inspectBy:noop,orbitBy:noop,setIdle:noop,destroy:noop};
+ const empty={setActive:noop,setEncounter:noop,inspectBy:noop,orbitBy:noop,setIdle:noop,setOrbitPaused:noop,destroy:noop};
  if(!container){onStatus('fallback');return empty;}
  const host=document.createElement('div');host.className='cm-world-engine';
  Object.assign(host.style,{position:'absolute',inset:'0',overflow:'hidden',touchAction:'pan-y',userSelect:'none'});
@@ -181,8 +182,9 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
  const mq=matchMedia('(prefers-reduced-motion: reduce)');let reduced=mq.matches,dead=false,lost=false,status=false,visible=true,active=0,raf=0,dirty=true;
  let yaw=markers[0]?-markers[0].lon*RAD+.13:-.1,pitch=markers[0]?markers[0].lat*RAD+.04:.15,flight=null,activeIdle=true,w=0,h=0,baseDist=4.3,dolly=0;
  let velocityX=0,velocityY=0,lastUse=performance.now(),lastFrame=0,motionT=0,pointer=null,texture=null;
+ let beaconTargeted=false;
  let encounter=null,serial=0,specimen=null,loadState='not-started',inspectYaw=0,inspectTilt=0;
- let lastSample=-1,viewMode='orbit',studio=null,studioTried=false;
+ let lastSample=-1,viewMode='',studio=null,studioTried=false,orbitPaused=false;
  const selectMarker=i=>{active=i;markers.forEach((m,j)=>m.btn.setAttribute('aria-pressed',String(i===j)));};
  function reportEncounter(extra={}){
   if(!encounter)return;
@@ -196,7 +198,7 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
    if(o.geometry)g.add(o.geometry);
    if(o.material)for(const v of (Array.isArray(o.material)?o.material:[o.material]))m.add(v);
   });
-  for(const x of m){for(const v of Object.values(x))if(v?.isTexture)t.add(v);x.dispose();}
+  for(const x of m){for(const v of Object.values(x))if(v?.isTexture&&!isSharedSpecimenTexture(v))t.add(v);x.dispose();}
   for(const x of t)x.dispose();
   for(const x of g)x.dispose();
  }
@@ -232,7 +234,7 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
   });
  }
  const band=(a,b,p)=>clamp((p-a)/(b-a),0,1);
- const onSpecimen=()=>!!(specimen&&encounter&&encounter.p>=.63);
+ const onSpecimen=()=>!!(specimen&&encounter&&encounter.p>=DOCK);
  function setMode(kind){
   if(viewMode===kind)return;
   viewMode=kind;host.dataset.view=kind;
@@ -240,7 +242,7 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
   canvas.setAttribute('aria-label',kind==='specimen'?'Interactive 3D specimen. Drag or use the left and right arrow keys to turn.':kind==='transit'?'3D descent animation. Scroll to continue.':'3D planet. Drag to rotate; use the left and right arrow keys to orbit. Focus a numbered landing site to select it.');
  }
 
- function queue(){dirty=true;if(!dead&&!lost&&visible&&!document.hidden&&!raf)raf=requestAnimationFrame(tick);}
+ function queue(){dirty=true;if(!dead&&!lost&&(visible||!status)&&!document.hidden&&!raf)raf=requestAnimationFrame(tick);}
  function resize(){
   const ww=host.clientWidth,hh=host.clientHeight;if(!ww||!hh)return;
   if(ww===w&&hh===h){queue();return;}
@@ -256,27 +258,25 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
   const p=encounter?.p??0;
   // Orbit / approach / threshold / specimen are functions of absolute progress, not elapsed time.
   // This makes scrolling backwards and skipping directly to the destination equally exact.
-  const s=specimen?p:Math.min(p,.56);
-  const depart=smooth(band(.09,.48,s)), threshold=smooth(band(.43,.76,s)), reveal=smooth(band(.49,.86,s));
-  const asset=specimen&&s>=.49;
+  const docked=p>=DOCK;
+  const s=encounter?.replaySample??band(DOCK,1,p);
+  const depart=smooth(band(.09,.49,p)), threshold=smooth(band(.43,DOCK,p));
   let orbitY=yaw,orbitX=pitch,lookY=.036,dollyNow=dolly;
-  if(encounter&&p>.065){
-   let t=smooth(band(.065,.36,s));
+  if(encounter&&p>ORBIT_END&&!docked){
+   const t=smooth(band(ORBIT_END,.36,p));
    orbitY=encounter.y+encounter.dy*t;
-   orbitX=encounter.x+encounter.dx*t+(!reduced?.13*Math.sin(Math.PI*t):0);
-   dollyNow=-Math.min(1.65,baseDist*.37)*depart*(1-reveal);
-   lookY=.036+.13*depart*(1-reveal);
+   orbitX=encounter.x+encounter.dx*t;
+   dollyNow=-Math.min(1.4,baseDist*.31)*depart;
+   lookY=.036+.12*depart;
   }
-  if(reduced){
-   orbitY=yaw;orbitX=pitch;dollyNow=0;
-   world.visible=!asset||s<.63;
-  }else world.visible=threshold<.995;
+  if(reduced){orbitY=yaw;orbitX=pitch;dollyNow=0;}
+  world.visible=!docked;
   world.rotation.set(orbitX,orbitY,0,'XYZ');
-  world.position.set(reduced?0:-.28*threshold,reduced?0:-2.65*threshold,-.07*threshold);
-  world.scale.setScalar(1-.16*threshold);
+  world.position.set(reduced?0:-.20*threshold,reduced?0:-.9*threshold,-.16*threshold);
+  world.scale.setScalar(1-.42*threshold);
   frame.visible=world.visible;
   frame.position.copy(world.position);frame.scale.copy(world.scale);
-  const showSpecimen=asset&&(!reduced||s>=.63);
+  const showSpecimen=docked&&!!specimen;
   workshop.visible=!!showSpecimen;labLights.visible=!!showSpecimen;
   if(showSpecimen&&!studioTried){
    studioTried=true;
@@ -285,12 +285,11 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
   scene.environment=showSpecimen?(studio?.texture??null):null;
   scene.environmentIntensity=.62;
   if(showSpecimen){
-   const central=1-reveal;
-   workshop.position.set(reduced?0:.19*central,reduced?0:.78*central,0);
-   workshop.scale.setScalar((w<490?1.12:1.23)*(reduced?1:1-.57*central));
+   workshop.position.set(0,0,0);
+   workshop.scale.setScalar(w<490?1.12:1.23);
    workshop.rotation.x=.17;
-   inspectRig.rotation.set(inspectTilt+(reduced?0:.15*central),.22+inspectYaw-(reduced?0:.56*central),0,'YXZ');
-   const sample=band(.57,.97,s);
+   inspectRig.rotation.set(inspectTilt,.22+inspectYaw,0,'YXZ');
+   const sample=s;
    if(sample!==lastSample){
     lastSample=sample;
     if(typeof specimen.update==='function'){
@@ -300,10 +299,10 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
     }
    }
   }
-  setMode(onSpecimen()?'specimen':p>.065?'transit':'orbit');
+  setMode(onSpecimen()?'specimen':p>=ORBIT_END?'transit':'orbit');
   // A lateral camera arc through the point volume reinforces near/far parallax.
   // Camera travel and the volume's trajectory depend directly on scroll phase.
-  const bank=reduced?0:smooth(band(.07,.43,p))*(1-smooth(band(.65,.95,p)));
+  const bank=reduced||docked?0:smooth(band(.07,.43,p))*(1-smooth(band(.65,.95,p)));
   const side=(encounter?.i??0)%2===0?1:-1;
   camera.position.set(.23*bank*side,-.14*bank,baseDist+dollyNow);
   camera.lookAt(.08*side*bank,lookY-.075*bank,0);
@@ -318,7 +317,8 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
    scratch.copy(m.point).applyMatrix4(world.matrixWorld);const z=scratch.z;
    screen.copy(scratch).project(camera);let x=(screen.x*.5+.5)*w,y=(-screen.y*.5+.5)*h;
    m.z=z;m.x=x;m.y=y;
-   let show=p<.17&&z>1.14/(baseDist+dollyNow)+.025 && x>16&&x<w-16&&y>15&&y<h-(w<490?66:15);
+   const transitLabel=p>=ORBIT_END&&p<DOCK-.035&&i===active;
+   let show=(p<ORBIT_END||transitLabel)&&z>1.14/(baseDist+dollyNow)+.025 && x>16&&x<w-16&&y>15&&y<h-(w<490?66:15);
    if(show&&w>=490&&y>h-60&&x>w-352)show=false;
    // Pin anchor is the center of the numbered disk even with an expanded name.
    if(show){
@@ -326,19 +326,21 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
     if(occupied.some(box=>Math.abs(y-box.y)<27 && x<box.x+box.w && x+gw>box.x))show=false;
     else occupied.push({x,y,w:gw});
    }
+   m.btn.inert=transitLabel;
+   if(transitLabel)m.btn.setAttribute('aria-hidden','true');else m.btn.removeAttribute('aria-hidden');
    m.btn.hidden=!show;
    if(show){m.btn.style.transform='translate3d('+Math.round(x-17)+'px,'+Math.round(y-17)+'px,0)';m.btn.style.zIndex=String(i===active?11:2+Math.floor(z*5));}
   }
  }
  function tick(time){
-  raf=0;if(dead||lost||!visible||document.hidden)return;
+  raf=0;if(dead||lost||(!visible&&status)||document.hidden)return;
   const dt=Math.min(.055,Math.max(0,(time-(lastFrame||time))/1000));lastFrame=time;
   let moving=false;
   if(flight){
    const t=clamp((time-flight.t)/flight.ms,0,1),e=ease(t);
    yaw=flight.y+flight.dy*e;pitch=flight.p+flight.dp*e+Math.sin(Math.PI*t)*flight.arc;dolly=flight.d*(1-e)+Math.sin(Math.PI*t)*flight.pull;
    moving=true;if(t>=1){flight=null;dolly=0;lastUse=time;}
-  }else if(!pointer&&!reduced&&(!encounter||encounter.p<=.065)){
+  }else if(!pointer&&!orbitPaused&&!host.matches(':focus-within')&&!beaconTargeted&&!reduced&&(!encounter||encounter.p<ORBIT_END)){
    if(Math.abs(velocityX)+Math.abs(velocityY)>.003){yaw+=velocityX*dt;pitch=clamp(pitch+velocityY*dt,-1.39,1.39);const fall=Math.exp(-5.8*dt);velocityX*=fall;velocityY*=fall;moving=true;}
    if(activeIdle&&time-lastUse>6500){yaw+=dt*.035;moving=true;}
   }
@@ -364,28 +366,29 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
   encounter={i,p:0,y:yaw,x:pitch,dy:wrap(ty-yaw),dx:tp-pitch};
   selectMarker(i);reportEncounter({status:'queued'});
  }
- function setEncounter(i,p,{reset=false}={}){
+ function setEncounter(i,p,{reset=false,replaySample=null}={}){
   if(dead||!Number.isInteger(i)||!markers[i]||!Number.isFinite(p))return;
   const next=clamp(p,0,1),was=encounter?.p??0,newTarget=!encounter||encounter.i!==i||reset;
   if(newTarget)beginEncounter(i);
-  if(next>.065&&(was<=.065||newTarget)){
+  if(next>=ORBIT_END&&(was<ORBIT_END||newTarget)){
    const m=markers[i],ty=-m.lon*RAD+.10,tp=m.lat*RAD+.025;
    Object.assign(encounter,{y:yaw,x:pitch,dy:wrap(ty-yaw),dx:tp-pitch});
   }
-  if(next<.065&&was>.065){
+  if(next<ORBIT_END&&was>=ORBIT_END){
    yaw=encounter.y;pitch=encounter.x;
   }
-  encounter.p=next;lastUse=performance.now();
-  if(next>.065){flight=null;velocityX=velocityY=0;dolly=0;}
+  encounter.p=next;encounter.replaySample=replaySample;lastUse=performance.now();
+  if(next>=ORBIT_END){flight=null;velocityX=velocityY=0;dolly=0;}
   if(next>.035&&loadState==='not-started')loadModel(i);
   queue();
  }
  function inspectBy(delta){if(!Number.isFinite(delta)||!onSpecimen())return;inspectYaw=wrap(inspectYaw+delta);lastUse=performance.now();queue();}
- function orbitBy(delta){if(onSpecimen()){inspectBy(delta);return;}if(!Number.isFinite(delta)||encounter?.p>.065)return;flight=null;dolly=0;velocityX=velocityY=0;yaw+=delta;lastUse=performance.now();queue();}
+ function orbitBy(delta){if(onSpecimen()){inspectBy(delta);return;}if(!Number.isFinite(delta)||encounter?.p>=ORBIT_END)return;flight=null;dolly=0;velocityX=velocityY=0;yaw+=delta;lastUse=performance.now();queue();}
 
+ function setOrbitPaused(paused){orbitPaused=paused;velocityX=velocityY=0;lastUse=performance.now();queue();}
  function setIdle(enabled){activeIdle=!!enabled;lastUse=performance.now();queue();}
  function press(e){
-  if(!e.isPrimary||e.button!==0||(!onSpecimen()&&encounter?.p>.065))return;lastUse=performance.now();
+  if(!e.isPrimary||e.button!==0||(!onSpecimen()&&encounter?.p>=ORBIT_END))return;lastUse=performance.now();
   pointer={id:e.pointerId,x:e.clientX,y:e.clientY,t:lastUse,vx:0,vy:0,started:false,touch:e.pointerType==='touch',inspect:onSpecimen()};
   velocityX=velocityY=0;flight=null;dolly=0;
   if(e.pointerType!=='touch'){canvas.setPointerCapture(e.pointerId);host.classList.add('grabbing');}
@@ -408,17 +411,20 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
  function release(e){if(!pointer||pointer.id!==e.pointerId)return;const now=performance.now();if(!pointer.inspect&&pointer.started&&e.type!=='pointercancel'&&!reduced&&now-pointer.t<90){velocityX=pointer.vx*.56;velocityY=pointer.vy*.56;}pointer=null;lastUse=now;host.classList.remove('grabbing');queue();}
  function key(e){
   if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();orbitBy(e.key==='ArrowRight'?.28:-.28);}
-  else if((e.key==='ArrowUp'||e.key==='ArrowDown')&&!onSpecimen()&&!(encounter?.p>.065)){e.preventDefault();flight=null;dolly=0;pitch=clamp(pitch+(e.key==='ArrowDown'?.19:-.19),-1.39,1.39);lastUse=performance.now();queue();}
+  else if((e.key==='ArrowUp'||e.key==='ArrowDown')&&!onSpecimen()&&!(encounter?.p>=ORBIT_END)){e.preventDefault();flight=null;dolly=0;pitch=clamp(pitch+(e.key==='ArrowDown'?.19:-.19),-1.39,1.39);lastUse=performance.now();queue();}
  }
  function media(){reduced=mq.matches;if(reduced){velocityX=velocityY=0;if(flight){yaw=flight.y+flight.dy;pitch=flight.p+flight.dp;flight=null;dolly=0;}}queue();}
  function visibility(){if(document.hidden){if(raf)cancelAnimationFrame(raf);raf=0;}else{lastFrame=performance.now();queue();}}
  function contextLost(e){e.preventDefault();lost=true;if(raf)cancelAnimationFrame(raf);raf=0;host.style.visibility='hidden';notify('fallback');}
  function restored(){lost=false;status=false;host.style.visibility='';queue();}
+ const onTarget=e=>{if(e.target.closest('.cm-waypoint')){beaconTargeted=true;velocityX=velocityY=0;}};
+ const offTarget=e=>{if(!e.relatedTarget?.closest?.('.cm-waypoint')){beaconTargeted=false;lastUse=performance.now();}};
+ host.addEventListener('pointerover',onTarget);host.addEventListener('pointerout',offTarget);
  canvas.addEventListener('pointerdown',press);canvas.addEventListener('pointermove',drag);canvas.addEventListener('pointerup',release);canvas.addEventListener('pointercancel',release);canvas.addEventListener('lostpointercapture',release);canvas.addEventListener('keydown',key);
  canvas.addEventListener('webglcontextlost',contextLost);canvas.addEventListener('webglcontextrestored',restored);
  mq.addEventListener?.('change',media);document.addEventListener('visibilitychange',visibility);
  const ro=typeof ResizeObserver!=='undefined'?new ResizeObserver(resize):null;ro?.observe(host);window.addEventListener('resize',resize);
- const io=typeof IntersectionObserver!=='undefined'?new IntersectionObserver(entries=>{visible=entries[0]?.isIntersecting!==false;if(!visible&&raf){cancelAnimationFrame(raf);raf=0;}if(visible){lastFrame=performance.now();queue();}},{rootMargin:'60px'}):null;io?.observe(host);
+ const io=typeof IntersectionObserver!=='undefined'?new IntersectionObserver(entries=>{visible=entries[0]?.isIntersecting!==false;if(!visible&&status&&raf){cancelAnimationFrame(raf);raf=0;}if(visible){lastFrame=performance.now();queue();}},{rootMargin:'60px'}):null;io?.observe(host);
  texture=new THREE.TextureLoader().load(new URL('./cemtoura-planet.webp',import.meta.url).href,tex=>{
   if(dead){tex.dispose();return;}tex.wrapS=THREE.RepeatWrapping;tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());surface.uniforms.plate.value=tex;surface.uniforms.hasPlate.value=1;queue();
  },undefined,()=>{queue();});
@@ -430,6 +436,6 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
   scene.traverse(o=>{o.geometry?.dispose();if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(mat=>mat.dispose());});
   studio?.dispose?.();texture?.dispose();renderer.dispose();host.remove();
  }
- return {setActive,setEncounter,inspectBy,orbitBy,setIdle,destroy};
+ return {setActive,setEncounter,inspectBy,orbitBy,setIdle,setOrbitPaused,destroy};
 }
 

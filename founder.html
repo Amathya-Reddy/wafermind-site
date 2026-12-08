@@ -11,7 +11,8 @@
   <link rel="preload" as="font" type="font/ttf" href="assets/geist.ttf" crossorigin>
   <link rel="stylesheet" href="assets/style.css?v=7">
   <link rel="stylesheet" href="assets/resume-bot.css?v=1">
-  <script type="module" src="assets/avatar.js?v=audit1"></script>
+  <link rel="stylesheet" href="assets/founder-roam.css?v=1">
+  <script type="module" src="assets/avatar.js?v=reference1"></script>
   <script type="module" src="assets/resume-bot.js?v=1"></script>
   <link rel="stylesheet" href="assets/semtoura-material.css">
 </head>
@@ -27,8 +28,9 @@
     <section class="hero" aria-labelledby="title">
       <div class="hero-stage">
         <div class="hero-orbit" aria-hidden="true"></div>
+        <span id="avatar-home-marker" hidden></span>
         <div id="avatar-scene" class="viewer" role="group" aria-label="Portrait of Revanth">
-          <img id="avatar-fallback" src="assets/character-preview.webp" alt="Stylized avatar of Revanth in a blue T-shirt and navy jeans, pointing right" width="722" height="996" fetchpriority="high">
+          <img id="avatar-fallback" src="assets/founder-reference.svg" alt="Stylized avatar of Revanth in a blue T-shirt and navy jeans, pointing right" width="236" height="354" fetchpriority="high">
         </div>
         <div class="hero-intro"><p class="intro-line">Founder of Wafermind</p><h1 id="title">Revanth<br>Amathya<br>Reddy<span>.</span></h1></div>
         <div class="hero-role"><p class="intro-line">I study</p><p class="role-type"><span>Device</span><br>physics<span class="period">.</span></p><a class="hero-ask" href="#resume-bot" data-resume-open>Ask about my work <span aria-hidden="true">↗</span></a></div>
@@ -36,8 +38,7 @@
         <div class="portrait-tools" id="avatar-controls" hidden>
           <details><summary>Avatar controls</summary><div class="control-panel">
             <p id="avatar-instructions">Move your pointer or use the arrow keys in the viewer.</p>
-            <div class="expression-row" role="group" aria-label="Avatar expression"><button type="button" data-expression="neutral" aria-pressed="false">Neutral</button><button type="button" data-expression="smile" aria-pressed="true">Smile</button><button type="button" data-expression="focus" aria-pressed="false">Focus</button></div>
-            <div class="view-row"><button type="button" id="wave">Wave</button><button type="button" id="view-toggle" aria-pressed="false">Portrait view</button></div>
+            <div class="view-row"><button type="button" id="wave">Wave</button><button type="button" id="avatar-point">Point</button><button type="button" id="view-toggle" aria-pressed="false">Portrait view</button><button type="button" id="roam-toggle" aria-pressed="true">Roam</button></div>
           </div></details>
         </div>
         <p class="sr" id="avatar-feedback" role="status"></p>
@@ -124,6 +125,12 @@
     </div></section>
   </main>
   <footer class="shell foot"><span>Wafermind · Revanth Amathya Reddy</span><a href="#main">Back to top</a></footer>
+  <aside id="avatar-roamer" aria-label="Founder avatar" hidden>
+    <div id="avatar-roamer-controls" class="avatar-roamer-controls">
+      <button type="button" id="roamer-wave">Wave</button>
+      <button type="button" id="roamer-hide">Hide avatar</button>
+    </div>
+  </aside>
   <div id="resume-bot"></div>
 </body>
 </html>

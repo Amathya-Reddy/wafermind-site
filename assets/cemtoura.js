@@ -1,6 +1,6 @@
 import { locations } from './cemtoura-data.js';
 import { createTourAudio } from './cemtoura-audio.js?v=cinematic1';
-import { createFlight } from './semtoura-flight.js?v=audit1';
+import { createFlight } from './semtoura-flight.js?v=silicon1';
 import { playBadgeConvergence } from './semtoura-badge.js';
 import { createTourSync } from './semtoura-sync.js?v=required1';
 
@@ -320,7 +320,7 @@ function setAccess(allowed) {
   });
   if(currentUrl()!==null)flight.direct(picked,{instant:true,silent:true});
   else if(location.hash==='#expedition')flight.direct(picked);
-  import('./cemtoura-world.js?v=audit1').then(({createPlanet})=>{
+  import('./cemtoura-world.js?v=silicon1').then(({createPlanet})=>{
     if(generation!==playGeneration||!canPlay())return;
     planet=createPlanet(world,{
       locations,onSelect:i=>choose(i),onStatus:worldStatus,

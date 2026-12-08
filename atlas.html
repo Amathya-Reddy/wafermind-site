@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#070b16">
+<meta name="description" content="An interactive map of semiconductors and VLSI, from materials and devices to design, manufacturing, packaging, test and the supply chain.">
+<link rel="canonical" href="https://wafermind.site/atlas.html">
+<link rel="icon" href="assets/wafer.svg" type="image/svg+xml">
+<link rel="preload" href="assets/geist.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="assets/atlas.css?v=2">
+<script src="assets/site-redirect.js?v=2" defer></script>
+<script type="module" src="assets/atlas.js?v=2"></script>
+<title>Wafermind | Semiconductor Technology &amp; VLSI</title>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="mast"><div class="shell mast-inner">
+  <a class="brand" href="./"><img src="assets/wafer.svg" width="36" height="36" alt="">Wafermind</a>
+  <nav aria-label="Main navigation"><a href="./">Home</a><a href="founder.html">Founder <span aria-hidden="true">↗</span></a></nav>
+</div></header>
+<main class="shell" id="main">
+  <section class="intro" aria-labelledby="page-title">
+    <div class="eyebrow"><span></span> THE SEMICONDUCTOR ATLAS</div>
+    <h1 id="page-title">The world inside <em>a chip.</em></h1>
+    <p>Trace the semiconductor world, from materials and device physics to the tools, factories, and companies that bring chips to life.</p>
+  </section>
+  <section class="atlas" aria-labelledby="atlas-title">
+    <header class="atlas-head">
+      <div><span class="tag"><i></i> INTERACTIVE MAP</span><h2 id="atlas-title">The semiconductor tree</h2></div>
+      <div class="view-controls" hidden><button type="button" id="reset-map" title="Reset to Semiconductors"><span aria-hidden="true">⟲</span> Reset</button><button type="button" id="toggle-view" aria-pressed="false">List view</button></div>
+    </header>
+    <div class="atlas-body">
+      <div class="map" id="map" role="group" aria-label="Interactive tree. Drag the background to orbit. Selecting a node flies to its branch.">
+        <div class="map-stage" id="map-stage">
+          <svg class="tree" id="tree" viewBox="0 0 960 570" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <radialGradient id="ground-fill"><stop offset="0%" stop-color="#26a9cb" stop-opacity=".20"/><stop offset="100%" stop-color="#102147" stop-opacity=".05"/></radialGradient>
+              <linearGradient id="trunk-fill" x1="0%" x2="0%" y1="100%" y2="0%" gradientUnits="objectBoundingBox">
+                <stop stop-color="#53f7d2"/><stop offset="1" stop-color="#5ec5ff"/>
+              </linearGradient>
+            </defs>
+            <g id="floor"></g><g id="edges"></g><g id="sparks"></g>
+          </svg>
+          <div id="map-nodes"></div>
+        </div>
+        <div class="map-coord" aria-hidden="true">WM / 01<br>FIELD MAP</div>
+        <div class="map-hint" aria-hidden="true"><span>⤢</span> Drag to orbit <b>·</b> Select to fly in</div>
+      </div>
+      <aside id="details" class="details" aria-labelledby="selection-title">
+        <div class="atlas-search" id="atlas-search" hidden>
+          <label for="topic-search">Find a topic</label>
+          <input id="topic-search" type="search" placeholder="Try HBM or lithography" autocomplete="off" spellcheck="false">
+          <div id="search-results" hidden><p id="search-status" role="status"></p><div id="matches" class="child-list"></div></div>
+        </div>
+        <div class="details-meta"><span class="tag"><i></i> <span id="node-kind">ROOT NODE</span></span><span id="node-index">00</span></div>
+        <div id="trail" class="trail" aria-label="Current path"></div>
+        <h3 id="selection-title" tabindex="-1">Semiconductors</h3>
+        <p id="selection-summary">Choose any branch to start exploring.</p>
+        <a class="source" id="node-source" hidden target="_blank" rel="noopener noreferrer">Official source ↗</a>
+        <div class="child-label" id="child-label">EXPLORE A BRANCH</div>
+        <div id="children" class="child-list"></div>
+        <button type="button" class="back" id="go-back" hidden><span aria-hidden="true">←</span> Up a level</button>
+      </aside>
+    </div>
+    <div class="atlas-foot"><span id="atlas-count">A MAP OF THE CHIP INDUSTRY</span><span class="map-legend">SEMICONDUCTOR ECOSYSTEM <b>·</b> WAFERMIND</span></div>
+    <noscript><p class="fallback">The interactive map needs JavaScript. Major fields include materials and wafers, devices and physics, chip design, EDA and IP, fabrication, equipment and metrology, packaging and chiplets, testing, reliability, applications and memory, and the industry supply chain.</p></noscript>
+  </section>
+</main>
+<footer class="shell footer"><span>Wafermind <b>·</b> Semiconductor technology &amp; VLSI</span><a href="founder.html">Meet the founder ↗</a></footer>
+</body>
+</html>

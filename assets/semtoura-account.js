@@ -1,23 +1,29 @@
-import { createTourSync } from './semtoura-sync.js';
-import { cleanFlags } from './semtoura-progress.js';
+import { createTourSync } from './semtoura-sync.js?v=required1';
 import { locations } from './cemtoura-data.js';
 const $=id=>document.getElementById(id);
 const tour=createTourSync();
+const params=new URLSearchParams(location.search);
+const stop=params.get('stop');
+const tourHref=locations.some(l=>l.id===stop) ? './#tour-'+stop : './#expedition';
+let wantsTour=params.get('next')==='tour';
 let busy=false, feedback='', notice='', signup=false, nextResend=0, cooldown=0;
+$('account-play').href=tourHref;
 const label={
-  connecting:'Checking account…', guest:'Saved in this browser', unconfigured:'Cloud not configured',
+  connecting:'Checking account…', unconfigured:'Sign-in unavailable',
   unavailable:'Sign-in unavailable', unverified:'Email not verified', syncing:'Syncing…', synced:'Synced', offline:'Offline', error:'Sync paused'
 };
 function render(){
   const state=tour.status(), user=state.user, verified=user?.emailVerified;
-  const data=tour.progress.state(), flags=tour.progress.flags(), guest=tour.progress.guestFlags();
-  $('progress-scope').textContent=verified?'Account progress':'Guest progress';
+  const data=tour.progress.state();
+  $('account-meter').hidden=!verified;
+  $('account-play').hidden=!verified;
+  $('account-title').textContent=verified?'Your Semtoura account.':'Sign in to Semtoura.';
   $('account-count').textContent=`${data.cleared.length} of ${locations.length} stops cleared`;
-  $('sync-state').textContent=!user && !state.persistent && state.phase==='guest'?'Not saved on this device':label[state.phase]||'On this device';
+  $('sync-state').textContent=label[state.phase]||'';
   $('sync-state').dataset.ok=String(state.phase==='synced');
   $('account-identity').hidden=!user;
   $('account-identity').textContent=user?`Signed in as ${user.email||'your account'}.`:'';
-  const warning=!state.persistent && state.phase!=='synced'?'Local storage is unavailable. Keep this page open until sync finishes or download a backup.':'';
+  const warning=!state.persistent && state.phase!=='synced'?'Local storage is unavailable. Leave this page open until sync finishes.':'';
   $('account-error').textContent=feedback||state.error||warning;
   $('account-error').hidden=!$('account-error').textContent;
   $('account-form').hidden=!!user||!state.configured;
@@ -39,11 +45,10 @@ function render(){
   $('account-signout').disabled=busy;
   $('account-retry').hidden=!['error','unavailable'].includes(state.phase);
   $('account-retry').disabled=busy;
-  $('account-return').textContent=verified?'Return to Semtoura':'Continue as guest';
-  const missing=Object.keys(guest).filter(key=>!flags[key]).length;
-  $('guest-import').hidden=!verified||missing===0;
-  $('guest-copy').textContent='Copy lessons and checks from guest mode on this browser. This adds progress without replacing anything already in your account.';
-  $('download-progress').disabled=Object.keys(flags).length===0;
+  if(verified&&wantsTour&&!busy){
+    wantsTour=false;
+    location.assign(tourHref);
+  }
 }
 async function action(fn){
   if(busy)return;
@@ -57,7 +62,7 @@ async function action(fn){
       'auth/too-many-requests':'Too many attempts. Wait a little before trying again.',
       'auth/weak-password':'Choose a longer password.',
       'auth/network-request-failed':'Could not reach sign-in. Check your connection and try again.'
-    })[e?.code]||'That did not complete. Try again, or continue as a guest.';
+    })[e?.code]||'That did not complete. Please try again.';
   } finally { busy=false; render(); }
 }
 function coolOff(){
@@ -69,6 +74,7 @@ $('account-form').addEventListener('submit',e=>{
   action(async()=>{
     if(signup){ await tour.signUp(email,password); notice='Verification email sent. Check your inbox or spam folder.'; coolOff(); }
     else await tour.signIn(email,password);
+    if(!signup)wantsTour=true;
     $('account-password').value='';
   });
 });
@@ -83,34 +89,12 @@ $('account-reset').addEventListener('click',()=>{
 });
 $('account-checked').addEventListener('click',()=>action(async()=>{
   await tour.refreshVerification();
-  notice=tour.status().user?.emailVerified?'Email verified. Your account is ready to sync.':'Email is not verified yet. Open the verification link first.';
+  if(tour.status().user?.emailVerified)wantsTour=true;
+  else notice='Email is not verified yet. Open the verification link first.';
 }));
 $('account-resend').addEventListener('click',()=>action(async()=>{
   await tour.verifyEmail(); notice='Verification email sent. Check your inbox or spam folder.'; coolOff();
 }));
-$('account-signout').addEventListener('click',()=>action(()=>tour.signOut()));
+$('account-signout').addEventListener('click',()=>action(async()=>{wantsTour=false;await tour.signOut();}));
 $('account-retry').addEventListener('click',()=>action(()=>tour.retry()));
-$('copy-guest').addEventListener('click',()=>{tour.importGuest();$('backup-result').hidden=false;$('backup-result').textContent='Guest progress copied. Check the sync status before closing this page.';$('account-count').setAttribute('tabindex','-1');$('account-count').focus();});
-$('download-progress').addEventListener('click',()=>{
-  const file=new Blob([JSON.stringify({format:'wafermind-semtoura-progress-v1',flags:tour.progress.flags()},null,2)],{type:'application/json'});
-  const href=URL.createObjectURL(file), a=document.createElement('a');
-  a.href=href; a.download='semtoura-progress.json'; document.body.append(a);a.click();a.remove();
-  setTimeout(()=>URL.revokeObjectURL(href),5000);
-});
-$('restore-progress').addEventListener('click',()=>$('restore-file').click());
-$('restore-file').addEventListener('change',async e=>{
-  const input=e.target,file=input.files[0], owner=tour.progress.uid;
-  if (!file)return;
-  input.value='';
-  let result='Could not read this Semtoura backup. No progress changed.';
-  try{
-    if(file.size>8192)throw Error();
-    const data=JSON.parse(await file.text());
-    if(data?.format!=='wafermind-semtoura-progress-v1'||
-      !Object.keys(cleanFlags(data.flags)).length||tour.progress.uid!==owner)throw Error();
-    tour.progress.merge(data.flags);
-    result='Backup restored. Existing progress was kept.';
-  } catch {}
-  $('backup-result').hidden=false; $('backup-result').textContent=result;
-});
 tour.subscribe(render);render();tour.start();

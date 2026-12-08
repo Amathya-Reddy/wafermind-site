@@ -1,6 +1,8 @@
 /* Semtoura | original procedural flight instrument. All rendering stays in the browser. */
 import * as THREE from './vendor/three.module.min.js';
 import { loadEncounter } from './semtoura-encounters.js';
+import { createOrbitalDust } from './semtoura-dust.js';
+import { createSpecimenStudio } from './semtoura-specimen-studio.js';
 
 const TAU = Math.PI * 2, RAD = Math.PI / 180;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -15,7 +17,6 @@ const defaultTint = ['#81f7d4','#9bc4ff','#ffc18c','#a8a9ff','#65d5e6','#f2a379'
 function centered(lat,lon){ const a=lat*RAD,b=lon*RAD;return new THREE.Vector3(Math.cos(a)*Math.sin(b),Math.sin(a),Math.cos(a)*Math.cos(b)); }
 function floatNoise(x,y,z){return Math.sin(x*7.9+y*5.2-z*9.1)*Math.cos(z*6.6-y*11.2)+.55*Math.sin(x*19.7-z*15.4+y*12.1)*Math.cos(x*13.3+y*14.4);}
 function height(v){return 1+.0038*floatNoise(v.x,v.y,v.z);}
-function random(seed=8083){let a=seed;return ()=>{a=(Math.imul(a,1664525)+1013904223)>>>0;return a/4294967296;};}
 function hasColor(c){return typeof c==='string' && /^#[0-9a-f]{3,8}$/i.test(c);}
 const globeV = `
 varying vec2 vUv; varying vec3 vN; varying vec3 vP;
@@ -48,9 +49,6 @@ void main(){
 `;
 const glowV=`varying vec3 n;varying vec3 p;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);p=mv.xyz;n=normalize(normalMatrix*normal);gl_Position=projectionMatrix*mv;}`;
 const glowF=`varying vec3 n;varying vec3 p;void main(){float f=abs(dot(normalize(n),normalize(-p)));float rim=pow(1.-clamp(f,0.,1.),7.0);float lit=clamp(.5+.5*dot(normalize(n),normalize(vec3(-.7,.6,.5))),0.,1.);gl_FragColor=vec4(mix(vec3(.09,.31,.64),vec3(.32,.84,.83),lit),rim*(.34+.3*lit));}`;
-const starV=`attribute float radius;attribute vec3 tone;varying vec3 ink;uniform float dpr;void main(){ink=tone;vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;gl_PointSize=clamp(radius*dpr,1.,5.);}`;
-const starF=`varying vec3 ink;void main(){float r=length(gl_PointCoord-.5)*2.;if(r>1.)discard;gl_FragColor=vec4(ink,pow(1.-r,0.75)*.88);}`;
-
 function miniatures(markers){
  const solids=[],normals=[],colors=[];
  const block=new THREE.BoxGeometry(1,1,1),cylinder=new THREE.CylinderGeometry(.5,.5,1,10),cone=new THREE.ConeGeometry(.6,1,5);
@@ -111,6 +109,7 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
  try{renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,powerPreference:'low-power',premultipliedAlpha:true});}
  catch(e){host.remove();onStatus('fallback');return empty;}
  renderer.setClearColor(0x000000,0);renderer.outputColorSpace=THREE.SRGBColorSpace;
+ renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;
  const canvas=renderer.domElement;canvas.tabIndex=0;canvas.setAttribute('role','group');canvas.setAttribute('aria-label','3D planet. Drag to rotate; use left or right arrow keys to orbit. Focus a numbered landing site to select it.');
  host.append(canvas);
  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(36,1,.1,80);
@@ -155,10 +154,7 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
  const ticks=[];for(let i=0;i<96;i++){const a=i*TAU/96,r=i%8?1.197:1.217;ticks.push(1.186*Math.cos(a),1.186*Math.sin(a),0,r*Math.cos(a),r*Math.sin(a),0);}
  const tg=new THREE.BufferGeometry();tg.setAttribute('position',new THREE.Float32BufferAttribute(ticks,3));frame.add(new THREE.LineSegments(tg,new THREE.LineBasicMaterial({color:0x87c9cc,transparent:true,opacity:.22,depthWrite:false})));
  const flightDot=new THREE.Mesh(new THREE.OctahedronGeometry(.013),new THREE.MeshBasicMaterial({color:0xffc892}));frame.add(flightDot);
- const starsP=[],starsC=[],starsS=[],rng=random();
- for(let i=0;i<530;i++){starsP.push((rng()-.5)*23,(rng()-.5)*15,-2-rng()*12);const t=rng(),m=.33+rng()*.62;starsC.push(m*(t>.85?1:.59),m*(t>.85?.79:.86),m*(t>.85?.61:1));starsS.push(.9+Math.pow(rng(),2)*2.5);}
- const sg=new THREE.BufferGeometry();sg.setAttribute('position',new THREE.Float32BufferAttribute(starsP,3));sg.setAttribute('tone',new THREE.Float32BufferAttribute(starsC,3));sg.setAttribute('radius',new THREE.Float32BufferAttribute(starsS,1));
- const starMat=new THREE.ShaderMaterial({vertexShader:starV,fragmentShader:starF,uniforms:{dpr:{value:1}},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});scene.add(new THREE.Points(sg,starMat));
+ const dust=createOrbitalDust();scene.add(dust.points);
  // The hanging instrument rail supplies scale cues without obscuring the model.
  const workshop=new THREE.Group(),stand=new THREE.Group(),inspectRig=new THREE.Group();
  workshop.add(stand,inspectRig);workshop.visible=false;scene.add(workshop);
@@ -186,7 +182,7 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
  let yaw=markers[0]?-markers[0].lon*RAD+.13:-.1,pitch=markers[0]?markers[0].lat*RAD+.04:.15,flight=null,activeIdle=true,w=0,h=0,baseDist=4.3,dolly=0;
  let velocityX=0,velocityY=0,lastUse=performance.now(),lastFrame=0,motionT=0,pointer=null,texture=null;
  let encounter=null,serial=0,specimen=null,loadState='not-started',inspectYaw=0,inspectTilt=0;
- let lastSample=-1,viewMode='orbit';
+ let lastSample=-1,viewMode='orbit',studio=null,studioTried=false;
  const selectMarker=i=>{active=i;markers.forEach((m,j)=>m.btn.setAttribute('aria-pressed',String(i===j)));};
  function reportEncounter(extra={}){
   if(!encounter)return;
@@ -250,7 +246,7 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
   if(ww===w&&hh===h){queue();return;}
   w=ww;h=hh;const asp=w/h;camera.aspect=asp;camera.updateProjectionMatrix();
   const px=Math.min(window.devicePixelRatio||1,w<620?1.5:1.75);
-  renderer.setPixelRatio(px);renderer.setSize(w,h,false);starMat.uniforms.dpr.value=px;
+  renderer.setPixelRatio(px);renderer.setSize(w,h,false);dust.configure(w,h,px);
   const fill=Math.min(.79,asp*.77);baseDist=Math.sqrt(1+1/Math.pow(fill*Math.tan(camera.fov*RAD/2),2));
   host.dataset.compact=String(w<490);
   queue();
@@ -282,6 +278,12 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
   frame.position.copy(world.position);frame.scale.copy(world.scale);
   const showSpecimen=asset&&(!reduced||s>=.63);
   workshop.visible=!!showSpecimen;labLights.visible=!!showSpecimen;
+  if(showSpecimen&&!studioTried){
+   studioTried=true;
+   try{studio=createSpecimenStudio(THREE,renderer);}catch{}
+  }
+  scene.environment=showSpecimen?(studio?.texture??null):null;
+  scene.environmentIntensity=.62;
   if(showSpecimen){
    const central=1-reveal;
    workshop.position.set(reduced?0:.19*central,reduced?0:.78*central,0);
@@ -299,7 +301,13 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
    }
   }
   setMode(onSpecimen()?'specimen':p>.065?'transit':'orbit');
-  camera.position.set(0,0,baseDist+dollyNow);camera.lookAt(0,lookY,0);
+  // A lateral camera arc through the point volume reinforces near/far parallax.
+  // Camera travel and the volume's trajectory depend directly on scroll phase.
+  const bank=reduced?0:smooth(band(.07,.43,p))*(1-smooth(band(.65,.95,p)));
+  const side=(encounter?.i??0)%2===0?1:-1;
+  camera.position.set(.23*bank*side,-.14*bank,baseDist+dollyNow);
+  camera.lookAt(.08*side*bank,lookY-.075*bank,0);
+  dust.update(p,{quiet:reduced,orbit:encounter?.dy??0,tilt:encounter?.dx??0,clock:motionT});
   camera.updateMatrixWorld();world.updateMatrixWorld(true);
   const a=.42+motionT*.092;flightDot.position.set(1.187*Math.cos(a),1.187*Math.sin(a),0);
   renderer.render(scene,camera);
@@ -419,7 +427,8 @@ export function createPlanet(container,{locations=[],onSelect=()=>{},onStatus=()
   if(dead)return;dead=true;++serial;clearModel();if(raf)cancelAnimationFrame(raf);
   ro?.disconnect();io?.disconnect();mq.removeEventListener?.('change',media);document.removeEventListener('visibilitychange',visibility);window.removeEventListener('resize',resize);
   canvas.removeEventListener('webglcontextlost',contextLost);canvas.removeEventListener('webglcontextrestored',restored);
-  scene.traverse(o=>{o.geometry?.dispose();if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(mat=>mat.dispose());});texture?.dispose();renderer.dispose();host.remove();
+  scene.traverse(o=>{o.geometry?.dispose();if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(mat=>mat.dispose());});
+  studio?.dispose?.();texture?.dispose();renderer.dispose();host.remove();
  }
  return {setActive,setEncounter,inspectBy,orbitBy,setIdle,destroy};
 }

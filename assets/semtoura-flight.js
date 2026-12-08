@@ -1,4 +1,5 @@
 /* Shared native-scroll and destination state for the orbital/inspection scene. */
+import { mountSpecimenPoster } from './semtoura-specimen-posters.js';
 const clip=n=>Math.max(0,Math.min(1,n));
 const mix=(a,b,t)=>a+(b-a)*t;
 const smooth=n=>{n=clip(n);return n*n*(3-2*n);};
@@ -24,7 +25,7 @@ const diagram={
 };
 const variant = id => diagram[id] || diagram.quartzreach;
 export function createFlight({world,stage,view,specimen,locations,getPlanet,audio,reduced}){
-  let index=0,phase=0,job=0,renderFrame=0,manual=false,motion=null,mutedState='fallback',details=null;
+  let index=0,phase=0,job=0,renderFrame=0,manual=false,motion=null,mutedState='fallback',details=null,destroyed=false;
   let cues=new Set(),firedDirection=1,reading=false,idle=true,heading=document.getElementById('specimen-title');
   const $=id=>document.getElementById(id);
   const controls=[...document.querySelectorAll('[data-inspect]')];
@@ -42,29 +43,52 @@ export function createFlight({world,stage,view,specimen,locations,getPlanet,audi
     $('specimen-code').textContent=`LANDING LAB / ${String(i+1).padStart(2,'0')}`;
     heading.textContent=model?.title||name;
     $('specimen-copy').textContent=model?.caption||desc;
-    $('specimen-diagram').innerHTML=svgFrame(art);
+    const diagramHost=$('specimen-diagram');
+    if(diagramHost.dataset.station!==l.id){
+      diagramHost.dataset.station=l.id;
+      diagramHost.innerHTML=svgFrame(art);
+      mountSpecimenPoster(diagramHost,l.id,name);
+    }
+  }
+  function park(root){
+    if(world.parentElement!==root)root.prepend(world);
+    Object.assign(world.style,{position:'absolute',inset:'0',width:'',height:'',transform:'',left:'',top:'',zIndex:'',pointerEvents:''});
+    delete world.dataset.flight;
+    world.style.removeProperty('--dust-crossing');
   }
   function position(p){
+    if(destroyed)return;
     const root=p<.04?stage:p>.965?view:null;
-    if(root){
-      if(world.parentElement!==root)root.prepend(world);
-      Object.assign(world.style,{position:'absolute',inset:'0',width:'',height:'',transform:'',left:'',top:'',zIndex:'',pointerEvents:''});
-    }else{
+    if(root || mutedState!=='ready') park(root||stage);
+    else{
       if(world.parentElement!==document.body)document.body.append(world);
-      const a=stage.getBoundingClientRect(),b=view.getBoundingClientRect(),q=smooth((p-.05)/.90);
+      const a=stage.getBoundingClientRect(),b=view.getBoundingClientRect(),q=smooth((p-.045)/.92);
+      const spread=Math.sin(Math.PI*q)**2;
       const maxY=innerHeight-102;
-      const clampTop=(v,h)=>Math.min(maxY,Math.max(-Math.min(h*.39,210),v));
-      const left=mix(a.left,b.left,q),top=mix(clampTop(a.top,a.height),clampTop(b.top,b.height),q);
-      Object.assign(world.style,{position:'fixed',inset:'auto',left:'0',top:'0',width:`${Math.max(1,mix(a.width,b.width,q)).toFixed(1)}px`,height:`${Math.max(1,mix(a.height,b.height,q)).toFixed(1)}px`,transform:`translate3d(${left.toFixed(1)}px,${top.toFixed(1)}px,0)`,zIndex:'6',pointerEvents:'none'});
+      const clampTop=(value,h)=>Math.min(maxY,Math.max(-Math.min(h*.39,210),value));
+      const initialW=mix(a.width,b.width,q),initialH=mix(a.height,b.height,q);
+      const initialX=mix(a.left,b.left,q),initialY=mix(clampTop(a.top,a.height),clampTop(b.top,b.height),q);
+      // The viewport opens along the native-scroll approach; no fixed overlay
+      // can consume pointer, wheel, or touch input while the renderer is in transit.
+      const width=mix(initialW,Math.max(initialW,innerWidth*.94),.78*spread);
+      const height=mix(initialH,Math.max(initialH,innerHeight*.67),.58*spread);
+      const maxX=Math.max(0,innerWidth-width);
+      const centeredX=Math.max(0,Math.min(maxX,initialX+(initialW-width)*.5));
+      const left=mix(initialX,centeredX,spread),top=initialY+(initialH-height)*.38;
+      world.dataset.flight='crossing';
+      world.style.setProperty('--dust-crossing',(spread*.7).toFixed(3));
+      Object.assign(world.style,{position:'fixed',inset:'auto',left:'0',top:'0',width:`${Math.max(1,width).toFixed(1)}px`,height:`${Math.max(1,height).toFixed(1)}px`,transform:`translate3d(${left.toFixed(1)}px,${top.toFixed(1)}px,0)`,zIndex:'6',pointerEvents:'none'});
     }
     stage.dataset.engine=mutedState==='ready'&&p<.44?'ready':p<.04?mutedState:'transit';
     const landed=p>.96;
     view.dataset.engine=mutedState==='ready' && landed && details?.index===index && details.ready?'ready':'fallback';
     view.dataset.phase=landed?'inspection':p>.1?'approach':'orbit';
+    view.dataset.liveApproach=String(p>=.49&&mutedState==='ready'&&details?.index===index&&!!details.ready);
     for(const el of controls)el.hidden=view.dataset.engine!=='ready';
     $('specimen-state').textContent=landed?'INSPECTION':p>.10?'ON APPROACH':'STANDBY';
   }
   function display(next,{silent=false,reset=false}={}){
+    if(destroyed)return;
     const p=clip(next);
     if(!silent){
       if(p+0.017<phase&&firedDirection===1){resetCues();firedDirection=-1;}
@@ -88,6 +112,7 @@ export function createFlight({world,stage,view,specimen,locations,getPlanet,audi
     if(reading!==(p>.955)){reading=p>.955;audio.setReading?.(reading);}
   }
   function direct(i,{instant=false,silent=false,replay=false,scroll=true}={}){
+    if(destroyed)return;
     const token=++job;
     clearFrame();resetCues();
     const different=index!==i;
@@ -115,6 +140,7 @@ export function createFlight({world,stage,view,specimen,locations,getPlanet,audi
     renderFrame=requestAnimationFrame(step);
   }
   function scroll(){
+    if(destroyed)return;
     if(motion){position(phase);return;}
     const end=specTarget(),start=startTarget(),y=scrollY;
     const next=clip((y-start)/(end-start));
@@ -128,20 +154,36 @@ export function createFlight({world,stage,view,specimen,locations,getPlanet,audi
     ++job;clearFrame();motion=null;manual=false;resetCues();
   }
   function orbit(){
+    if(destroyed)return;
     cancel();resetCues();
     manual=false;
     if(reduced.matches){window.scrollTo({top:0,behavior:'instant'});display(0,{silent:true});return;}
     window.scrollTo({top:0,behavior:'smooth'});if(scrollY<=startTarget())display(0,{silent:true});
   }
+  const resize=()=>position(phase);
+  const interruptedByKey=e=>{if(['PageUp','PageDown','Home','End','Escape'].includes(e.key))cancel();};
+  const mediaChanged=()=>{cancel();scroll();};
+  const visibilityChanged=()=>{if(document.hidden&&motion){cancel();scroll();}};
   addEventListener('scroll',scroll,{passive:true});
-  addEventListener('resize',()=>position(phase),{passive:true});
+  addEventListener('resize',resize,{passive:true});
   addEventListener('wheel',cancel,{passive:true});
   addEventListener('touchstart',cancel,{passive:true});
-  addEventListener('keydown',e=>{if(['PageUp','PageDown','Home','End','Escape'].includes(e.key))cancel();});
-  reduced.addEventListener?.('change',()=>{cancel();scroll();});
-  document.addEventListener('visibilitychange',()=>{if(document.hidden&&motion){cancel();scroll();}});
+  addEventListener('keydown',interruptedByKey);
+  reduced.addEventListener?.('change',mediaChanged);
+  document.addEventListener('visibilitychange',visibilityChanged);
+  function destroy(){
+    if(destroyed)return;
+    destroyed=true;++job;
+    clearFrame();resetCues();motion=null;audio.setReading?.(false);
+    removeEventListener('scroll',scroll);removeEventListener('resize',resize);
+    removeEventListener('wheel',cancel);removeEventListener('touchstart',cancel);
+    removeEventListener('keydown',interruptedByKey);
+    reduced.removeEventListener?.('change',mediaChanged);
+    document.removeEventListener('visibilitychange',visibilityChanged);
+    park(stage);
+  }
   function onEncounter(m){
-    if(m.index!==index)return;
+    if(destroyed||m.index!==index)return;
     details=m;writeCopy(index,true);position(phase);
   }
   function onStatus(s){mutedState=s;position(phase);}
@@ -152,5 +194,5 @@ export function createFlight({world,stage,view,specimen,locations,getPlanet,audi
     cancel();manual=true;display(1,{silent:true});
   }
   writeCopy(0);position(0);
-  return {direct,orbit,sync,onStatus,onEncounter,cancel,settleForReading,atOrbit:()=>phase<.04};
+  return {direct,orbit,sync,onStatus,onEncounter,cancel,destroy,settleForReading,atOrbit:()=>phase<.04};
 }

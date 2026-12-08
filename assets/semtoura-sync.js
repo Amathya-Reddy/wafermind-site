@@ -1,4 +1,4 @@
-import { createProgress, cleanFlags } from './semtoura-progress.js';
+import { createProgress, cleanFlags } from './semtoura-progress.js?v=required1';
 import { firebaseConfig } from './semtoura-firebase-config.js';
 
 export function createTourSync({win = window, config = firebaseConfig, load = defaultBackend} = {}) {
@@ -7,7 +7,7 @@ export function createTourSync({win = window, config = firebaseConfig, load = de
   let storageProblem = false;
   let error = '', phase = config ? 'connecting' : 'unconfigured';
   const emit = () => { for (const fn of listeners) fn(); };
-  const progress = createProgress({storage:()=>win.localStorage,events:win,onChange: () => {
+  const progress = createProgress({storage:()=>win.localStorage,events:win,allowGuest:false,onChange: () => {
     storageProblem = !progress.persistent;
     emit(); queueMicrotask(send);
   }});
@@ -23,7 +23,7 @@ export function createTourSync({win = window, config = firebaseConfig, load = de
     return phase;
   }
   function send() {
-    if (!user || !ready || pending || error || win.navigator.onLine === false) return;
+    if (!user?.emailVerified || !ready || pending || error || win.navigator.onLine === false) return;
     const diff = Object.fromEntries(Object.entries(progress.flags()).filter(([key])=>!server[key]));
     if (!Object.keys(diff).length) return;
     const active = epoch;
@@ -60,7 +60,9 @@ export function createTourSync({win = window, config = firebaseConfig, load = de
     if (user?.uid === next?.uid && user?.emailVerified === next?.emailVerified && phase !== 'connecting') return;
     // Store a snapshot: Firebase may mutate its User object during reload().
     user = next ? {uid:next.uid,email:next.email,emailVerified:next.emailVerified===true} : null;
-    phase = user ? 'signed-in' : 'guest'; error = '';
+    phase = user ? 'signed-in' : 'signed-out'; error = '';
+    // Do not display a previous account’s sync acknowledgement during a switch.
+    stop?.(); stop=null; ++epoch; ready=false; pending=null; server={};
     progress.switchUser(user?.emailVerified ? user.uid : null);
     watch();
   }
@@ -69,10 +71,10 @@ export function createTourSync({win = window, config = firebaseConfig, load = de
     if (!initPromise) {
       initPromise = load(config).then(b => {
         backend = b;
-        b.onUser(applyUser,() => { phase = 'unavailable'; error = 'Could not check your sign-in. Guest mode is still available.'; emit(); });
+        b.onUser(applyUser,() => { phase = 'unavailable'; error = 'Could not check your sign-in. Please try again.'; emit(); });
         return b;
       }).catch(() => {
-        initPromise = null; phase = 'unavailable'; error = 'Sign-in could not load. You can keep using guest mode.'; emit(); return null;
+        initPromise = null; phase = 'unavailable'; error = 'Sign-in could not load. Check your connection and try again.'; emit(); return null;
       });
     }
     return initPromise;
@@ -89,8 +91,7 @@ export function createTourSync({win = window, config = firebaseConfig, load = de
     async verifyEmail() { await backend.verifyEmail(); },
     async refreshVerification() { applyUser(await backend.refresh()); },
     async signOut() { await backend.signOut(); },
-    retry() { if (user?.emailVerified) watch(); else return start(); },
-    importGuest() { if (user?.emailVerified) progress.merge(progress.guestFlags()); }
+    retry() { if (user?.emailVerified) watch(); else return start(); }
   };
 }
 async function defaultBackend(config) {

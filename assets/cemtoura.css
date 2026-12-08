@@ -28,6 +28,7 @@
 .specimen-diagram{position:absolute;inset:0;display:grid;place-items:center;opacity:.91;transition:opacity .3s;pointer-events:none}
 .specimen-diagram svg{width:96%;max-height:97%}.specimen-view[data-engine="ready"] .specimen-diagram{opacity:0}
 .specimen-view[data-phase="approach"] .specimen-diagram{opacity:.36}
+.specimen-view[data-live-approach="true"] .specimen-diagram{opacity:0}
 .specimen-info{padding:13px 15px 4px;position:relative}
 .specimen-info h3{font-size:1.13rem;line-height:1.15;letter-spacing:-.039em;margin:0 0 6px}
 .specimen-info p{font-size:.84rem;line-height:1.56;color:#bacbcc;margin:0 0 7px}
@@ -55,3 +56,30 @@
 }
 @media(prefers-reduced-motion:reduce){.specimen-diagram{transition:none}}
 @media(max-width:740px){.cinematic-dispatch .dossier{order:0}.cinematic-dispatch .route{order:1}}
+
+/* Station text stays legible in front of the temporary flight canvas. */
+body:has(#world[data-flight="crossing"]) :is(.exp-head,.route-note,.dossier,.route){
+  position:relative;z-index:7;
+}
+body:has(#world[data-flight="crossing"]) :is(.exp-head,.route-note){
+  text-shadow:0 1px 7px #02070e,0 0 17px #02070e;
+}
+
+/* The same orbit canvas opens into a wider, depth-lit viewport during flight.
+   Hard bounds are feathered above the page; orbit and inspection remain crisp. */
+#world[data-flight="crossing"]{
+  mask-image:linear-gradient(to bottom, transparent, #000 14%, #000 76%, transparent),
+    linear-gradient(to right, transparent, #000 13%, #000 88%, transparent);
+  mask-composite:intersect;
+}
+#world[data-flight="crossing"]::before{
+  content:"";position:absolute;inset:1% 3%;pointer-events:none;opacity:var(--dust-crossing,0);
+  background:radial-gradient(ellipse at 47% 49%, #94b3da19 0%, #31568429 26%, #253e6022 45%, transparent 71%),
+    radial-gradient(ellipse at 72% 30%, #7498bf25 0%, #76669813 36%, transparent 64%);
+}
+@media(prefers-reduced-motion:reduce){
+  #world[data-flight="crossing"]{mask-image:none}
+  #world[data-flight="crossing"]::before{display:none}
+}
+
+@media(max-width:740px){.specimen-view{width:100%;min-width:0}}

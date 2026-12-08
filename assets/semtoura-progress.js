@@ -36,7 +36,7 @@ function legacyFlags(raw) {
 
 /* Each durable write adds a single completion key, so tabs cannot erase
    each other's completions. A guest uses a different namespace from a UID. */
-export function createProgress({ storage, events, onChange = () => {} } = {}) {
+export function createProgress({ storage, events, allowGuest = true, onChange = () => {} } = {}) {
   const uidScope = uid => uid ? 'account.' + encodeURIComponent(uid) : 'guest';
   let uid = null, persistent = true;
   const memory = new Map();
@@ -47,6 +47,7 @@ export function createProgress({ storage, events, onChange = () => {} } = {}) {
   };
   const keyPrefix = who => prefix + uidScope(who) + '.';
   function put(who, additions) {
+    if (!who && !allowGuest) return false;
     let changed = false;
     const target = cache(who);
     for(const key of Object.keys(cleanFlags(additions))) {
@@ -59,6 +60,7 @@ export function createProgress({ storage, events, onChange = () => {} } = {}) {
     return changed;
   }
   function read(who) {
+    if (!who && !allowGuest) return false;
     const target = cache(who);
     let changed = false;
     try {
@@ -77,6 +79,10 @@ export function createProgress({ storage, events, onChange = () => {} } = {}) {
     if (read(uid) || persistent !== before) onChange();
   }
   function onStorage(e) {
+    if (!allowGuest) {
+      if (uid && (e.key === null || e.key?.startsWith(keyPrefix(uid)))) reconcile();
+      return;
+    }
     if (e.key === legacyKey) {
       // Capture the event payload before a still-open old tab can replace it.
       const changed = put(null,legacyFlags(e.newValue));

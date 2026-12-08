@@ -1,0 +1,32 @@
+.account-link{justify-self:end;color:#bce9e1;font-weight:650;font-size:.86rem;text-decoration:none;border:1px solid #446668;border-radius:.7rem;padding:.48rem .66rem;white-space:nowrap;min-height:36px;display:inline-flex;align-items:center}
+.account-link:hover,.account-link:focus-visible{color:#fff;border-color:#76d0c2}
+.account-page{min-height:100vh;background:radial-gradient(ellipse at 65% 15%,#12302d 0%,#0a111b 48%,#090c12 88%)}
+.account-shell{padding-block:clamp(2rem,7vh,5rem)}
+.account-card{max-width:690px;margin-inline:auto;border:1px solid #354d54;border-radius:1.1rem;padding:clamp(1.1rem,5vw,3.3rem);background:#101924;box-shadow:0 32px 90px #0007}
+.account-card h1{font-size:clamp(2rem,6vw,3.7rem);line-height:1.04;letter-spacing:-.045em;margin:.65rem 0 1rem}
+.account-intro,.account-card section p,.privacy-details p{color:#c3d5dc;line-height:1.6}
+.account-meter{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.8rem;margin:1.6rem 0 .9rem;padding:1rem;border-left:3px solid #6ad9c6;background:#182932;border-radius:.35rem}
+.account-meter p{margin:0 0 .35rem;color:#a4c8ca;font-size:.86rem}
+#sync-state{font-size:.85rem;padding:.32rem .52rem;border:1px solid #47636c;border-radius:1rem;color:#e0f4ef}
+#sync-state[data-ok=true]{color:#a6f5d0;border-color:#37886b}
+#account-identity{overflow-wrap:anywhere;color:#c3d5dc}
+#account-error,#backup-result{color:#ffcd9a;line-height:1.5}
+.account-actions{display:flex;gap:.65rem;flex-wrap:wrap;margin:.8rem 0 0}
+.account-card .button{white-space:normal;text-align:center}
+.account-card .button:disabled{cursor:not-allowed;opacity:.55}
+.account-card :is(button,input)[hidden]{display:none}
+.import-panel,.backup-panel,.privacy-details{margin-top:1.5rem;padding-top:1.3rem;border-top:1px solid #354d54}
+.account-card h2{font-size:1rem;margin:0 0 .5rem}
+.account-card section p,.privacy-details p{margin:.5rem 0}
+.privacy-details summary{cursor:pointer;color:#c4e9e1;font-weight:600}
+.tour-account-tools{display:flex;gap:.55rem;align-items:center;justify-self:end}
+.tour-sync-line{font-size:.79rem;color:#a3c9c9;margin:.65rem 0 0}
+.tour-sync-line a{color:#9de8d9;text-underline-offset:.18em}
+@media(max-width:550px){.account-link{font-size:.76rem;padding:.35rem .42rem}.tour-account-tools{gap:.28rem}}
+@media(max-width:380px){.account-page .top,.tour-account-head .top{column-gap:.35rem}.tour-account-tools .sound{padding-inline:.35rem}}
+
+#account-form label{display:block;font-size:.88rem;color:#c3d5dc;font-weight:650;margin:.75rem 0 .35rem}
+#account-form input{font:inherit;color:#e7f2f2;background:#0b131d;border:1px solid #537176;border-radius:.55rem;padding:.68rem .78rem;min-height:44px;width:100%;max-width:460px;box-sizing:border-box}
+#account-form input:focus-visible{outline:2px solid #76d0c2;outline-offset:2px}
+#signup-hint,#account-notice{font-size:.9rem;color:#b6e5d9}
+@media(max-width:440px){.tour-account-head .sound span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}

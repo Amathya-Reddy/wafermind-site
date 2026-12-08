@@ -2,16 +2,18 @@ import { locations } from './cemtoura-data.js';
 import { createTourAudio } from './cemtoura-audio.js?v=cinematic1';
 import { createFlight } from './semtoura-flight.js';
 import { playBadgeConvergence } from './semtoura-badge.js';
+import { createTourSync } from './semtoura-sync.js';
 
 const $ = id => document.getElementById(id);
-const storeKey = 'wafermind.cemtoura.v1';
+const tour = createTourSync();
 const allLessons = locations.reduce((sum,l)=>sum+l.lessons.length,0);
 const audio = createTourAudio();
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const indices = new Map(locations.map((l,i)=>[l.id,i]));
 const pad = n => String(n).padStart(2,'0');
-let soundOn = false, planet, flight, picked = 0, persistent = true;
-let data = readProgress();
+let soundOn = false, planet, flight, picked = 0;
+let data = tour.progress.state();
+let priorUid = tour.progress.uid, inLocalAction = false;
 let quizFeedback = '', lastHistoryHash = location.hash;
 const primary = text => {
   const b = make('button','button primary',text);
@@ -28,26 +30,6 @@ function link(text,href,external=false) {
   u.href=href;
   if(external){u.target='_blank';u.rel='noopener noreferrer';}
   return u;
-}
-function readProgress(){
-  let input={};
-  try{input=JSON.parse(localStorage.getItem(storeKey)||'{}')||{};}
-  catch{persistent=false;}
-  const lessons={}, cleared=[];
-  let chain=true;
-  for(const l of locations){
-    const source=Array.isArray(input.lessons?.[l.id])?input.lessons[l.id]:[];
-    const ids=[...new Set(source.filter(n=>Number.isInteger(n)&&n>=0&&n<l.lessons.length))];
-    if(chain&&ids.length)lessons[l.id]=ids;
-    if(chain&&ids.length===l.lessons.length&&Array.isArray(input.cleared)&&input.cleared.includes(l.id)){
-      cleared.push(l.id);
-    }else chain=false;
-  }
-  return {lessons,cleared};
-}
-function save(){
-  try{localStorage.setItem(storeKey,JSON.stringify(data));}
-  catch{persistent=false;}
 }
 const done = l => data.cleared.includes(l.id);
 const open = i => i===0 || done(locations[i-1]);
@@ -71,7 +53,12 @@ function renderProgress() {
   $('start').firstChild.textContent=finished?'View expedition log ':cleared||Object.keys(data.lessons).length?'Resume expedition ':'Begin expedition ';
   $('award-state').textContent=finished?'ACHIEVEMENT UNLOCKED':'ACHIEVEMENT LOCKED';
   $('award-title').closest('.award').dataset.earned=String(finished);
-  $('award-copy').textContent=finished?`You cleared ${max} locations and ${allLessons} guided lessons, from the starting wafer to the finished chip ecosystem.`:persistent?'Clear every guided location to earn this badge. Your progress stays in this browser.':'Clear every guided location to earn this badge. This browser is not saving your progress between visits.';
+  const account = tour.status();
+  const status = account.user?.emailVerified ? ({synced:'Progress synced',syncing:'Syncing progress…',offline:'Offline • progress on this device',error:'Sync needs attention'}[account.phase]||'Account progress') :
+    account.user?'Verify email to sync progress':account.configured?'Sign in to sync progress':'Manage tour progress';
+  $('tour-sync-label').textContent=status;
+  $('tour-account').textContent=account.user?'Account':account.configured?'Sign in':'Account';
+  $('award-copy').textContent=finished?`You cleared ${max} locations and ${allLessons} guided lessons, from the starting wafer to the finished chip ecosystem.`:'Clear every guided location to earn this badge. '+(account.user&&account.phase==='synced'?'Your progress is saved to your account.':account.persistent?'Your progress is saved in this browser.':'This browser cannot save progress locally.');
   const badge=$('award-download');
   badge.hidden=!finished;
   if(finished && !badge.hasAttribute('href')){
@@ -121,8 +108,10 @@ function showDossier({opening=null,focus=false}={}) {
       record.dataset.lesson=String(i);
       record.addEventListener('click',()=>{
         if(!open(picked)||locations[picked]!==l||reviewed(l,i))return;
-        data.lessons[l.id]=[...(data.lessons[l.id]||[]),i];
-        save(); audio.cue('open'); showDossier({opening:i});renderProgress();
+        inLocalAction=true;
+        tour.progress.log(l.id,i);
+        inLocalAction=false;
+        audio.cue('open'); showDossier({opening:i});renderProgress();
         if((data.lessons[l.id]||[]).length===l.lessons.length){
           $('quiz-title').setAttribute('tabindex','-1');
           $('quiz-title').focus({preventScroll:false});
@@ -208,8 +197,10 @@ $('location-quiz').addEventListener('submit',e=>{
     quizFeedback='Not quite. Revisit the lessons and try another answer.';
     const result=$('quiz-result');result.hidden=false;result.dataset.pass='false';result.textContent=quizFeedback;return;
   }
-  data.cleared=[...data.cleared,location.id];
-  save();quizFeedback='';
+  inLocalAction=true;
+  tour.progress.clear(location.id);
+  inLocalAction=false;
+  quizFeedback='';
   const finished=data.cleared.length===locations.length;
   update();
   if(finished){
@@ -261,6 +252,41 @@ for(const b of document.querySelectorAll('[data-orbit]')){
 }
 $('dispatch').hidden=false;
 update();
+tour.subscribe(()=>{
+  const next=tour.progress.state(), uid=tour.progress.uid, switching=uid!==priorUid;
+  const changed=JSON.stringify(next)!==JSON.stringify(data);
+  if(changed||switching){
+    const previousDone=done(locations[picked]), previousOpen=open(picked);
+    const selectedBefore=data.lessons[locations[picked].id]||[];
+    data=next; priorUid=uid;
+    if(!inLocalAction) {
+      const selectedAfter=data.lessons[locations[picked].id]||[];
+      if(switching||previousDone!==done(locations[picked])||previousOpen!==open(picked)||
+        JSON.stringify(selectedBefore)!==JSON.stringify(selectedAfter)){
+        // Background sync does not navigate, fly, scroll, play the award animation,
+        // reopen the quiz or dismiss an in-progress lesson in the same account.
+        const panels=[...$('lesson-list').querySelectorAll('details')];
+        const openPanels=switching?[]:panels.map((el,i)=>el.open?i:-1).filter(i=>i>=0);
+        const oldActive=document.activeElement;
+        const focusSelector=oldActive?.dataset.lesson!==undefined
+          ? '[data-lesson="'+oldActive.dataset.lesson+'"]' : null;
+        const selectedAnswer=switching?null:$('quiz-options').querySelector(':checked')?.value;
+        if(switching)quizFeedback='';
+        showDossier();
+        [...$('lesson-list').querySelectorAll('details')].forEach((el,i)=>{if(openPanels.includes(i))el.open=true;});
+        if(selectedAnswer!==null && selectedAnswer!==undefined){
+          const radio=[...$('quiz-options').querySelectorAll('input')].find(el=>el.value===selectedAnswer);
+          if(radio){radio.checked=true;if(oldActive?.name==='answer')radio.focus({preventScroll:true});}
+        }
+        const nextFocus=focusSelector&&$('lesson-list').querySelector(focusSelector);
+        if(nextFocus&&!nextFocus.disabled) nextFocus.focus({preventScroll:true});
+      }
+      refreshRoute();
+    }
+  }
+  if(!inLocalAction)renderProgress();
+});
+tour.start();
 flight=createFlight({
   world:$('world'),stage,view:$('specimen-view'),specimen:$('specimen'),
   locations,getPlanet:()=>planet,audio,reduced,

@@ -74,7 +74,7 @@ function renderProgress() {
   const badge=$('award-download');
   badge.hidden=!finished;
   if(finished && !badge.hasAttribute('href')){
-    const art=`<svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 960 560"><defs><linearGradient id="b"><stop stop-color="#0b1420"/><stop offset="1" stop-color="#164149"/></linearGradient></defs><rect width="960" height="560" fill="url(#b)"/><rect x="24" y="24" width="912" height="512" rx="18" fill="none" stroke="#5b827f" stroke-width="2"/><path d="m480 82 79 46v92l-79 46-79-46v-92zm-38 82 38-24 38 24-38 55z" fill="none" stroke="#ffbb8a" stroke-width="3"/><g text-anchor="middle" fill="#e6f7f2"><text x="480" y="322" font-family="monospace" font-size="24" letter-spacing="6">CEMTOURA / WAFERMIND</text><text x="480" y="405" font-family="system-ui,sans-serif" font-size="65" font-weight="700">Silicon Pathfinder</text><text x="480" y="468" font-family="monospace" font-size="22" fill="#b2d0cb">${max} LOCATIONS · ${allLessons} LESSONS · EXPEDITION COMPLETE</text></g></svg>`;
+    const art=`<svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 960 560"><defs><linearGradient id="b"><stop stop-color="#0b1420"/><stop offset="1" stop-color="#164149"/></linearGradient></defs><rect width="960" height="560" fill="url(#b)"/><rect x="24" y="24" width="912" height="512" rx="18" fill="none" stroke="#5b827f" stroke-width="2"/><path d="m480 82 79 46v92l-79 46-79-46v-92zm-38 82 38-24 38 24-38 55z" fill="none" stroke="#ffbb8a" stroke-width="3"/><g text-anchor="middle" fill="#e6f7f2"><text x="480" y="322" font-family="monospace" font-size="24" letter-spacing="6">SEMTOURA / WAFERMIND</text><text x="480" y="405" font-family="system-ui,sans-serif" font-size="65" font-weight="700">Silicon Pathfinder</text><text x="480" y="468" font-family="monospace" font-size="22" fill="#b2d0cb">${max} LOCATIONS · ${allLessons} LESSONS · EXPEDITION COMPLETE</text></g></svg>`;
     badge.href='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(art);
   }
 }
@@ -260,4 +260,4 @@ import('./cemtoura-world.js').then(({createPlanet})=>{
     onStatus:worldStatus
   });
   planet?.setActive(picked,{instant:true});
-}).catch(e=>{worldStatus('fallback');console.warn('Cemtoura 3D view unavailable',e);});
+}).catch(e=>{worldStatus('fallback');console.warn('Semtoura 3D view unavailable',e);});

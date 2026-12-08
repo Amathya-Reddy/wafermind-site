@@ -1,13 +1,20 @@
-/* Keep portfolio section links from before the homepage became the atlas. */
+/* Keep links from the earlier atlas and portfolio working after the Home redesign. */
 (() => {
   const founderAnchors = new Set([
-    '#about', '#research', '#memristor', '#transport', '#lattice', '#cmos',
-    '#ecg', '#fpga', '#experience', '#milestones', '#contact', '#resume-bot',
-    '#avatar-scene', '#avatar-controls', '#avatar-instructions',
+    '#about','#research','#memristor','#transport','#lattice','#cmos',
+    '#ecg','#fpga','#experience','#milestones','#contact','#resume-bot',
+    '#avatar-scene','#avatar-controls','#avatar-instructions',
   ]);
-  if (!founderAnchors.has(window.location.hash)) return;
-  const founder = new URL('founder.html', window.location.href);
-  founder.search = window.location.search;
-  founder.hash = window.location.hash;
-  window.location.replace(founder.href);
+  function redirectLegacy() {
+    const {hash,pathname,search} = window.location;
+    const target = hash.startsWith('#atlas-') && !pathname.endsWith('/atlas.html')
+      ? 'atlas.html' : founderAnchors.has(hash) ? 'founder.html' : null;
+    if (!target) return;
+    const next = new URL(target, window.location.href);
+    next.search = search;
+    next.hash = hash;
+    window.location.replace(next.href);
+  }
+  addEventListener('hashchange',redirectLegacy);
+  redirectLegacy();
 })();

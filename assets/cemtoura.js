@@ -1,6 +1,6 @@
 import { locations } from './cemtoura-data.js';
 import { createTourAudio } from './cemtoura-audio.js?v=cinematic1';
-import { createFlight } from './semtoura-flight.js?v=depth2';
+import { createFlight } from './semtoura-flight.js?v=audit1';
 import { playBadgeConvergence } from './semtoura-badge.js';
 import { createTourSync } from './semtoura-sync.js?v=required1';
 
@@ -174,6 +174,8 @@ function goToLog(e){
 $('start').addEventListener('click',goToLog);
 $('return-orbit').addEventListener('click',()=>{
   if(!canPlay())return;
+  if(location.hash)history.pushState(null,'',location.pathname+location.search);
+  lastHistoryHash=location.hash;
   flight?.orbit();
   $('start').focus({preventScroll:true});
 });
@@ -237,7 +239,7 @@ const onHistory=()=>{
   if(lastHistoryHash===location.hash)return;
   lastHistoryHash=location.hash;
   const target=currentUrl();
-  if(target!==null&&(target!==picked||flight?.atOrbit()))choose(target,{historyMode:'none'});
+  if(target!==null)choose(target,{historyMode:'none'});
   else if(target===null&&!location.hash)flight?.orbit();
 };
 addEventListener('popstate',onHistory);
@@ -246,11 +248,16 @@ const stage=$('stage');
 const worldStatus = mode => {
   if(!canPlay())return;
   flight?.onStatus(mode);
-  document.querySelector('.globe-legend').hidden=false;
-  document.querySelector('.rotation').hidden=mode!=='ready';
   $('view-label').textContent=mode==='ready'?'Orbital survey':'Static orbital view';
   $('globe-hint').textContent=mode==='ready'?'Drag to orbit · Select a beacon':'Use the flight plan below';
 };
+const hold=$('orbit-hold');
+hold.addEventListener('click',()=>{
+  if(!canPlay())return;
+  const paused=hold.getAttribute('aria-pressed')!=='true';
+  hold.setAttribute('aria-pressed',String(paused));
+  planet?.setOrbitPaused?.(paused);
+});
 for(const b of document.querySelectorAll('[data-orbit]')){
   b.addEventListener('click',()=>{if(canPlay())planet?.orbitBy(Number(b.dataset.orbit)*.44);});
 }
@@ -289,6 +296,7 @@ function setAccess(allowed) {
     stage.dataset.engine='fallback';
     $('view-label').textContent='Orbital survey';
     document.querySelector('.globe-legend').hidden=true;
+    hold.setAttribute('aria-pressed','false');
     $('lesson-list').replaceChildren();
     $('quiz-options').replaceChildren();
     $('quiz-result').textContent='';
@@ -312,12 +320,13 @@ function setAccess(allowed) {
   });
   if(currentUrl()!==null)flight.direct(picked,{instant:true,silent:true});
   else if(location.hash==='#expedition')flight.direct(picked);
-  import('./cemtoura-world.js?v=depth2').then(({createPlanet})=>{
+  import('./cemtoura-world.js?v=audit1').then(({createPlanet})=>{
     if(generation!==playGeneration||!canPlay())return;
     planet=createPlanet(world,{
       locations,onSelect:i=>choose(i),onStatus:worldStatus,
       onEncounter:info=>flight?.onEncounter(info)
     });
+    planet?.setOrbitPaused?.(hold.getAttribute('aria-pressed')==='true');
     planet?.setActive(picked,{instant:true});
     flight?.sync();
   }).catch(e=>{

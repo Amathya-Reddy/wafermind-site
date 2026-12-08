@@ -13,10 +13,10 @@ function once(key, load) {
 export async function loadEncounter(id) {
   let builder;
   if (id==='quartzreach') {
-    const mod = await once('quartz',()=>import('./semtoura-model-quartz.js'));
+    const mod = await once('quartz',()=>import('./semtoura-model-quartz.js?v=audit1'));
     builder = mod.buildQuartzreach;
   } else if (early.has(id)) {
-    const mod = await once('early',()=>import('./semtoura-models-a.js'));
+    const mod = await once('early',()=>import('./semtoura-models-a.js?v=audit1'));
     builder = mod.builders[id];
   } else if (late.has(id)) {
     const mod = await once('late',()=>import('./semtoura-models-b.js'));

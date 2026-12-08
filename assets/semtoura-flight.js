@@ -1,5 +1,6 @@
 /* Shared native-scroll and destination state for the orbital/inspection scene. */
 import { mountSpecimenPoster } from './semtoura-specimen-posters.js';
+import { ORBIT_END, DOCK, advanceCues, cuePlan } from './semtoura-flight-state.mjs';
 const clip=n=>Math.max(0,Math.min(1,n));
 const mix=(a,b,t)=>a+(b-a)*t;
 const smooth=n=>{n=clip(n);return n*n*(3-2*n);};
@@ -26,14 +27,16 @@ const diagram={
 const variant = id => diagram[id] || diagram.quartzreach;
 export function createFlight({world,stage,view,specimen,locations,getPlanet,audio,reduced}){
   let index=0,phase=0,job=0,renderFrame=0,manual=false,motion=null,mutedState='fallback',details=null,destroyed=false;
-  let cues=new Set(),firedDirection=1,reading=false,idle=true,heading=document.getElementById('specimen-title');
+  const cues=new Set();
+  let reading=false,idle=true,heading=document.getElementById('specimen-title');
   const $=id=>document.getElementById(id);
   const controls=[...document.querySelectorAll('[data-inspect]')];
-  const specTarget=()=>Math.max(160,Math.round(window.scrollY+specimen.getBoundingClientRect().top-82));
+  const legend=stage.querySelector('.globe-legend'), rotation=stage.querySelector('.rotation');
+  const specTarget=()=>Math.max(160,Math.round(window.scrollY+specimen.parentElement.getBoundingClientRect().top-82));
   const startTarget=()=>Math.min(85,stage.offsetHeight*.10);
-  const cuePlan=i=>[[.16,'travel'],...(i===0?[[.742,'rim']]:locations[i]?.id==='signal-range'?[[.842,'probe']]:[]),[.958,'open']];
   const clearFrame=()=>{if(renderFrame)cancelAnimationFrame(renderFrame);renderFrame=0;};
   const resetCues=()=>{audio.cancelCues?.();cues.clear();};
+  const ready=()=>mutedState==='ready'&&details?.index===index&&details.ready;
   function writeCopy(i,force=false){
     const l=locations[i], [name,desc,art]=variant(l.id);
     const model=details?.index===i ? details : null;
@@ -41,7 +44,7 @@ export function createFlight({world,stage,view,specimen,locations,getPlanet,audi
     if(!force&&view.dataset.copyKey===key)return;
     view.dataset.copyKey=key;
     $('specimen-code').textContent=`LANDING LAB / ${String(i+1).padStart(2,'0')}`;
-    heading.textContent=model?.title||name;
+    heading.textContent=model?.ready&&model.title||name;
     $('specimen-copy').textContent=model?.caption||desc;
     const diagramHost=$('specimen-diagram');
     if(diagramHost.dataset.station!==l.id){
@@ -58,82 +61,92 @@ export function createFlight({world,stage,view,specimen,locations,getPlanet,audi
   }
   function position(p){
     if(destroyed)return;
-    const root=p<.04?stage:p>.965?view:null;
-    if(root || mutedState!=='ready') park(root||stage);
-    else{
+    const orbital=p<ORBIT_END;
+    const docking=p>=DOCK;
+    const live=docking&&ready();
+    if(live){
+      park(view);
+    }else if(orbital||docking||mutedState!=='ready'){
+      park(stage);
+    }else{
       if(world.parentElement!==document.body)document.body.append(world);
-      const a=stage.getBoundingClientRect(),b=view.getBoundingClientRect(),q=smooth((p-.045)/.92);
-      const spread=Math.sin(Math.PI*q)**2;
-      const maxY=innerHeight-102;
-      const clampTop=(value,h)=>Math.min(maxY,Math.max(-Math.min(h*.39,210),value));
-      const initialW=mix(a.width,b.width,q),initialH=mix(a.height,b.height,q);
-      const initialX=mix(a.left,b.left,q),initialY=mix(clampTop(a.top,a.height),clampTop(b.top,b.height),q);
-      // The viewport opens along the native-scroll approach; no fixed overlay
-      // can consume pointer, wheel, or touch input while the renderer is in transit.
-      const width=mix(initialW,Math.max(initialW,innerWidth*.94),.78*spread);
-      const height=mix(initialH,Math.max(initialH,innerHeight*.67),.58*spread);
-      const maxX=Math.max(0,innerWidth-width);
-      const centeredX=Math.max(0,Math.min(maxX,initialX+(initialW-width)*.5));
-      const left=mix(initialX,centeredX,spread),top=initialY+(initialH-height)*.38;
+      const a=stage.getBoundingClientRect(),b=view.getBoundingClientRect();
+      const q=smooth((p-ORBIT_END)/(DOCK-ORBIT_END));
+      // Keep one drawing-buffer size throughout transit. CSS translates the
+      // viewport as the camera banks, then ResizeObserver resizes at docking.
+      const width=Math.round(Math.min(innerWidth*.92,Math.max(a.width,b.width,innerWidth*.72)));
+      const height=Math.round(Math.min(innerHeight*.68,Math.max(a.height,b.height)));
+      const left=mix(a.left+(a.width-width)*.5,b.left+(b.width-width)*.5,q);
+      const top=mix(Math.max(-height*.16,a.top+(a.height-height)*.5),
+        Math.max(36,Math.min(innerHeight*.27,b.top+(b.height-height)*.5)),q);
       world.dataset.flight='crossing';
-      world.style.setProperty('--dust-crossing',(spread*.7).toFixed(3));
-      Object.assign(world.style,{position:'fixed',inset:'auto',left:'0',top:'0',width:`${Math.max(1,width).toFixed(1)}px`,height:`${Math.max(1,height).toFixed(1)}px`,transform:`translate3d(${left.toFixed(1)}px,${top.toFixed(1)}px,0)`,zIndex:'6',pointerEvents:'none'});
+      world.style.setProperty('--dust-crossing',(Math.sin(Math.PI*q)*.7).toFixed(3));
+      Object.assign(world.style,{position:'fixed',inset:'auto',left:'0',top:'0',width:`${width}px`,height:`${height}px`,transform:`translate3d(${Math.round(left)}px,${Math.round(top)}px,0)`,zIndex:'6',pointerEvents:'none'});
     }
-    stage.dataset.engine=mutedState==='ready'&&p<.44?'ready':p<.04?mutedState:'transit';
-    const landed=p>.96;
-    view.dataset.engine=mutedState==='ready' && landed && details?.index===index && details.ready?'ready':'fallback';
-    view.dataset.phase=landed?'inspection':p>.1?'approach':'orbit';
-    view.dataset.liveApproach=String(p>=.49&&mutedState==='ready'&&details?.index===index&&!!details.ready);
-    for(const el of controls)el.hidden=view.dataset.engine!=='ready';
-    $('specimen-state').textContent=landed?'INSPECTION':p>.10?'ON APPROACH':'STANDBY';
+    world.dataset.surface=live?'panel':orbital?'orbit':docking?'parked':'transit';
+    stage.dataset.engine=orbital?mutedState:'transit';
+    legend.hidden=!orbital||mutedState==='loading';
+    rotation.hidden=!orbital||mutedState!=='ready';
+    view.dataset.engine=live?'ready':docking||mutedState!=='ready'?'poster':'transit';
+    view.dataset.model=details?.index===index?details.status||'queued':'queued';
+    view.dataset.phase=docking?'inspection':orbital?'orbit':'approach';
+    let state=orbital?'STANDBY':!docking?'ON APPROACH':live?'INSPECTION':
+      ['failed'].includes(view.dataset.model)||mutedState==='fallback'?'STILL VIEW':'LOADING 3D · STILL VIEW';
+    $('specimen-state').textContent=state;
+    for(const el of controls)el.hidden=!live;
+    $('replay-encounter').hidden=!live||reduced.matches;
   }
-  function display(next,{silent=false,reset=false}={}){
+  function playCue(kind,options){
+    if((kind==='rim'||kind==='probe')&&!ready())return;
+    audio.cue(kind,options);
+  }
+  function display(next,{silent=false,reset=false,replaySample=null}={}){
     if(destroyed)return;
     const p=clip(next);
-    if(!silent){
-      if(p+0.017<phase&&firedDirection===1){resetCues();firedDirection=-1;}
-      if(p>phase+.003){
-        firedDirection=1;
-        for(const [at,kind] of cuePlan(index)){
-          if(phase<at&&p>=at&&!cues.has(kind)){
-            const visible=kind!=='rim'&&kind!=='probe' || (details?.ready&&details.index===index && mutedState==='ready' && p-at<.12);
-            if(visible)audio.cue(kind,kind==='travel'?{direction:index%2?-1:1}:undefined);
-            cues.add(kind);
-          }
-        }
-      }
-    }
+    if(p===0&&phase!==0)resetCues();
+    if(!silent)advanceCues(cues,cuePlan(locations[index].id),phase,p,(kind,jump)=>{
+      if(jump>.12&&(kind==='rim'||kind==='probe'))return;
+      playCue(kind,kind==='travel'?{direction:index%2?-1:1}:undefined);
+    });
     phase=p;
-    if(p===0&&firedDirection!==1){cues.clear();firedDirection=1;}
     position(p);
     const planet=getPlanet();
-    if(idle!==(p<.04)){idle=p<.04;planet?.setIdle?.(idle);}
-    planet?.setEncounter?.(index,p,{reset});
-    if(reading!==(p>.955)){reading=p>.955;audio.setReading?.(reading);}
+    if(idle!==(p<ORBIT_END)){idle=p<ORBIT_END;planet?.setIdle?.(idle);}
+    planet?.setEncounter?.(index,p,{reset,replaySample});
+    if(reading!==(p>.985&&replaySample===null)){reading=p>.985&&replaySample===null;audio.setReading?.(reading);}
   }
   function direct(i,{instant=false,silent=false,replay=false,scroll=true}={}){
-    if(destroyed)return;
+    if(destroyed||replay&&(!ready()||reduced.matches||phase<DOCK))return;
     const token=++job;
-    clearFrame();resetCues();
+    clearFrame();resetCues();motion=null;
     const different=index!==i;
     index=i;
     if(different)details=null;
     writeCopy(i,true);
     manual=true;
-    const target=specTarget();
+    const target=specTarget(),startY=scrollY;
     const snap=instant||reduced.matches;
-    // A district switch always restarts its own flight; replay starts in place.
-    const from=replay?.525:different&&phase>.40?.20:Math.min(phase,.52);
-    if(scroll)window.scrollTo({top:target,behavior:snap?'instant':'smooth'});
-    if(snap){motion=null;display(1,{silent:true,reset:different});return;}
-    display(from,{silent:true,reset:different||replay});
-    if(from>=.16&&!replay&&!silent){audio.cue('travel',{direction:i%2?-1:1});cues.add('travel');}
+    if(snap){
+      if(scroll)window.scrollTo({top:target,behavior:'instant'});
+      display(1,{silent:true,reset:different});return;
+    }
+    // A button flight advances page and camera from the same animation clock.
+    // Replay samples the specimen in place without briefly showing the globe.
+    const from=different&&phase>=DOCK?DOCK:Math.min(phase,DOCK);
     const begin=performance.now(),duration=replay?1350:1870-from*600;
-    motion={token,from};
+    motion={token,replay};
+    display(replay?1:from,{silent:true,reset:different,replaySample:replay?0:null});
+    if(!replay&&!silent&&from>=.16){audio.cue('travel',{direction:i%2?-1:1});cues.add('travel');}
+    let sample=0;
     const step=now=>{
       if(job!==token)return;
-      const u=clip((now-begin)/duration);
-      display(mix(from,1,smooth(u)),{silent});
+      const u=clip((now-begin)/duration),t=smooth(u);
+      if(scroll)window.scrollTo({top:mix(startY,target,t),behavior:'instant'});
+      if(replay){
+        if(!silent)advanceCues(cues,cuePlan(locations[index].id,true),sample,t,kind=>playCue(kind));
+        sample=t;
+        display(1,{silent:true,replaySample:u<1?t:null});
+      }else display(mix(from,1,t),{silent});
       if(u<1){renderFrame=requestAnimationFrame(step);return;}
       renderFrame=0;motion=null;
     };
@@ -141,7 +154,7 @@ export function createFlight({world,stage,view,specimen,locations,getPlanet,audi
   }
   function scroll(){
     if(destroyed)return;
-    if(motion){position(phase);return;}
+    if(motion)return;
     const end=specTarget(),start=startTarget(),y=scrollY;
     const next=clip((y-start)/(end-start));
     if(manual&&phase>=.965&&y>=end-38){position(phase);return;}
@@ -151,7 +164,9 @@ export function createFlight({world,stage,view,specimen,locations,getPlanet,audi
   }
   function cancel(){
     if(!motion)return;
+    const replay=motion.replay;
     ++job;clearFrame();motion=null;manual=false;resetCues();
+    if(replay)display(1,{silent:true});
   }
   function orbit(){
     if(destroyed)return;
@@ -181,18 +196,20 @@ export function createFlight({world,stage,view,specimen,locations,getPlanet,audi
     reduced.removeEventListener?.('change',mediaChanged);
     document.removeEventListener('visibilitychange',visibilityChanged);
     park(stage);
+    delete world.dataset.surface;
+    legend.hidden=true;
   }
   function onEncounter(m){
     if(destroyed||m.index!==index)return;
     details=m;writeCopy(index,true);position(phase);
   }
   function onStatus(s){mutedState=s;position(phase);}
-  function sync(){getPlanet()?.setIdle?.(phase<.04);display(phase,{silent:true});}
+  function sync(){getPlanet()?.setIdle?.(phase<ORBIT_END);display(phase,{silent:true});}
   function settleForReading(){
     if(!motion&&phase>=.965)return;
     if(phase<.27)return;
     cancel();manual=true;display(1,{silent:true});
   }
   writeCopy(0);position(0);
-  return {direct,orbit,sync,onStatus,onEncounter,cancel,destroy,settleForReading,atOrbit:()=>phase<.04};
+  return {direct,orbit,sync,onStatus,onEncounter,cancel,destroy,settleForReading,atOrbit:()=>phase<ORBIT_END};
 }

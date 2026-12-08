@@ -38,3 +38,7 @@
 .map:not(.is-narrow) .map-node.is-overview{width:min(12.5%,130px);max-width:12.5%}
 .map.is-narrow .map-node.is-overview{width:min(24%,125px);max-width:24%}
 @media(min-width:741px){.intro{padding:clamp(31px,3.6vw,53px) 0 24px}.intro h1{font-size:clamp(2.8rem,5.85vw,5.9rem)}.details[data-root="true"] .child-list{max-height:315px}}
+
+/* Dedicated rows for phone tap targets; the tree still pivots beneath them. */
+.map.is-narrow{min-height:var(--map-mobile-height,470px)}
+.map.is-narrow .map-node.is-leaf{width:38%;max-width:38%;min-height:40px;overflow-wrap:anywhere}

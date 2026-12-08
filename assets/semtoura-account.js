@@ -17,7 +17,7 @@ function render(){
   const data=tour.progress.state();
   $('account-meter').hidden=!verified;
   $('account-play').hidden=!verified;
-  $('account-title').textContent=verified?'Your Semtoura account.':'Sign in to Semtoura.';
+  $('account-title').textContent=verified?'Your Semtoura account.':user?'Verify your email.':signup?'Create a Semtoura account.':'Sign in to Semtoura.';
   $('account-count').textContent=`${data.cleared.length} of ${locations.length} stops cleared`;
   $('sync-state').textContent=label[state.phase]||'';
   $('sync-state').dataset.ok=String(state.phase==='synced');

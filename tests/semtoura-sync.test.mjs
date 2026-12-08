@@ -1,0 +1,122 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { locations } from '../assets/cemtoura-data.js';
+import { createProgress, describeProgress, legacyKey, progressKeys } from '../assets/semtoura-progress.js';
+import { createTourSync } from '../assets/semtoura-sync.js';
+
+function device(shared = new Map()) {
+  const e = new EventTarget();
+  e.localStorage = {getItem:key=>shared.get(key)||null, setItem:(key,val)=>shared.set(key,val)};
+  e.navigator = {onLine:true};
+  return e;
+}
+const turn=()=>new Promise(resolve=>setTimeout(resolve,0));
+const guest = w=>createProgress({storage:()=>w.localStorage,events:w});
+const q = locations[0].id;
+const first = {[q+'_l0']:true,[q+'_l1']:true,[q+'_clear']:true};
+const event = (w,key,newValue) => w.dispatchEvent(Object.assign(new Event('storage'),{key,newValue}));
+function fakeCloud() {
+  const docs = new Map(), listeners = new Map();
+  return {
+    docs,
+    client(chooseUser) {
+      let set;
+      return {
+        onUser(fn) { set=fn; fn(null); },
+        async signIn(){ set({uid:chooseUser(),email:'learner@example.test',emailVerified:true}); },
+        async signOut(){ set(null); },
+        watch(uid,fn) {
+          const bucket=listeners.get(uid)||new Set(); listeners.set(uid,bucket); bucket.add(fn);
+          fn(docs.get(uid)||{},true);
+          return ()=>bucket.delete(fn);
+        },
+        async append(uid,diff) {
+          const next={...docs.get(uid),...diff}; docs.set(uid,next);
+          for(const fn of listeners.get(uid)||[])fn(next,true);
+        }
+      };
+    }
+  };
+}
+test('legacy progress survives a stale pre-upgrade tab overwriting the legacy snapshot',()=>{
+  const w=device();
+  const old=JSON.stringify({lessons:{[q]:[0,1]},cleared:[q]});
+  w.localStorage.setItem(legacyKey,old);
+  assert.deepEqual(guest(w).state().cleared,[q]);
+  w.localStorage.setItem(legacyKey,'{}');
+  assert.deepEqual(guest(w).state().cleared,[q]);
+});
+test('event snapshots from old tabs are retained even when live storage already moved on',()=>{
+  const w=device(), g=guest(w);
+  event(w,legacyKey,JSON.stringify({lessons:{[q]:[0,1]},cleared:[q]}));
+  event(w,legacyKey,JSON.stringify({lessons:{[q]:[0]}}));
+  assert.deepEqual(g.state().cleared,[q]);
+});
+test('two tabs contribute different lessons; a new tab sees both',()=>{
+  const s=new Map(), a=device(s), b=device(s), ga=guest(a), gb=guest(b);
+  ga.log(q,0); gb.log(q,1);
+  assert.deepEqual(guest(device(s)).state().lessons[q],[0,1]);
+  b.dispatchEvent(new Event('pageshow'));
+  assert.deepEqual(gb.state().lessons[q],[0,1]);
+});
+test('malformed legacy and blocked local storage do not disable the tour',()=>{
+  const w=device();w.localStorage.setItem(legacyKey,'{bad');
+  assert.deepEqual(guest(w).state().cleared,[]);
+  const p=createProgress({storage:()=>{throw Error();}});
+  p.log(q,0);assert.equal(p.persistent,false); assert.deepEqual(p.state().lessons[q],[0]);
+});
+test('later stop does not unlock without previous clears and complete lessons',()=>{
+  const p=guest(device());
+  const id=locations[1].id;
+  p.merge({[id+'_l0']:true,[id+'_l1']:true,[id+'_clear']:true,[q+'_clear']:true,invalid:true});
+  assert.deepEqual(p.state(),{lessons:{},cleared:[]});
+  assert.equal(Object.hasOwn(p.flags(),'invalid'),false);
+  p.merge(first);
+  assert.deepEqual(p.state().cleared,[q,id]);
+});
+test('same account syncs across independent devices, without picking up guest or a different account',async()=>{
+  const cloud=fakeCloud(), wa=device(), wb=device();
+  let which='alice';
+  const a=createTourSync({win:wa,config:{},load:async()=>cloud.client(()=>which)});
+  const b=createTourSync({win:wb,config:{},load:async()=>cloud.client(()=>'alice')});
+  await a.start();await b.start();
+  a.progress.merge(first);assert.equal(a.status().phase,'guest');
+  await a.signIn();await b.signIn();await turn();
+  assert.equal(b.progress.state().cleared.length,0);
+  a.importGuest();await turn();
+  assert.equal(a.status().phase,'synced');
+  assert.deepEqual(b.progress.state().cleared,[q]);
+  await a.signOut(); which='bob';await a.signIn();await turn();
+  assert.equal(a.progress.state().cleared.length,0);
+  assert.equal(cloud.docs.has('bob'),false);
+  await a.signOut();assert.deepEqual(a.progress.state().cleared,[q]);
+});
+test('offline independent writes merge when reconnected; saved status waits for acknowledgement',async()=>{
+  const cloud=fakeCloud(), wa=device(), wb=device();
+  const init=w=>createTourSync({win:w,config:{},load:async()=>cloud.client(()=>'same')});
+  const a=init(wa), b=init(wb);
+  await a.start();await b.start();await a.signIn();await b.signIn();
+  wa.navigator.onLine=false;
+  a.progress.log(q,0);b.progress.log(q,1);await turn();
+  assert.equal(a.status().phase,'offline');assert.deepEqual(cloud.docs.get('same'),{[q+'_l1']:true});
+  wa.navigator.onLine=true;wa.dispatchEvent(new Event('online'));
+  await turn();assert.equal(a.status().phase,'synced');
+  assert.deepEqual(b.progress.state().lessons[q],[0,1]);
+});
+test('initial cached snapshots are not reported synced; failed upload is retryable',async()=>{
+  const w=device(), acknowledged=[];
+  let shouldFail=true;
+  const tour=createTourSync({win:w,config:{},load:async()=>({
+    onUser(fn){fn({uid:'same',emailVerified:true});},watch(_id,fn){acknowledged.push(fn); fn({},false);return ()=>{};},
+    async append(){ if(shouldFail)throw Error('denied'); }
+  })});
+  await tour.start();
+  assert.equal(tour.status().phase,'syncing'); tour.progress.log(q,0);
+  acknowledged.at(-1)({},true);await turn();assert.equal(tour.status().phase,'error');
+  shouldFail=false; tour.retry(); acknowledged.at(-1)({},true); await turn();
+  assert.equal(tour.status().phase,'synced');
+});
+test('full good flag set clears all eleven route locations',()=>{
+  const all=Object.fromEntries(progressKeys.map(key=>[key,true]));
+  assert.equal(describeProgress(all).cleared.length,11);
+});

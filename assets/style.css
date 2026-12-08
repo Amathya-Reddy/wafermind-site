@@ -198,3 +198,19 @@ summary::-webkit-details-marker { display: none; }
 .hero-ask{display:inline-flex;align-items:center;gap:.38em;pointer-events:auto;margin-top:1.15rem;min-height:44px;padding:.53rem .85rem;border:1px solid #7de1cf66;border-radius:999px;background:#101d29e8;color:#b0f4e9;font-size:.84rem;line-height:1.25;text-decoration:none;position:relative;white-space:nowrap}
 .hero-ask:hover,.hero-ask:focus-visible{background:#1a313b;border-color:#a2e8dd;color:#f3fffd}
 @media(max-width:760px){.hero-ask{display:none}.viewer{left:0;right:0}}
+
+/* A two-destination masthead for the Founder page. */
+.founder-page .mast-inner { grid-template-columns: 1fr auto; }
+.founder-page .mast nav a[aria-current="page"] { color: var(--mint); }
+@media (max-width: 370px) {
+  .founder-page .brand { font-size: 1rem; }
+}
+
+/* Keep the in-page scroll link clear of the floating résumé launcher. */
+@media (min-width: 681px) {
+  .founder-page .hero-foot { display: grid; grid-template-columns: 1fr auto 1fr; }
+}
+@media (max-width: 680px) {
+  .founder-page .hero-foot { flex-direction: column; align-items: start; justify-content: center; gap: .5rem; padding-block: .65rem; }
+  .founder-page .scroll-link { order: -1; }
+}

@@ -19,7 +19,6 @@ body {background:#03070e;color:#f4fbff}
 .mast{top:clamp(19px,3.6vh,50px)}
 .wordmark,.tools,.mast nav,#sound,#tour-account{display:flex;align-items:center;width:fit-content}
 .wordmark{gap:10px;font-weight:630;font-size:clamp(19px,1.55vw,28px);letter-spacing:-.055em}
-.wordmark img{filter:brightness(1.25);transform:rotate(6deg)}
 .mast nav{gap:clamp(24px,3.1vw,68px)}
 .mast nav a,.mast nav a[aria-current]{position:relative;font-weight:510;color:#becbd9;border:none;background:none;border-radius:0;padding:12px 0;font-size:14px}
 .mast nav a:hover,.mast nav a[aria-current]{color:#fff}

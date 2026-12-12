@@ -6,11 +6,11 @@ export function random(seed){
   return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
 }
 function canvas(w,h){
-  const c=document.createElement('canvas');c.width=w;c.height=h;return c;
+  const c=document.createElement("canvas");
+  c.width=w;c.height=h;return c;
 }
 
-// Periodic lattice noise. The same tile supplies the star clouds and
-// microscopic ice scattered across the planet's continental shelf.
+// Periodic lattice noise for the background and atmospheric entry.
 function noiseField(){
   const rand=random(301);
   const a=Float32Array.from({length:65536},rand);
@@ -75,17 +75,18 @@ function firmament(){
     const id=w+'/'+h+'/'+s.small;
     if(id!==key){
       key=id;
-      c.width=w;c.height=h;
+      const dpr=Math.min(devicePixelRatio,2,Math.sqrt(6000000/(w*h)));
+      c.width=w*dpr;c.height=h*dpr;ctx.scale(dpr,dpr);
       ctx.drawImage(bg,0,0,w,h);
       const x=w*(s.small?.5:.716),y=h*(s.small?.636:.493);
       const size=s.small?Math.min(w*.397,h*.211):Math.min(w*.225,h*.367);
       ctx.globalCompositeOperation='lighter';
-      const g=ctx.createRadialGradient(x,y,size*.96,x,y,size*1.64);
-      for(const [offset,color] of [[0,'#7aefff'],[.06,'#297797'],[.15,'#113547'],[.37,'#0a1a2b'],[1,'#000000']])g.addColorStop(offset,color);
+      const g=ctx.createRadialGradient(x,y,size*.986,x,y,size*1.58);
+      for(const [offset,color] of [[0,'#61bbff'],[.05,'#1a4987'],[.15,'#0a2859'],[.37,'#051933'],[1,'#000000']])g.addColorStop(offset,color);
       ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
       const sx=x-size*.63,sy=y-size*.78;
-      glow(ctx,sx,sy,size*.91,'76,168,238',.79);
-      glow(ctx,sx,sy,size*.36,'122,225,255',1);
+      glow(ctx,sx,sy,size*.77,'76,168,238',.66);
+      glow(ctx,sx,sy,size*.29,'122,225,255',.97);
       glow(ctx,sx,sy,size*.105,'214,254,255',1);
       ctx.translate(sx,sy);ctx.scale(1,.012);
       glow(ctx,0,0,size*.94,'163,225,252',.67);
@@ -138,31 +139,21 @@ function clouds(){
   };
 }
 
-async function surface(){
-  const img=new Image();
-  img.src=new URL('./cemtoura-planet.webp',import.meta.url).href;
-  await img.decode();
-  const w=img.width,h=img.height,c=canvas(w,h),g=c.getContext('2d',{willReadFrequently:true});
-  g.drawImage(img,0,0);
-  // Bake the small islands of light once, instead of running multiple
-  // octaves of procedural noise for every screen pixel on every frame.
-  const data=g.getImageData(0,0,w,h),d=data.data,n=noiseField();
-  for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i+=4){
-    const a=d[i],b=d[i+1],blue=d[i+2];
-    const u=x/w*256,v=y/h*128;
-    const rock=ease(62,167,b)*ease(20,110,a);
-    const f=n(u,v),k=n(u*4,v*4);
-    const detail=Math.max(0,b-96)*.43+rock*(k-.5)*47;
-    let light=0;
-    if(rock>.16&&rock<.9&&f>.57&&k>.60)light=(f-.57)*(k-.60)*1300;
-    const trace=clip((b-a-32)/60)*ease(112,199,b);
-    const ore=clip((a-blue-8)/38)*ease(98,190,a);
-    d[i]=a*.81+detail+rock*24+trace*54;
-    d[i+1]=b*.95+detail;
-    d[i+2]=blue*1.09+detail+rock*15;
-    d[i+3]=Math.round(Math.min(255,light+ore*180+trace*54));
+// An 8K plate supplies roughly 2K samples across the visible disk at its
+// centre, including perspective magnification. Small GPUs use a 4K plate.
+async function surface(gl){
+  const wide=innerWidth*devicePixelRatio>=1680;
+  const high=gl&&wide&&gl.getParameter(gl.MAX_TEXTURE_SIZE)>=8192&&
+    !navigator.connection?.saveData&&(navigator.deviceMemory??8)>=4;
+  const image=new Image();
+  image.fetchPriority='high';
+  if(high){
+    image.src=new URL('./semtoura-blue-8k.webp',import.meta.url).href;
+    try{await image.decode();return image;}catch{ /* Try the compact map. */ }
   }
-  return {data,w,h};
+  image.src=new URL('./semtoura-blue-4k.webp',import.meta.url).href;
+  await image.decode();
+  return image;
 }
 
 function pins(s){
@@ -188,17 +179,20 @@ function pins(s){
   }
 }
 export async function createScene(state){
-  const sky=firmament();
-  let entry;
-  const plate=await surface();
   const gl=state.canvas.getContext('webgl2',{antialias:true,alpha:true,powerPreference:'high-performance'});
-  let engine;
+  const texture=surface(gl);
+  const sky=firmament();
+  let entry,engine;
   if(gl){
-    const {buildWorld}=await import('./cemtoura-world.js?v=orbit3');
-    engine=buildWorld(gl,plate,state);
+    const {buildWorld}=await import('./cemtoura-world.js?v=blue1');
+    engine=buildWorld(gl,await texture,state);
   }else{
-    const {buildMap}=await import('./semtoura-software.js?v=orbit3');
-    engine=buildMap(plate,state);
+    const {buildMap}=await import('./semtoura-software.js?v=blue1');
+    const image=await texture,w=image.naturalWidth,h=image.naturalHeight;
+    const tmp=canvas(w,h),ctx=tmp.getContext('2d',{willReadFrequently:true});
+    ctx.drawImage(image,0,0);
+    engine=buildMap({w,h,data:ctx.getImageData(0,0,w,h)},state);
+    tmp.width=tmp.height=1;
   }
   return {kind:engine.kind,render(s){
     sky(s);pins(s);

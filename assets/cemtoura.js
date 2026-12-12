@@ -1,6 +1,6 @@
 import { locations } from './cemtoura-data.js';
 import { createTourAudio } from './cemtoura-audio.js?v=cinematic1';
-import { createFlight } from './semtoura-flight.js?v=orbit3';
+import { createFlight } from './semtoura-flight.js?v=blue1';
 import { playBadgeConvergence } from './semtoura-badge.js';
 import { createTourSync } from './semtoura-sync.js?v=required1';
 

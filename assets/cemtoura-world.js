@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js';
-import { ease, random, tau } from './semtoura-renderer.js?v=orbit3';
+import { ease, random, tau } from './semtoura-renderer.js?v=blue1';
 import { createOrbitalDust } from './semtoura-dust.js';
-import { createBasin } from './semtoura-basin.js?v=orbit3';
+import { createBasin } from './semtoura-basin.js?v=blue1';
 
 const vertex=`
 varying vec2 st;
@@ -13,56 +13,49 @@ void main(){
   eye=-v.xyz;
   gl_Position=projectionMatrix*v;
 }`;
+// The map is already authored in display RGB. Sample through the mip chain
+// with a small negative bias to preserve the fine cloud filaments at a distance.
 const fragment=`
-uniform sampler2D rock;
+uniform sampler2D clouds;
 uniform float phase;
 varying vec2 st;
 varying vec3 norm, eye;
-float rockLight(vec3 rgb){return dot(rgb,vec3(.26,.61,.13));}
 void main(){
-  vec3 n=normalize(norm), v=normalize(eye);
-  vec4 p=texture2D(rock,st);
-  vec3 a=p.rgb;
-  float height=rockLight(a);
-  float cliff=texture2D(rock,st+vec2(-.0006,.001)).g-height;
-  float relief=clamp(cliff*1.35,-.27,.28);
-  vec3 light=normalize(vec3(-.72,.87,.29));
-  float l=dot(n,light);
-  float sun=smoothstep(-.30,1.,l+relief)*1.11;
-  float rim=pow(1.-clamp(dot(n,v),0.,1.),3.1);
-  float ocean=1.-smoothstep(.15,.46,height);
-  float spec=pow(max(0.,dot(normalize(v+light),n)),26.)*(.04+.6*ocean);
-  float day=smoothstep(-.14,.42,l);
-  vec3 col=(a*vec3(.83,1.04,1.05)+vec3(-.017,-.018,.02))*sun;
-  col+=a*vec3(.045,.105,.21)+vec3(.006,.016,.034);
-  col+=vec3(.38,.67,.88)*spec;
-  float circuit=smoothstep(.12,.35,a.g-a.r)*smoothstep(.43,.82,a.g);
-  col+=circuit*vec3(.18,.59,.67);
-  col+=vec3(1.55,.86,.34)*p.a*(1.-day*.81);
-  col+=mix(vec3(.019,.19,.32),vec3(.58,.95,1.),day)*rim;
-  float halo=pow(max(0.,dot(n,normalize(vec3(-.63,.78,.21)))),9.);
-  col+=vec3(.10,.25,.31)*halo+vec3(.62,.74,.82)*rim*halo;
-  float mist=smoothstep(.28,.50,phase);
-  gl_FragColor=vec4(mix(col,vec3(.46,.69,.82),mist*.83),1.);
+  vec3 n=normalize(norm),v=normalize(eye);
+  vec3 base=texture2D(clouds,st,-.35).rgb;
+  vec3 broad=texture2D(clouds,st,1.25).rgb;
+  vec3 albedo=clamp(base+(base-broad)*.32,0.,1.);
+  float key=dot(n,normalize(vec3(-.69,.75,.54)));
+  float light=smoothstep(-.43,.77,key);
+  float facing=clamp(dot(n,v),0.,1.);
+  float edge=pow(1.-facing,4.);
+  float scatter=pow(max(dot(n,normalize(vec3(-.63,.78,.24))),0.),9.);
+  vec3 col=albedo*mix(vec3(.052,.097,.194),vec3(1.09,1.13,1.16),light);
+  col+=vec3(.003,.009,.027)+vec3(.10,.19,.19)*scatter;
+  col+=edge*mix(vec3(.045,.221,.47),vec3(.59,.91,1.),light);
+  col+=pow(1.-facing,20.)*vec3(.36,.53,.7)*(.39+.61*light);
+  float mist=smoothstep(.32,.50,phase);
+  gl_FragColor=vec4(mix(col,vec3(.39,.66,.84),mist*.66),1.);
 }`;
 
-function makePlanet(plate){
-  const tex=new T.DataTexture(plate.data.data,plate.w,plate.h,T.RGBAFormat);
-  tex.flipY=true;tex.wrapS=T.RepeatWrapping;
-  tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipMapLinearFilter;
+function makePlanet(image,renderer){
+  const tex=new T.Texture(image);
+  tex.wrapS=T.RepeatWrapping;
+  tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;
+  tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
   tex.generateMipmaps=tex.needsUpdate=true;
   const phase={value:0};
-  const surface=new T.ShaderMaterial({vertexShader:vertex,fragmentShader:fragment,uniforms:{rock:{value:tex},phase}});
-  const geo=new T.SphereGeometry(1,192,112);
-  const sphere=new T.Mesh(geo,surface);
-  const outer=new T.Mesh(new T.SphereGeometry(1.035,128,80),new T.ShaderMaterial({
+  const surface=new T.ShaderMaterial({vertexShader:vertex,fragmentShader:fragment,uniforms:{clouds:{value:tex},phase}});
+  const sphere=new T.Mesh(new T.SphereGeometry(1,288,160),surface);
+  // Thin atmospheric scattering outside the silhouette only.
+  const outer=new T.Mesh(new T.SphereGeometry(1.022,224,128),new T.ShaderMaterial({
     vertexShader:vertex,side:T.BackSide,transparent:true,blending:T.AdditiveBlending,depthWrite:false,
     fragmentShader:`varying vec3 norm,eye;
     void main(){
       vec3 n=normalize(norm);
       float a=abs(dot(n,normalize(eye)));
-      float key=clamp(.4+.7*dot(n,vec3(-.63,.78,.3)),0.,1.);
-      gl_FragColor=vec4(mix(vec3(.12,.4,.76),vec3(.68,.97,1.),key),pow(a*3.86,3.)*(.24+.53*key));
+      float key=clamp(.43+.69*dot(n,vec3(-.63,.78,.3)),0.,1.);
+      gl_FragColor=vec4(mix(vec3(.09,.35,.82),vec3(.52,.9,1.),key),pow(min(1.,a*4.85),3.)*(.17+.58*key));
     }`
   }));
   sphere.add(outer);
@@ -73,35 +66,33 @@ function point(lat,lon){
   return new T.Vector3(Math.cos(lat)*Math.sin(lon),Math.sin(lat),Math.cos(lat)*Math.cos(lon));
 }
 function sites(stops){
-  const map=new T.Group(),rand=random(573),up=new T.Vector3(0,1,0);
-  const rows=stops.length*19;
-  const base=new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshStandardMaterial({
-    metalness:.32,roughness:.41,transparent:true
-  }),rows);
-  const block=new T.Object3D();
-  const paths=[],nodes=stops.map(pair=>point(...pair));
+  const map=new T.Group(),up=new T.Vector3(0,1,0);
+  const alloy=new T.MeshStandardMaterial({metalness:.41,roughness:.4,color:0xb5e3ff,transparent:true});
+  const ring=new T.InstancedMesh(new T.TorusGeometry(.025,.0023,6,48),alloy,stops.length);
+  const panels=new T.InstancedMesh(new T.BoxGeometry(.004,.004,.012),alloy,stops.length*24);
+  const block=new T.Object3D(),paths=[],nodes=stops.map(pair=>point(...pair));
   nodes.forEach((v,i)=>{
     const q=new T.Quaternion().setFromUnitVectors(up,v);
-    for(let j=0;j<19;j++){
-      const a=j*2.4,r=.010*Math.sqrt(j),h=.005+rand()*.038*(1-j/24);
-      block.position.set(r*Math.cos(a),.997+h/2,r*Math.sin(a)).applyQuaternion(q);
-      block.quaternion.copy(q);
-      block.scale.set(.005+rand()*.009,h,.006+rand()*.012);block.updateMatrix();
-      base.setMatrixAt(i*19+j,block.matrix);
-      base.setColorAt(i*19+j,new T.Color(j%5?'#6c9aaf':'#d4fff6'));
+    block.position.copy(v).multiplyScalar(1.003);
+    block.quaternion.copy(q);block.rotateX(Math.PI/2);
+    block.updateMatrix();ring.setMatrixAt(i,block.matrix);
+    for(let j=0;j<24;j++){
+      const a=tau*j/24;
+      block.position.set(.031*Math.sin(a),1.003,.031*Math.cos(a)).applyQuaternion(q);
+      block.quaternion.copy(q);block.rotateY(a);
+      block.updateMatrix();panels.setMatrixAt(i*24+j,block.matrix);
     }
-    const next=nodes[(i+1)%nodes.length];
-    const angle=v.angleTo(next);
+    const next=nodes[(i+1)%nodes.length],angle=v.angleTo(next);
     const arc=t=>v.clone().multiplyScalar(Math.sin(angle*(1-t)))
-      .addScaledVector(next,Math.sin(angle*t)).normalize().multiplyScalar(1.005+.075*Math.sin(t*Math.PI));
-    for(let j=0;j<44;j++)paths.push(arc(j/44),arc((j+.48)/44));
+      .addScaledVector(next,Math.sin(angle*t)).normalize().multiplyScalar(1.006+.039*Math.sin(t*Math.PI));
+    const steps=Math.ceil(34*angle);
+    for(let j=0;j<steps;j++)paths.push(arc(j/steps),arc((j+.44)/steps));
   });
   const lines=new T.LineSegments(new T.BufferGeometry().setFromPoints(paths),
-     new T.LineBasicMaterial({color:0xc4fffc,transparent:true,opacity:.47,depthWrite:false}));
-  map.add(base,lines);
+    new T.LineBasicMaterial({color:0xdbf8ff,transparent:true,depthWrite:false}));
+  map.add(ring,panels,lines);
   return map;
 }
-
 // The ring plane is tilted in world space. Its near side crosses in front
 // of the surface and all the rear fragments are occluded by the planet.
 function belt(){
@@ -109,14 +100,14 @@ function belt(){
   group.rotation.order='ZXY';group.rotation.z=.36;group.rotation.x=1.30;
   const ice=new T.IcosahedronGeometry(1,0);
   const shader=new T.MeshStandardMaterial({roughness:.41,metalness:.36,flatShading:true});
-  const field=new T.InstancedMesh(ice,shader,1870);
+  const field=new T.InstancedMesh(ice,shader,1300);
   const shard=new T.Object3D();
   for(let i=0;i<field.count;i++){
     const a=rand()*tau;
     const r=1.28+Math.pow(rand(),2)*.34+(rand()-.5)*.072;
     shard.position.set(r*Math.cos(a),r*Math.sin(a),(rand()-.5)**3*.56);
     shard.rotation.set(rand()*6,rand()*5,rand()*6);
-    const size=.0009+rand()**5*.0065+(i%133===0?.01:0);
+    const size=.0008+rand()**5*.0052+(i%133===0?.01:0);
     shard.scale.set(size*1.5,size,size*.7);
     shard.updateMatrix();field.setMatrixAt(i,shard.matrix);
     field.setColorAt(i,new T.Color(i%15===0?'#e6ba90':i%3?'#b1cbdc':'#738eab'));
@@ -157,7 +148,7 @@ export function buildWorld(gl,plate,state){
   const renderer=new T.WebGLRenderer({canvas:state.canvas,context:gl,antialias:true,alpha:true});
   renderer.setClearColor(0,0);
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(40,1,.025,70);
-  const {sphere,phase}=makePlanet(plate);
+  const {sphere,phase}=makePlanet(plate,renderer);
   const rings=belt(),fragments=drift(),dust=createOrbitalDust();
   const sun=new T.DirectionalLight(0xf1fbff,3.8);
   sun.position.set(-3,4,1.8);
@@ -182,21 +173,26 @@ export function buildWorld(gl,plate,state){
     lost=false;lastSize='';document.getElementById('stage').dataset.engine='webgl';state.draw();
   });
 
-  let budget=2400000,slow=0,lastTick=0;
+  // Preserve native HD/QHD resolution during orbit, even on a slow
+  // device. Only the heavier ground view adapts its shading budget.
+  let budget=4000000,slow=0,lastTick=0;
   function render(s){
     if(lost)return;
     const {w,h,cx,cy,radius,clock,progress:p,yaw,pitch}=s;
     const now=performance.now(),elapsed=now-lastTick;
     lastTick=now;
-    if(s.ambient && elapsed>39 && elapsed<350)slow++;
+    const ground=p>=.49||s.reader;
+    if(ground && s.ambient && elapsed>39 && elapsed<350)slow++;
     else slow=Math.max(0,slow-1);
-    if(slow>=12&&budget>900000){
-      budget=Math.max(900000,budget*.68);
+    if(ground&&slow>=12&&budget>1500000){
+      budget=Math.max(1500000,budget*.72);
       lastSize='';slow=0;
     }
-    const id=w+'/'+h;
+    const id=[w,h,ground,devicePixelRatio].join('/');
     if(id!==lastSize){
-      const ratio=Math.min(devicePixelRatio,1.75,Math.sqrt(budget/(w*h)));
+      const native=Math.max(1,devicePixelRatio||1);
+      const orbit=Math.min(Math.max(native,540/s.baseRadius),s.small?3.5:2.4,Math.sqrt(8294400/(w*h)));
+      const ratio=ground?Math.min(native,2,Math.sqrt(budget/(w*h))):orbit;
       renderer.setPixelRatio(ratio);renderer.setSize(w,h,false);dust.configure(w,h,ratio);lastSize=id;
     }
     if(p>.08||s.reader)basin.prepare(s.index);
@@ -216,7 +212,7 @@ export function buildWorld(gl,plate,state){
     phase.value=p;
     const transparency=1-ease(.265,.35,p);
     cities.visible=transparency>0;
-    for(const mesh of cities.children)mesh.material.opacity=mesh.isLine?.47*transparency:transparency;
+    for(const mesh of cities.children)mesh.material.opacity=mesh.isLine?.36*transparency:transparency*.82;
     rings.group.visible=p<.38;
     const focus=point(...s.stops[s.index]);
     approach.position.copy(focus).multiplyScalar(1.046);

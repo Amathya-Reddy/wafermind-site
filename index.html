@@ -10,10 +10,10 @@
   <link rel="preload" href="assets/geist.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="assets/cemtoura.css?v=silicon1">
   <link rel="stylesheet" href="assets/semtoura-account.css?v=audit1">
-  <link rel="stylesheet" href="assets/semtoura-vista.css?v=orbit3">
-  <link rel="preload" href="assets/cemtoura-planet.webp" as="image">
+  <link rel="stylesheet" href="assets/semtoura-vista.css?v=blue1">
+  <link rel="modulepreload" href="assets/semtoura-renderer.js?v=blue1">
   <script src="assets/site-redirect.js?v=2" defer></script>
-  <script type="module" src="assets/cemtoura.js?v=orbit3"></script>
+  <script type="module" src="assets/cemtoura.js?v=blue1"></script>
   <title>Semtoura · Wafermind Semiconductor Expedition</title>
 </head>
 <body>
@@ -28,7 +28,7 @@
       <section class="vista" id="stage" data-mode="orbit" aria-label="Explore Semtoura">
         <div class="space" aria-hidden="true"></div>
         <div id="world">
-          <img class="startup" src="assets/cemtoura-orbit.svg" width="760" height="650" alt="">
+          <img class="startup" src="assets/semtoura-orbit.webp" fetchpriority="high" width="1440" height="1440" alt="">
           <canvas id="sky" tabindex="0" aria-label="Semtoura in 3D. Drag or use arrow keys to turn the planet or the exhibit."></canvas>
           <div id="beacons"></div>
         </div>

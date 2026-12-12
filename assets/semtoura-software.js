@@ -1,57 +1,62 @@
-import { random, ease, tau } from './semtoura-renderer.js?v=orbit3';
+import { random, ease, tau } from './semtoura-renderer.js?v=blue1';
 
-// Ray/sphere intersection and sunlight are invariant when the globe rotates.
-// Cache both along with the projected latitude to keep drags inexpensive.
-function raster(plate,diameter){
+// Match the orbital camera and the key, limb and rim lights of the GL shader.
+// Store the lighting once. Only changes in latitude require new projections.
+function raster(plate,n){
   const cache=document.createElement('canvas');
-  const n=cache.width=cache.height=diameter;
+  cache.width=cache.height=n;
   const ctx=cache.getContext('2d'),image=ctx.createImageData(n,n);
   const pixels=image.data,source=plate.data.data;
   const side=Math.sqrt(17),length=n*n;
   const x=new Float32Array(length),y=new Float32Array(length),z=new Float32Array(length);
-  const glow=new Float32Array(length),day=new Float32Array(length),rim=new Float32Array(length);
-  const spec=new Float32Array(length),samples=new Int32Array(length);
+  const light=new Uint8ClampedArray(length*4);
+  const samples=new Int32Array(length),fraction=new Uint8Array(length);
   for(let j=0,k=0;j<n;j++)for(let i=0;i<n;i++,k++){
     const u=(i+.5)*2/n-1,v=1-(j+.5)*2/n,f=u*u+v*v;
     if(f>1){samples[k]=-1;continue;}
     const a=z[k]=(side*f+16*Math.sqrt(1-f))/(16+f);
     const b=x[k]=u*(side-a)/4,c=y[k]=v*(side-a)/4;
     const d=Math.sqrt(18-2*a*side);
-    day[k]=ease(-.3,1,(-.72*b+.87*c+.29*a)/1.164)*1.11;
-    glow[k]=Math.pow(Math.max(0,-.62*b+.76*c+.205*a),9);
-    rim[k]=(1-(side*a-1)/d)**3;
-    spec[k]=Math.pow(Math.max(0,-.34*b+.41*c+.848*a),30);
+    const day=ease(-.43,.77,(-.69*b+.75*c+.54*a)/1.154);
+    const scatter=Math.pow(Math.max(0,-.612*b+.755*c+.23*a),9);
+    const edge=(1-(side*a-1)/d)**4;
+    const rim=edge**5*(.39+.61*day);
+    light[k*4]=1+255*(.10*scatter+edge*(.045+.545*day)+.36*rim);
+    light[k*4+1]=2+255*(.19*scatter+edge*(.221+.689*day)+.53*rim);
+    light[k*4+2]=7+255*(.19*scatter+edge*(.47+.53*day)+.70*rim);
+    light[k*4+3]=day*255;
     pixels[k*4+3]=255;
   }
+  const {w,h}=plate,mask=w-1;
   let last=NaN,previous=NaN;
-  function paint(yaw,pitch){
+  return function paint(yaw,pitch){
     if(last===yaw&&previous===pitch)return cache;
-    const w=plate.w,h=plate.h,cp=Math.cos(pitch),sp=Math.sin(pitch);
-    const offset=Math.round(w*(1-(yaw/tau%1)));
+    const cp=Math.cos(pitch),sp=Math.sin(pitch);
+    // Both maps have power-of-two widths. Wrap the two samples at the
+    // meridian, interpolating for smooth rotation even at sub-texel steps.
+    const dx=-yaw/tau*w,offset=Math.floor(dx),sub=dx-offset;
     for(let i=0,j=0;i<length;i++,j+=4){
       if(samples[i]===-1)continue;
       if(pitch!==previous){
         const lon=Math.atan2(x[i],z[i]*cp-y[i]*sp);
         const lat=Math.asin(Math.min(1,Math.max(-1,y[i]*cp+z[i]*sp)));
         const row=Math.min(h-1,Math.floor((.5-2*lat/tau)*h));
-        samples[i]=row*w+Math.floor(w*(1.25+lon/tau))%w;
+        const u=w*(1.25+lon/tau)-.5;
+        samples[i]=row*w+(Math.floor(u)&mask);
+        fraction[i]=(u-Math.floor(u))*256;
       }
-      const k=samples[i];
-      const src=4*((k+offset)%w+k-k%w);
-      const a=source[src],b=source[src+1],blue=source[src+2];
-      const shine=spec[i]*(.64-.60*ease(42,117,b));
-      const sun=day[i],border=rim[i],flare=glow[i];
-      const strand=ease(30,88,b-a)*ease(110,210,b);
-      const light=source[src+3]*(1-Math.min(1,sun*2)*.82);
-      pixels[j]=a*(.83*sun+.045)+2+96*shine+border*(8+144*sun)+flare*(25+158*border)+light*1.55+strand*45;
-      pixels[j+1]=b*(1.04*sun+.105)+4+171*shine+border*(48+195*sun)+flare*(63+189*border)+light*.86+strand*150;
-      pixels[j+2]=blue*(1.05*sun+.21)+9+224*shine+border*(82+174*sun)+flare*(79+209*border)+light*.34+strand*171;
+      const k=samples[i],row=k&~mask;
+      const f=fraction[i]/256+sub,step=f|0,t=f-step;
+      const col=k+offset+step;
+      const a=4*(row+(col&mask)),b=4*(row+((col+1)&mask));
+      const day=light[j+3]/255;
+      pixels[j]=(source[a]*(1-t)+source[b]*t)*(.052+1.038*day)+light[j];
+      pixels[j+1]=(source[a+1]*(1-t)+source[b+1]*t)*(.097+1.033*day)+light[j+1];
+      pixels[j+2]=(source[a+2]*(1-t)+source[b+2]*t)*(.194+.966*day)+light[j+2];
     }
     last=yaw;previous=pitch;ctx.putImageData(image,0,0);return cache;
-  }
-  return paint;
+  };
 }
-
 function rings(g,s,front){
   const {cx,cy,radius:r,clock}=s,rand=random(4286);
   const begin=front?0:Math.PI;
@@ -69,7 +74,7 @@ function rings(g,s,front){
     const a=(rand()*tau+clock*.019)%tau;
     const d=1.24+rand()**2*.35;
     const drift=(rand()-.5)**3*r*.45;
-    const size=(.0012+rand()**7*.011)*r;
+    const size=(.00095+rand()**7*.0065)*r;
     if(front!==(a<Math.PI))continue;
     const [x,y]=point(a,d,drift);
     g.fillStyle=i%19?'#aedcfba3':'#f8d7a7ba';
@@ -119,14 +124,22 @@ export function buildMap(plate,state){
     // Limit software animation to 24 fps, while always honoring input.
     const frame=Math.floor(s.clock*24);
     const poster=document.querySelector('#specimen-diagram img');
-    const key=[frame,p,pitch,Math.round(yaw*500),s.index,w,h,poster?.naturalWidth].join('/');
+    const key=[frame,p,pitch,Math.round(yaw*2000),s.index,w,h,devicePixelRatio,poster?.naturalWidth].join('/');
     if(previous===key)return;
     previous=key;
-    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
-    const size=Math.round(Math.min(608,Math.max(w*.46,395)));
-    if(diameter!==size){globe=raster(plate,size);diameter=size;}
+    const ratio=Math.min(Math.max(devicePixelRatio,1080/h),s.small?3:2,Math.sqrt(6000000/(w*h)));
+    const width=Math.round(w*ratio),height=Math.round(h*ratio);
+    if(canvas.width!==width||canvas.height!==height){
+      canvas.width=width;canvas.height=height;
+      g.imageSmoothingQuality='high';
+    }
+    g.setTransform(width/w,0,0,height/h,0,0);
     g.clearRect(0,0,w,h);
     if(p>=.49){valley(g,s,poster);return;}
+    // Render at a minimum disk diameter of 1080 pixels. Keep the cache
+    // independent of zoom so the flight doesn't allocate a new map per frame.
+    const size=Math.round(Math.min(1440,Math.max(1080,s.baseRadius*2*ratio)));
+    if(diameter!==size){globe=raster(plate,size);diameter=size;}
     if(p<.33)rings(g,s,false);
     g.drawImage(globe(yaw,pitch),cx-r,cy-r,r*2,r*2);
     if(p<.33)rings(g,s,true);

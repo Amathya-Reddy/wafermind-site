@@ -1,3 +1,4 @@
+import { coordinates } from './semtoura-coordinates.mjs?v=blue1';
 import { mountSpecimenPoster } from './semtoura-specimen-posters.js';
 import { advanceCues, cuePlan } from './semtoura-flight-state.mjs';
 
@@ -7,8 +8,6 @@ const clip=x=>Math.max(0,Math.min(x,1));
 const smooth=x=>{x=clip(x);return x*x*(3-2*x);};
 const TAU=Math.PI*2;
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
-const latLon=[[24,-24],[-7,15],[38,49],[9,97],[-32,133],[-7,176],[34,-147],[-24,-113],[36,-80],[-22,-49],[-44,36]];
-const stops=latLon.map(([a,b])=>[a*TAU/360,b*TAU/360]);
 const summaries=[
   'Start with a silicon crystal. See how a thin slice becomes the polished surface for thousands of circuits.',
   'Look inside a transistor to see how a gate controls the flow of charge through a channel.',
@@ -35,6 +34,7 @@ export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPla
   let frame=0,last=0,clock=0,idle=0,model=-1,lastPhase='',lastMode='',touchTime=0;
   const cues=new Set(),replayCues=new Set();
   let lastSample=0;
+  const stops=coordinates(locations);
   const state={canvas,locations,stops,marks:[],draw:queue};
   const activeButton=$('orbit-hold');
   const buttonList=[];
@@ -327,7 +327,7 @@ export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPla
 
   new MutationObserver(queue).observe(poster,{childList:true});
   measure();select(0,true);setProgress(0,true);scroll(true);
-  import('./semtoura-renderer.js?v=orbit3').then(async module=>{
+  import('./semtoura-renderer.js?v=blue1').then(async module=>{
     engine=await module.createScene(state);
     stage.dataset.engine=engine.kind;queue();
   }).catch(error=>console.warn('Semtoura map unavailable',error));

@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import { random, ease, tau } from './semtoura-renderer.js?v=orbit3';
+import { random, ease, tau } from './semtoura-renderer.js?v=blue1';
 import { loadEncounter } from './semtoura-encounters.js?v=audit1';
 import { specimenStudio, isSharedSpecimenTexture } from './semtoura-specimen-studio.js?v=audit1';
 

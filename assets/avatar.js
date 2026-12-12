@@ -1,243 +1,167 @@
 import {Scene} from './vendor/three.module.min.js';
-import {founder} from './founder-model.js?v=studio1';
-import {display} from './founder-render.js?v=studio1';
+import {founder} from './founder-model.js?v=star1';
+import {display} from './founder-render.js?v=star1';
 
 const $=id=>document.getElementById(id);
-const viewport=$('avatar-scene'),roamer=$('avatar-roamer'),hero=document.querySelector('.hero-stage');
+const viewer=$('avatar-scene'),stars=document.querySelector('.stars');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-const canvas=document.createElement('canvas'),scene=new Scene();
-const model=founder(scene),screen3d=display(canvas,scene);
-const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
-const ease=x=>x*x*(3-2*x);
-const pose={t:0,gazeX:0,gazeY:0,turn:0,wave:0,point:0,show:1,blink:0,cheer:0,walk:0,cycle:0,shift:0,beat:0,spin:0};
-let paused=reduced.matches,follow=!paused&&innerWidth>980,away=false,close=false;
-let previous=0,scheduled=false,visible=true,w=0,h=0;
-let drag=null,x=0,y=0,trackUntil=-1,holdUntil=-1;
-let turn=0,shift=0,zoom=0,left=12,destination=12;
-let action='wave',started=0,auto=1,next=6,blinkAt=2.6;
-let selected=null,pausedSpin=0,chipTarget=null;
-let previousSection=null;
-const sections=Array.from(document.querySelectorAll('main .section'));
+const canvas=document.createElement('canvas');
+const scene=new Scene();
+const model=founder(scene);
+const studio=display(canvas,scene);
+const clamp=(v,lo=-1,hi=1)=>Math.max(lo,Math.min(hi,v));
+const pose={t:0,x:0,y:0,turn:0,wave:0,blink:0,wink:0,joy:0,beat:0};
+let paused=reduced.matches,visible=true,frame=0,previous=0,width=0,height=0;
+let x=0,y=0,turn=0,lookUntil=0,turnUntil=0,drag;
+let gesture=paused?'':'wave',start=0,auto=0,next=5.8,blinkAt=2.85;
 
+function star(x,y,size,color,opacity,period){
+  const el=document.createElement('i');
+  el.style.cssText='left:'+x+'%;top:'+y+'%;--size:'+size+'%;color:'+color+';--power:'+opacity+';--duration:'+period+'s';
+  stars.append(el);
+  return el;
+}
+for(const [x,y,size] of [[9,25,5.1],[4,31,2.4],[95,68,6.4],[101,61,2.2],[89,11,3.1],[18,88,2.4]])
+  star(x,y,size,size<3?'#ffcb98':'#d5fff9',1,size*.56);
+for(let i=0;i<45;i++){
+  const angle=2.4*i,r=46+23*Math.sin(i*8.67)**2;
+  star(50+r*Math.cos(angle),50+r*.88*Math.sin(angle),.37+.75*Math.cos(i)**2,'#cfeff7',.25+.45*Math.sin(i)**2,1.2+i%4);
+}
+function burst(){
+  if(paused||reduced.matches)return;
+  for(let i=0;i<16;i++){
+    const angle=2*Math.PI*i/16+.08;
+    const sx=Math.cos(angle),sy=Math.sin(angle);
+    const el=star(50+sx*30,44+sy*27,2.8+2.5*Math.cos(i*3.32)**2,['#ffda99','#f5ffff','#85f4e6'][i%3],1,2);
+    el.style.animation='none';
+    const dx=sx*width*.34,dy=sy*height*.34;
+    const motion=el.animate([
+      {transform:'scale(0)',opacity:0},
+      {transform:'translate('+dx*.55+'px,'+dy*.55+'px) scale(1.1) rotate(45deg)',opacity:1,offset:.45},
+      {transform:'translate('+dx+'px,'+dy+'px) rotate(105deg) scale(.15)',opacity:0}
+    ],{duration:860+80*(i%4),delay:(i%3)*58,easing:'ease-out',fill:'both'});
+    motion.onfinish=motion.oncancel=()=>el.remove();
+  }
+}
 function schedule(){
-  if(scheduled||document.hidden||!visible)return;
-  scheduled=true;
-  requestAnimationFrame(render);
+  if(!frame&&!document.hidden&&visible)frame=requestAnimationFrame(render);
 }
-function resize(){
-  w=viewport.clientWidth;
-  h=viewport.clientHeight;
+function layout(){
+  width=viewer.clientWidth;height=viewer.clientHeight;
   schedule();
 }
-function route(){
-  document.body.classList.toggle('with-guide',follow);
-  const below=hero.getBoundingClientRect().bottom<78;
-  const botOpen=document.querySelector('#resume-bot .wm-resume-panel:not([hidden])');
-  const onPage=!!(follow&&below&&!botOpen);
-  if(onPage!==away){
-    const focused=viewport===document.activeElement;
-    away=onPage;
-    drag=null;
-    viewport.dataset.dragging='false';
-    viewport.dataset.zone=away?'page':'hero';
-    roamer.hidden=!away;
-    if(away){
-      roamer.prepend(viewport);
-      left=destination=8;
-      roamer.style.setProperty('--avatar-x',left+'px');
-    }else $('avatar-home-marker').after(viewport);
-    if(focused)viewport.focus({preventScroll:true});
-    zoom=+(!away&&close);
-    shift=turn=pose.shift=pose.turn=0;
-    resize();
-  }
-  const inView=away||!below;
-  if(visible!==inView){
-    visible=inView;
-    previous=0;
-    schedule();
-  }
-  viewport.classList.toggle('close',close&&!away);
-  $('roam-toggle').setAttribute('aria-pressed',String(follow));
-  $('roam-toggle').title=follow?'Stop following as you scroll':'Follow as you scroll';
-  if(away){
-    destination=clamp(destination,0,innerWidth-w);
-    const section=sections.find(el=>el.getBoundingClientRect().bottom>innerHeight*.45);
-    if(section!==previousSection&&!paused&&!drag){
-      previousSection=section;
-      if(pose.t-started>2.2)perform(section?.id==='contact'?'wave':'point',null);
-    }
-  }
-}
-function motion(value){
-  paused=value;
+function setMotion(stop){
+  paused=stop;
   previous=0;
-  document.body.classList.toggle('motion-off',paused);
-  const button=$('motion-toggle');
-  button.title=paused?'Play motion':'Pause motion';
-  button.setAttribute('aria-label',button.title);
-  button.querySelector('path').setAttribute('d',paused?'M3 1l11 7-11 7z':'M3 2h3v12H3zm7 0h3v12h-3z');
-  if(paused){action='';selected?.classList.remove('active');}
+  document.body.classList.toggle('paused',paused);
+  const toggle=$('motion-toggle');
+  toggle.setAttribute('aria-label',paused?'Play motion':'Pause motion');
+  toggle.querySelector('path').setAttribute('d',paused?'M7 5.5l11 6.5-11 6.5z':'M8.6 5.4v13.2m6.8-13.2v13.2');
+  if(paused){
+    gesture='';
+    x=y=turn=0;
+    document.querySelector('#avatar-controls .active')?.classList.remove('active');
+    for(const a of stars.getAnimations({subtree:true}))if(!a.animationName)a.cancel();
+  }
   schedule();
 }
-function perform(name,button){
-  action=name;
-  started=pose.t;
-  next=started+6;
-  selected?.classList.remove('active');
-  selected=button;
-  selected?.classList.add('active');
-  if(paused&&name==='spin')pausedSpin+=Math.PI/2;
-  if(button){
-    shift=turn=0;
-    $('avatar-feedback').textContent={wave:'Revanth waves.',point:'Revanth points to his projects.',spin:'Revanth spins the chip.'}[name];
+function act(name,manual=true){
+  document.querySelector('#avatar-controls .active')?.classList.remove('active');
+  start=pose.t;gesture=name;
+  turn=x=y=0;
+  lookUntil=turnUntil=0;
+  next=start+6.2;
+  if(name==='spark')burst();
+  if(manual){
+    $(name).classList.add('active');
+    $('avatar-feedback').textContent={wave:'Waving',wink:'Winking',spark:'Starry eyes'}[name];
   }
   schedule();
 }
 
 function render(now){
-  scheduled=false;
-  if(document.hidden||!visible||!w||!h)return;
-  if(!paused&&previous&&now-previous<(screen3d.hardware?15:39)){schedule();return;}
-  const dt=paused?0:Math.min(.08,previous?(now-previous)/1000:1/60);
+  frame=0;
+  if(!visible||document.hidden||!width||!height)return;
+  if(!paused&&previous&&now-previous<(studio.hardware?15:38)){schedule();return;}
+  const dt=paused?0:Math.min(.07,previous?(now-previous)/1000:1/60);
   previous=now;
   const t=pose.t+=dt;
-  if(!paused&&t>next&&!drag){
-    const sequence=['wave','spin','point','spin','wave','point'];
-    perform(sequence[auto++%sequence.length],null);
-    next=t+5.3+1.7*Math.random();
+  if(!paused&&!drag&&t>next&&t>turnUntil)act(['wink','spark','wave'][auto++%3],false);
+  const age=t-start,duration=gesture==='wave'?2.1:gesture==='wink'?1.13:1.58;
+  const intensity=paused?1:clamp((duration-age)*3.4,0,1);
+  if(!intensity&&gesture){$(gesture).classList.remove('active');gesture='';}
+  const follow=(t<lookUntil&&!drag);
+  const blend=(v,target,rate=8)=>paused?target:v+(target-v)*(1-Math.exp(-dt*rate));
+  if(t>turnUntil&&!drag)turn=0;
+  pose.turn=blend(pose.turn,turn,drag?19:6);
+  pose.x=blend(pose.x,follow?x:paused?0:-.22+.25*Math.sin(t*1.68));
+  pose.y=blend(pose.y,follow?y:paused?0:.22*Math.sin(t*1.52));
+  pose.beat=paused ? .12:age;
+  pose.wave=blend(pose.wave,gesture==='wave'?intensity:0,9);
+  pose.joy=blend(pose.joy,gesture==='spark'?intensity:0,10);
+  pose.wink=blend(pose.wink,gesture==='wink'?intensity:0,20);
+  pose.blink=paused||pose.wink>.05?0:clamp(1-Math.abs(t-blinkAt)/.126,0,1);
+  if(t>blinkAt+.14)blinkAt=t+2.7+Math.random()*2.72;
+  model(pose);
+  studio.draw(width,height,164,26,0);
+  if(!canvas.isConnected){
+    viewer.append(canvas);
+    $('poster').hidden=true;
+    $('avatar-controls').hidden=false;
+    $('avatar-instructions').hidden=false;
+    viewer.tabIndex=0;
+    viewer.dataset.mode='3d';
+    viewer.dataset.engine=studio.hardware?'webgl':'software';
   }
-  const age=t-started;
-  const beat=paused?1:Math.min(1,Math.max(0,(2.1-age)*3.3));
-  if(!beat&&action){action='';selected?.classList.remove('active');}
-  const wave=action==='wave'?beat:0,point=action==='point'?beat:0,spin=action==='spin'?beat:0;
-  const followPointer=trackUntil>t;
-  const look=point||spin;
-  const gazeX=look ? .94:followPointer?x:paused?0:.25*Math.sin(.94*t)+.15*Math.sin(t*2.1);
-  const gazeY=point?-.15:spin?-.43:followPointer?y:paused?0:.2*Math.sin(1.3*t);
-  const smooth=(v,target,rate)=>paused?target:v+(target-v)*(1-Math.exp(-dt*rate));
-  if(!paused&&!drag&&t>holdUntil){turn=0;shift=0;}
-  const stride=away?destination-left:shift-pose.shift;
-  if(away){
-    const limit=dt*165;
-    left+=paused?stride:clamp(stride,-limit,limit);
-    roamer.style.setProperty('--avatar-x',left+'px');
-  }
-  pose.walk=smooth(pose.walk,Math.abs(stride)>1.1&&!paused?1:0,12);
-  pose.cycle+=dt*10;
-  pose.turn=smooth(pose.turn,turn+Math.sign(stride)*pose.walk*.4,drag?18:6);
-  pose.shift=smooth(pose.shift,away?0:shift,9);
-  pose.gazeX=smooth(pose.gazeX,gazeX,8);
-  pose.gazeY=smooth(pose.gazeY,gazeY,7);
-  pose.wave=smooth(pose.wave,wave,10);
-  pose.point=smooth(pose.point,point,9);
-  pose.show=1-pose.point;
-  pose.cheer=smooth(pose.cheer,Math.max(wave,spin,drag ? .6 : 0),9);
-  pose.beat=paused ? .04:age;
-  pose.blink=paused?0:Math.max(0,1-Math.abs(t-blinkAt)/.11);
-  if(t>blinkAt+.14)blinkAt=t+2.35+Math.random()*2.45;
-  const flight=clamp((age-.1)/1.46,0,1);
-  pose.spin=paused?pausedSpin:spin?Math.PI*2*ease(flight):0;
-  pose.toss=paused?0:spin*4*flight*(1-flight);
-  zoom=smooth(zoom,close&&!away?1:0,8);
-  const full=Math.max(353,(264+Math.abs(pose.shift)*2)*h/w);
-  pose.close=zoom;
-  const portrait=Math.max(138,Math.min(312,(194+36*pose.point+10*pose.wave)*h/w));
-  const length=full+(portrait-full)*zoom;
-  // Preserve headroom in both views, including tall phone viewports.
-  const focus=171+(336-portrait/2-171)*zoom;
-  const offset=8+zoom*(16*pose.point-4*pose.wave);
-  const chip=model(pose);
-  screen3d.draw(w,h,length,focus,offset);
-  // Project the animated chip after the scene matrices have been updated.
-  const m=chip.matrixWorld.elements;
-  chipTarget=chip.visible&&chip.scale.x>.6?{
-    x:w/2+(m[12]-offset)*h/length,
-    y:h/2+(focus-m[13])*h/length,
-    radius:Math.max(18,23*h/length)
-  }:null;
   if(!paused)schedule();
 }
 
-function track(event){
-  if(!visible||paused||drag||event.pointerType==='touch')return;
-  const r=viewport.getBoundingClientRect();
-  x=clamp((event.clientX-r.left-w*.5)/(.55*w),-1,1);
-  y=clamp((r.top+h*.26-event.clientY)/(.58*h),-1,1);
-  trackUntil=pose.t+3.5;
-}
-window.addEventListener('pointermove',track,{passive:true});
-viewport.addEventListener('pointerdown',e=>{
+window.addEventListener('pointermove',e=>{
+  if(!visible||paused||drag||e.pointerType==='touch')return;
+  const box=viewer.getBoundingClientRect();
+  x=clamp((e.clientX-box.left-width*.5)/(.64*width));
+  y=clamp((box.top+height*.4-e.clientY)/(.67*height));
+  lookUntil=pose.t+3.2;
+},{passive:true});
+viewer.addEventListener('pointerdown',e=>{
   if(!e.isPrimary||e.button!==0)return;
-  viewport.setPointerCapture(e.pointerId);
-  const r=viewport.getBoundingClientRect();
-  const chip=chipTarget&&Math.hypot(e.clientX-r.left-chipTarget.x,e.clientY-r.top-chipTarget.y)<chipTarget.radius;
-  drag={chip,id:e.pointerId,start:e.clientX,top:e.clientY,turn:pose.turn,shift:pose.shift,left,moved:false};
+  viewer.setPointerCapture(e.pointerId);
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,turn:pose.turn,moved:false};
 });
-viewport.addEventListener('pointermove',e=>{
+viewer.addEventListener('pointermove',e=>{
   if(drag?.id!==e.pointerId)return;
-  const dx=e.clientX-drag.start;
+  const dx=e.clientX-drag.x;
   if(!drag.moved&&Math.abs(dx)<5)return;
   drag.moved=true;
-  viewport.dataset.dragging='true';
-  if(away)destination=clamp(drag.left+dx,0,innerWidth-w);
-  else{
-    turn=clamp(drag.turn+dx*4/w,-1.22,1.22);
-    shift=close?0:clamp(drag.shift+dx*45/w,-12,12);
-  }
+  viewer.dataset.dragging='true';
+  turn=clamp(drag.turn+2.6*dx/width,-.65,.65);
   schedule();
 });
-function release(e){
+function end(e){
   if(drag?.id!==e.pointerId)return;
-  const tap=!drag.moved&&Math.abs(e.clientY-drag.top)<8&&e.type==='pointerup';
-  const chip=drag.chip;
+  const tap=!drag.moved&&Math.abs(e.clientY-drag.y)<9&&e.type==='pointerup';
   drag=null;
-  viewport.dataset.dragging='false';
-  holdUntil=pose.t+1.7;
-  if(tap)chip?perform('spin',$('spin-chip')):perform('wave',$('wave'));
+  viewer.dataset.dragging='false';
+  turnUntil=pose.t+1.28;
+  if(tap)act('wave');
 }
-for(const event of ['pointerup','pointercancel','lostpointercapture'])viewport.addEventListener(event,release);
-viewport.addEventListener('keydown',e=>{
-  if(e.key==='Enter'||e.key===' ')perform('wave',$('wave'));
+for(const ev of ['pointerup','pointercancel','lostpointercapture'])viewer.addEventListener(ev,end);
+viewer.addEventListener('keydown',e=>{
+  if(e.key==='Enter'||e.key===' ')act('wave');
   else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
-    const dir=e.key==='ArrowRight'?1:-1;
-    if(away)destination=clamp(destination+dir*68,0,innerWidth-w);
-    else{turn=clamp(turn+dir*.29,-1.22,1.22);shift=close?0:clamp(shift+dir*8,-12,12);}
-    holdUntil=pose.t+2;
-  }else if(e.key==='Home'){turn=shift=0;}
-  else if(e.key==='Escape'&&away)$('roamer-hide').click();
+    turn=clamp(turn+(e.key==='ArrowLeft'?-.24:.24),-.65,.65);
+    turnUntil=pose.t+2;
+  }else if(e.key==='Home')turn=0;
   else return;
-  e.preventDefault();
-  schedule();
+  e.preventDefault();schedule();
 });
-for(const [id,name] of Object.entries({'wave':'wave','avatar-point':'point','spin-chip':'spin','roamer-wave':'wave'}))
-  $(id).addEventListener('click',()=>perform(name,$(id)));
-$('view-toggle').addEventListener('click',()=>{
-  close=!close;
-  $('view-toggle').setAttribute('aria-pressed',String(close));
-  $('view-toggle').textContent=close?'Full body':'Close-up';
-  turn=shift=0;
-  route();
-  schedule();
-});
-$('motion-toggle').addEventListener('click',()=>motion(!paused));
-$('roam-toggle').addEventListener('click',()=>{follow=!follow;route();});
-$('roamer-hide').addEventListener('click',()=>{follow=false;route();});
-reduced.addEventListener('change',()=>motion(reduced.matches));
-window.addEventListener('scroll',route,{passive:true});
-window.addEventListener('resize',route);
+for(const id of ['wave','wink','spark'])$(id).addEventListener('click',()=>act(id));
+$('motion-toggle').addEventListener('click',()=>setMotion(!paused));
+reduced.addEventListener('change',()=>setMotion(reduced.matches));
 document.addEventListener('visibilitychange',()=>{previous=0;schedule();});
-new MutationObserver(route).observe($('resume-bot'),{subtree:true,childList:true,attributes:true,attributeFilter:['hidden']});
-new ResizeObserver(resize).observe(viewport);
-canvas.setAttribute('aria-hidden','true');
-viewport.setAttribute('aria-label','Interactive 3D portrait of Revanth');
-viewport.setAttribute('aria-describedby','avatar-instructions');
-viewport.tabIndex=0;
-viewport.dataset.mode='3d';
-viewport.dataset.engine=screen3d.hardware?'webgl':'software';
-motion(paused);
-route();
-resize();
-viewport.append(canvas);
-$('avatar-fallback').hidden=true;
-$('avatar-controls').hidden=false;
+new IntersectionObserver(([entry])=>{
+  visible=entry.isIntersecting;previous=0;schedule();
+}).observe(viewer);
+new ResizeObserver(layout).observe(viewer);
+setMotion(paused);
+layout();

@@ -1,6 +1,6 @@
 import { locations } from './cemtoura-data.js';
 import { createTourAudio } from './cemtoura-audio.js?v=cinematic1';
-import { createFlight } from './semtoura-flight.js?v=silicon1';
+import { createFlight } from './semtoura-flight.js?v=orbit3';
 import { playBadgeConvergence } from './semtoura-badge.js';
 import { createTourSync } from './semtoura-sync.js?v=required1';
 
@@ -11,15 +11,11 @@ const audio = createTourAudio();
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const indices = new Map(locations.map((l,i)=>[l.id,i]));
 const pad = n => String(n).padStart(2,'0');
-let soundOn = false, planet, flight, picked = 0, playOpen = false, playGeneration = 0;
+let soundOn = false, picked = 0, playOpen = false;
 let data = tour.progress.state();
 let priorUid = tour.progress.uid, inLocalAction = false;
 let quizFeedback = '', lastHistoryHash = location.hash;
 const canPlay=()=>tour.status().user?.emailVerified===true && tour.progress.uid!==null;
-const primary = text => {
-  const b = make('button','button primary',text);
-  b.type='button';return b;
-};
 function make(tag,cls,text) {
   const e=document.createElement(tag);
   if(cls)e.className=cls;
@@ -44,14 +40,12 @@ picked=currentUrl()??0;
 function statusOf(l,i) {return done(l)?'clear':open(i)?'active':'locked';}
 function renderProgress() {
   const cleared=data.cleared.length, max=locations.length, finished=cleared===max;
-  $('hero-destinations').textContent=`${max} locations`;
   $('route-total').textContent=`${max} STOPS`;
-  $('hero-progress').textContent=`${cleared} / ${max} cleared`;
   $('progress-label').textContent=`${cleared} of ${max} locations cleared`;
   $('mission-progress').max=max;
   $('mission-progress').value=cleared;
   $('mission-progress').textContent=`${cleared} of ${max}`;
-  if(playOpen)$('start').firstChild.textContent=finished?'View expedition log ':cleared||Object.keys(data.lessons).length?'Resume expedition ':'Begin expedition ';
+  paintAccess();
   $('award-state').textContent=finished?'ACHIEVEMENT UNLOCKED':'ACHIEVEMENT LOCKED';
   $('award-title').closest('.award').dataset.earned=String(finished);
   const account = tour.status();
@@ -145,45 +139,30 @@ function showDossier({opening=null,focus=false}={}) {
   if(focus)$('station-title').focus({preventScroll:false});
 }
 function update({focus=false}={}){refreshRoute();renderProgress();showDossier({focus});}
-function choose(index,{historyMode='push',focus=false,quiet=false,scroll=true,replay=false}={}){
-  if(!canPlay()||!Number.isInteger(index)||index<0||index>=locations.length)return;
-  const moving=index!==picked;
-  picked=index;quizFeedback='';
-  if(historyMode==='push'){
-    const hash='#tour-'+locations[index].id;
-    if(location.hash!==hash)history.pushState(null,'',hash);
-    lastHistoryHash=location.hash;
-  }
-  $('arrival').hidden=true;
-  // Update study and lock state immediately, without making completion depend on graphics.
-  update();
-  flight?.direct(index,{instant:quiet,scroll,replay});
-  if(focus)$('station-title').focus({preventScroll:true});
-  const d=$('dossier');
-  if(moving&&!reduced.matches){
-    d.classList.remove('is-arriving');
-    void d.offsetWidth;
-    d.classList.add('is-arriving');
-  }
+// The public map has no write path to the expedition log.
+function selectPlace(index) {
+  const changed=picked!==index;
+  picked=index;
+  if(changed)quizFeedback='';
+  paintAccess();
+  if(playOpen && changed)update();
 }
-function goToLog(e){
+function choose(index,{focus=false,historyMode='push'}={}) {
+  if(!canPlay()||!locations[index])return;
+  const hash='#tour-'+locations[index].id;
+  if(historyMode==='push' && location.hash!==hash)history.pushState(null,'',hash);
+  lastHistoryHash=location.hash;
+  flight.study(index,focus);
+}
+$('start').addEventListener('click',e=>{
   if(!canPlay())return;
-  e?.preventDefault();
-  choose(firstOpen(),{focus:e?.detail===0});
-}
-$('start').addEventListener('click',goToLog);
+  e.preventDefault();
+  choose(picked,{focus:true});
+});
 $('return-orbit').addEventListener('click',()=>{
   if(!canPlay())return;
-  if(location.hash)history.pushState(null,'',location.pathname+location.search);
-  lastHistoryHash=location.hash;
-  flight?.orbit();
-  $('start').focus({preventScroll:true});
+  flight.orbit();
 });
-$('replay-encounter').addEventListener('click',()=>{if(canPlay())flight?.direct(picked,{replay:true,scroll:false});});
-for(const b of document.querySelectorAll('[data-inspect]')){
-  b.addEventListener('click',()=>{if(canPlay())planet?.inspectBy?.(Number(b.dataset.inspect)*.30);});
-}
-$('arrival-open').addEventListener('click',()=>choose(picked,{focus:true}));
 $('next-location').addEventListener('click',()=>{
   if(!canPlay()||!done(locations[picked]))return;
   if(picked===locations.length-1){$('award-title').scrollIntoView({block:'center'});$('award-download').focus({preventScroll:true});return;}
@@ -223,119 +202,61 @@ locations.forEach((l,i)=>{
   li.append(b);$('route-list').append(li);
 });
 $('sound').addEventListener('click',async()=>{
-  if(!canPlay())return;
-  const b=$('sound'), generation=playGeneration;
+  const b=$('sound');
   b.disabled=true;
-  const enabled=await audio.setEnabled(!soundOn);
-  if(generation!==playGeneration||!canPlay()){audio.setEnabled(false);b.disabled=false;return;}
-  soundOn=enabled;
+  soundOn=await audio.setEnabled(!soundOn);
   b.setAttribute('aria-pressed',String(soundOn));
   $('sound-label').textContent=soundOn?'Sound on':'Sound off';
   b.disabled=false;
   if(soundOn)audio.cue('open');
 });
-const onHistory=()=>{
-  if(!canPlay()){paintAccess();return;}
-  if(lastHistoryHash===location.hash)return;
-  lastHistoryHash=location.hash;
-  const target=currentUrl();
-  if(target!==null)choose(target,{historyMode:'none'});
-  else if(target===null&&!location.hash)flight?.orbit();
-};
-addEventListener('popstate',onHistory);
-addEventListener('hashchange',onHistory);
-const stage=$('stage');
-const worldStatus = mode => {
-  if(!canPlay())return;
-  flight?.onStatus(mode);
-  $('view-label').textContent=mode==='ready'?'Orbital survey':'Static orbital view';
-  $('globe-hint').textContent=mode==='ready'?'Drag to orbit · Select a beacon':'Use the flight plan below';
-};
-const hold=$('orbit-hold');
-hold.addEventListener('click',()=>{
-  if(!canPlay())return;
-  const paused=hold.getAttribute('aria-pressed')!=='true';
-  hold.setAttribute('aria-pressed',String(paused));
-  planet?.setOrbitPaused?.(paused);
-});
-for(const b of document.querySelectorAll('[data-orbit]')){
-  b.addEventListener('click',()=>{if(canPlay())planet?.orbitBy(Number(b.dataset.orbit)*.44);});
+
+function paintAccess(){
+  const {user}=tour.status(), allowed=canPlay();
+  const routeUrl='account.html?next=tour&stop='+encodeURIComponent(locations[picked].id);
+  $('tour-account').textContent=user?'Account':'Sign in';
+  $('tour-account').href=allowed?'account.html':$('stage').dataset.mode==='orbit'?'account.html?next=tour':routeUrl;
+  $('start').href=allowed?'#tour-'+locations[picked].id:routeUrl;
+  $('start').firstChild.textContent=allowed?
+    (open(picked)?'Study location ':'Preview topics '):(user?'Verify email to study ':'Sign in to study ');
+  $('depart').firstChild.textContent=allowed&&data.cleared.length&&picked===firstOpen()?'Resume journey ':'Explore planet ';
 }
-function paintAccess() {
-  const account=tour.status(), allowed=canPlay();
-  const current=currentUrl();
-  const routeUrl='account.html?next=tour'+(current===null?'':'&stop='+encodeURIComponent(locations[current].id));
-  $('tour-account').textContent=account.user?'Account':'Sign in';
-  $('tour-account').href=allowed?'account.html':routeUrl;
-  $('start').href=allowed?'#expedition':routeUrl;
-  if(!allowed) {
-    $('start').firstChild.textContent=account.user?'Verify email to play ':'Sign in to play ';
-    $('hero-progress').textContent='Sign in to begin';
+function clearRoute(){
+  if(location.hash.startsWith('#tour-') || location.hash==='#expedition'){
+    history.pushState(null,'',location.pathname+location.search);
+    lastHistoryHash='';
   }
 }
-function setAccess(allowed) {
-  if(playOpen===allowed)return;
+const flight=createFlight({locations,audio,reduced,onSelect:selectPlace,clearRoute,canPlay});
+function restoreRoute(){
+  lastHistoryHash=location.hash;
+  const index=currentUrl()??(location.hash==='#expedition'?firstOpen():null);
+  if(index===null)flight.orbit(false);
+  else if(canPlay())flight.study(index,false,true);
+  else flight.land(index,true);
+}
+addEventListener('popstate',restoreRoute);
+addEventListener('hashchange',()=>{if(lastHistoryHash!==location.hash)restoreRoute();});
+
+function setAccess(allowed){
   playOpen=allowed;
-  const generation=++playGeneration;
-  const section=$('expedition'), world=$('world');
-  const hadPlayFocus=section.contains(document.activeElement)||world.contains(document.activeElement)||document.activeElement===$('sound');
-  section.hidden=!allowed;
-  section.inert=!allowed;
-  world.hidden=!allowed;
-  world.inert=!allowed;
-  $('dispatch').hidden=!allowed;
-  $('sound').hidden=!allowed;
-  $('flight-plan-link').hidden=!allowed;
-  $('arrival').hidden=true;
+  const section=$('expedition');
+  section.hidden=section.inert=$('dispatch').hidden=!allowed;
   if(!allowed){
-    flight?.destroy?.();
-    // Reset public stage even if the renderer was in flight and its canvas moved.
-    flight?.cancel?.();flight=null;planet?.destroy();planet=null;
-    if(world.parentElement!==stage)stage.prepend(world);
-    world.removeAttribute('style');
-    stage.dataset.engine='fallback';
-    $('view-label').textContent='Orbital survey';
-    document.querySelector('.globe-legend').hidden=true;
-    hold.setAttribute('aria-pressed','false');
     $('lesson-list').replaceChildren();
     $('quiz-options').replaceChildren();
     $('quiz-result').textContent='';
-    $('quiz-result').hidden=true;
     $('award-download').hidden=true;
     $('award-download').removeAttribute('href');
     quizFeedback='';
-    soundOn=false;audio.setEnabled(false);
-    $('sound').setAttribute('aria-pressed','false');
-    $('sound-label').textContent='Sound off';
-    if(hadPlayFocus)$('start').focus();
+    flight.orbit();
+    $('depart').focus({preventScroll:true});
     return;
   }
-  picked=currentUrl()??(location.hash==='#expedition'?firstOpen():0);
-  lastHistoryHash=location.hash;
-  stage.dataset.engine='loading';
+  if(currentUrl()!==null || location.hash==='#expedition')restoreRoute();
+  else if(!flight.interacted())flight.select(firstOpen(),true);
   update();
-  flight=createFlight({
-    world,stage,view:$('specimen-view'),specimen:$('specimen'),
-    locations,getPlanet:()=>planet,audio,reduced,
-  });
-  if(currentUrl()!==null)flight.direct(picked,{instant:true,silent:true});
-  else if(location.hash==='#expedition')flight.direct(picked);
-  import('./cemtoura-world.js?v=silicon1').then(({createPlanet})=>{
-    if(generation!==playGeneration||!canPlay())return;
-    planet=createPlanet(world,{
-      locations,onSelect:i=>choose(i),onStatus:worldStatus,
-      onEncounter:info=>flight?.onEncounter(info)
-    });
-    planet?.setOrbitPaused?.(hold.getAttribute('aria-pressed')==='true');
-    planet?.setActive(picked,{instant:true});
-    flight?.sync();
-  }).catch(e=>{
-    if(generation!==playGeneration||!canPlay())return;
-    worldStatus('fallback');console.warn('Semtoura 3D view unavailable',e);
-  });
 }
-$('lesson-list').addEventListener('toggle',e=>{if(canPlay()&&e.target.open)flight?.settleForReading();},true);
-$('location-quiz').addEventListener('focusin',()=>{if(canPlay())flight?.settleForReading();});
 tour.subscribe(()=>{
   const next=tour.progress.state(), uid=tour.progress.uid;
   const allowed=canPlay(), switching=uid!==priorUid;
@@ -375,4 +296,5 @@ tour.subscribe(()=>{
   if(!inLocalAction)renderProgress();
 });
 paintAccess();
+if(currentUrl()!==null)flight.land(currentUrl(),true);
 tour.start();

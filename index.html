@@ -3,63 +3,87 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0a0c12">
+  <meta name="theme-color" content="#03070f">
   <meta name="description" content="Semtoura is Wafermind’s interactive 3D planet for semiconductor technology and VLSI. Follow silicon from crystal to finished chip.">
   <link rel="canonical" href="https://wafermind.site/">
   <link rel="icon" href="assets/wafer.svg" type="image/svg+xml">
   <link rel="preload" href="assets/geist.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="assets/cemtoura.css?v=silicon1">
   <link rel="stylesheet" href="assets/semtoura-account.css?v=audit1">
+  <link rel="stylesheet" href="assets/semtoura-vista.css?v=orbit3">
+  <link rel="preload" href="assets/cemtoura-planet.webp" as="image">
   <script src="assets/site-redirect.js?v=2" defer></script>
-  <script type="module" src="assets/cemtoura.js?v=silicon1"></script>
+  <script type="module" src="assets/cemtoura.js?v=orbit3"></script>
   <title>Semtoura · Wafermind Semiconductor Expedition</title>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  <header class="site-head tour-account-head">
-    <div class="frame top">
-      <a class="brand" href="./"><img src="assets/wafer.svg" width="34" height="34" alt=""> Wafermind</a>
-      <nav aria-label="Main navigation"><a aria-current="page" href="./">Home</a><a href="founder.html">Founder</a></nav>
-      <div class="tour-account-tools">
-      <a class="account-link" id="tour-account" href="account.html">Sign in</a>
-      <button class="sound" id="sound" type="button" aria-pressed="false" hidden>
-        <svg viewBox="0 0 21 21" width="17" height="17" aria-hidden="true"><path d="M3 8h3l4-3v11l-4-3H3z" class="speaker"/><path class="audio-waves" d="M13 8q3 2.5 0 5m2-7q5 4.5 0 9"/><path class="audio-cross" d="m13 9 4 4m0-4-4 4"/></svg>
-        <span id="sound-label">Sound off</span>
-      </button>
-      </div>
-    </div>
-  </header>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="map" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/></symbol>
+    <symbol id="turn" viewBox="0 0 24 24"><path d="M6 8C-1 10 0 15 12 15s13-5 6-7M9 12l3 3-3 3"/><circle cx="12" cy="8" r="3"/></symbol>
+  </svg>
   <main id="main">
-    <section class="hero" aria-labelledby="title">
-      <div class="orbital-grid" aria-hidden="true"></div>
-      <div class="frame hero-frame">
-        <div class="hero-copy">
-          <p class="eyebrow"><i></i> WAFERMIND <span>/</span> SEMICONDUCTOR TOUR</p>
-          <h1 id="title">Semtoura<span>.</span></h1>
-          <p class="tagline">From crystal to chip.</p>
-          <p class="intro">A planet built around the semiconductor journey. Land at each location, study the lessons, and earn your expedition badge.</p>
-          <div class="hero-actions">
-            <a class="button primary" id="start" href="account.html?next=tour">Sign in to play <span aria-hidden="true">↗</span></a>
-            <a class="low-link" href="atlas.html">Browse the atlas <span aria-hidden="true">↗</span></a>
+    <div id="journey">
+      <section class="vista" id="stage" data-mode="orbit" aria-label="Explore Semtoura">
+        <div class="space" aria-hidden="true"></div>
+        <div id="world">
+          <img class="startup" src="assets/cemtoura-orbit.svg" width="760" height="650" alt="">
+          <canvas id="sky" tabindex="0" aria-label="Semtoura in 3D. Drag or use arrow keys to turn the planet or the exhibit."></canvas>
+          <div id="beacons"></div>
+        </div>
+        <div class="scrim"></div>
+        <header class="mast">
+          <a class="wordmark" href="./"><img src="assets/wafer.svg" width="35" height="35" alt="">Wafermind</a>
+          <nav aria-label="Main navigation"><a aria-current="page" href="./">Home</a><a href="atlas.html">Atlas</a><a href="founder.html">Founder</a></nav>
+          <div class="tools">
+            <button id="sound" type="button" aria-pressed="false" aria-label="Sound">
+              <span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span id="sound-label">Sound off</span>
+            </button>
+            <a id="tour-account" href="account.html?next=tour">Sign in</a>
+          </div>
+        </header>
+        <div class="story" id="intro">
+          <p class="kicker">Semiconductor expedition</p>
+          <h1>Semtoura</h1>
+          <p class="lede">Explore the journey from silicon crystal to finished chip across 11 locations on one planet.</p>
+          <div class="actions">
+            <button type="button" class="launch" id="depart">Explore planet <svg aria-hidden="true"><use href="#arrow"/></svg></button>
+            <button type="button" class="plain" id="locations" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#map"/></svg>All locations</button>
           </div>
         </div>
-        <div class="globe-stage" id="stage" data-engine="fallback">
-          <div class="globe-grid" aria-hidden="true"></div>
-          <img src="assets/cemtoura-orbit.svg" class="globe-fallback" alt="" width="760" height="650" fetchpriority="high">
-          <div id="world" aria-label="3D planet. Drag to rotate; select a beacon to explore a location." hidden inert><div class="flight-hud" id="flight-hud" aria-hidden="true"><span><b id="flight-phase"></b><b id="flight-destination"></b></span><i><i id="flight-meter"></i></i></div></div>
-          <div class="view-label"><span>WM / CT–01</span><span id="view-label">Orbital survey</span></div>
-          <div class="arrival" id="arrival" hidden><span id="arrival-sector"></span><strong id="arrival-name"></strong><button type="button" id="arrival-open">Study location <b aria-hidden="true">↘</b></button></div>
-          <div class="globe-legend" hidden><span id="globe-hint">Drag to orbit · Select a beacon</span><div class="rotation" aria-label="Orbit controls"><button type="button" aria-label="Rotate left" data-orbit="-1">‹</button><button type="button" aria-label="Rotate right" data-orbit="1">›</button><button type="button" id="orbit-hold" aria-pressed="false">Hold orbit</button></div></div>
+        <div class="story" id="arrival" inert>
+          <p class="kicker" id="arrival-sector"></p>
+          <h2 id="arrival-name" tabindex="-1"></h2>
+          <p class="lede" id="summary"></p>
+          <div class="actions">
+            <a class="launch" id="start" href="account.html?next=tour">Sign in to study <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+            <button type="button" class="plain" id="back"><svg aria-hidden="true"><use href="#arrow"/></svg>Orbit</button>
+          </div>
         </div>
-        <div class="hero-telemetry">
-          <div><span>MISSION</span><strong>Silicon to systems</strong></div>
-          <div><span>DESTINATIONS</span><strong id="hero-destinations">11 locations</strong></div>
-          <div><span>FLIGHT LOG</span><strong id="hero-progress">Sign in to begin</strong></div>
-          <a href="#expedition" class="journey-link" id="flight-plan-link" hidden>View flight plan <b aria-hidden="true">↓</b></a>
+        <div class="transit" id="transit" inert>
+          <p id="flight-phase"></p><strong id="flight-destination"></strong>
+          <div><i id="flight-meter"></i></div>
+          <button id="land" type="button">Continue <svg aria-hidden="true"><use href="#arrow"/></svg></button>
         </div>
-      </div>
-    </section>
-    <div id="flight-runway" aria-hidden="true" hidden></div>
+        <div class="deck">
+          <div class="navigator">
+            <button type="button" class="circle" id="prev" aria-label="Previous location"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+            <button type="button" class="circle" id="next" aria-label="Next location"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+            <button type="button" class="place" id="place" aria-haspopup="dialog"><span id="counter"></span><strong id="destination" aria-live="polite"></strong></button>
+          </div>
+          <button type="button" class="scroll-prompt" id="scroll-hint"><span class="mouse" aria-hidden="true"></span><span>Scroll to descend</span></button>
+          <div class="orbit-controls">
+            <span id="hint"><svg aria-hidden="true"><use href="#turn"/></svg>Drag to rotate</span>
+            <button class="circle" id="orbit-hold" aria-label="Pause animation" aria-pressed="false" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6v12m6-12v12"/><path d="m8 5 11 7-11 7z"/></svg></button>
+          </div>
+        </div>
+      </section>
+    </div>
+    <dialog id="directory" aria-labelledby="places-title">
+      <div class="map-head"><h2 id="places-title">All locations</h2><button type="button" class="circle" id="close-map" aria-label="Close locations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+      <ol id="map-list"></ol>
+    </dialog>
     <section id="expedition" class="expedition frame" aria-labelledby="expedition-title" hidden inert>
       <div class="exp-head">
         <div><p class="eyebrow"><i></i> EXPEDITION LOG</p><h2 id="expedition-title">The chip journey</h2></div>

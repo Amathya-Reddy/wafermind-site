@@ -1,9 +1,9 @@
 export const sectors = [
   [
     'Chip design',
-    'Turn a switching function into layout data and a photomask.',
+    'Take a half-adder from Verilog through CMOS logic, layout and reticle writing.',
     [8, 9, 10, 11, 12, 13, 30, 31, 32, 33, 34, 35, 36, 38, 39],
-    ['design', 'mask', 'device'],
+    ['design', 'cmos', 'mask', 'device'],
   ],
   [
     'Wafer preparation',
@@ -13,7 +13,7 @@ export const sectors = [
   ],
   [
     'Fabrication',
-    'Follow a wafer from its carrier to a wired transistor.',
+    'Build both transistor types and connect the half-adder one layer at a time.',
     [1, 2, 3, 4, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29],
     ['mack', 'scanner', 'sync', 'track', 'port', 'process', 'integration', 'metrology'],
   ],
@@ -31,12 +31,16 @@ export const sectors = [
   ],
   [
     'Final test & systems',
-    'Check the packaged device, study reliability and switch a load.',
+    'Test the six leads, study reliability and add two bits with switches and LEDs.',
     [37, 40, 41, 42, 43, 47, 48, 49, 50],
     ['ate', 'stress', 'device'],
   ],
 ]
 export const sources = {
+  cmos: [
+    'Computation Structures · CMOS technology and logic gates',
+    'https://computationstructures.org/notes/cmos/notes.html',
+  ],
   design: [
     'OpenROAD · RTL to GDS flow',
     'https://openroad-flow-scripts.readthedocs.io/en/latest/tutorials/FlowTutorial.html',
@@ -49,7 +53,10 @@ export const sources = {
     'Plummer & Griffin · Chapter 1 excerpt',
     'https://assets.cambridge.org/97810093/03583/excerpt/9781009303583_excerpt.pdf',
   ],
-  wafer: ['SUMCO · From melt to polished wafer', 'https://www.sumcosi.com/english/products/process/'],
+  wafer: [
+    'SUMCO · From melt to polished wafer',
+    'https://www.sumcosi.com/english/products/process/',
+  ],
   port: [
     'TDK · FOUP load ports and slot mapping',
     'https://product.tdk.com/system/files/dam/doc/product/fa/fa/foup/catalog/fa_general_lineup_en.pdf',
@@ -70,7 +77,10 @@ export const sources = {
     'ASML · Stage synchronization',
     'https://www.asml.com/en/technology/lithography-principles/mechanics-and-mechatronics',
   ],
-  process: ['Chris Mack · Microfabrication lectures', 'https://www.lithoguru.com/scientist/CHE323/'],
+  process: [
+    'Chris Mack · Microfabrication lectures',
+    'https://www.lithoguru.com/scientist/CHE323/',
+  ],
   integration: [
     'Plummer & Griffin · Process chapters 3–11',
     'https://assets.cambridge.org/97810093/03583/toc/9781009303583_toc.pdf',
@@ -87,8 +97,14 @@ export const sources = {
     'Advantest · Probers, handlers and testers',
     'https://www.advantest.com/en/semiconductor-basics/automated-test-equipment/',
   ],
-  assembly: ['Texas Instruments · Assembly technology', 'https://www.ti.com/lit/an/snoa286/snoa286.pdf'],
-  bond: ['Texas Instruments · Copper wire bonding', 'https://www.ti.com/lit/wp/sszy003/sszy003.pdf'],
+  assembly: [
+    'Texas Instruments · Assembly technology',
+    'https://www.ti.com/lit/an/snoa286/snoa286.pdf',
+  ],
+  bond: [
+    'Texas Instruments · Copper wire bonding',
+    'https://www.ti.com/lit/wp/sszy003/sszy003.pdf',
+  ],
   stress: [
     'Texas Instruments · Reliability tests',
     'https://www.ti.com/en-us/quality-reliability/reliability/testing',

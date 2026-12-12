@@ -20,15 +20,8 @@ import {
   poly,
   resist,
 } from './equipment.js'
-// Site sequence and limits are illustrative. Every seek recomputes the same bin map.
-export const dies = []
-for (let j = -3; j <= 3; j++)
-  for (let i = -3; i <= 3; i++) if (i * i + j * j <= 10) dies.push([j % 2 ? -i : i, j])
-export function bins(t) {
-  const total = Math.min(dies.length, Math.floor(t * 42)),
-    fail = [4, 12, 23, 31].filter((i) => i < total)
-  return { total, fail, passed: total - fail.length }
-}
+import { bins, dies } from './circuit.js'
+export { bins, dies }
 export function sweep(t) {
   // Illustrative transfer curve, fixed drain bias and the long-channel triode approximation.
   const vg = 3 * ease(t, 0.432, 0.682),
@@ -190,6 +183,22 @@ export function mechanism(id, t, width = 400) {
       rod([x, y, z], [x, y + 0.114, z], 0.031, col, -1, 0.019, 5)
     }
   }
+  function lessonPackage(x, y, z, w) {
+    b(x, y + 0.137 * w, z, w, 0.198 * w, w * 0.75, ink, 0.03 * w)
+    c(x - w * 0.38, y + 0.24 * w, z - w * 0.28, w * 0.045, 0.012 * w, light)
+    for (const side of sides)
+      for (let i = -1; i <= 1; i++)
+        b(
+          x + side * w * 0.515,
+          y,
+          z + i * w * 0.184,
+          w * 0.17,
+          w * 0.084,
+          w * 0.078,
+          steel,
+          w * 0.012,
+        )
+  }
   switch (id) {
     case 'switch': {
       const on = e(0.32, 0.55) - e(0.906, 0.98)
@@ -329,7 +338,12 @@ export function mechanism(id, t, width = 400) {
         for (let s of sides) {
           rod([-1.44, 1.33, s * 1.88], [1.44, 1.33, s * 1.88], 0.36, steel)
           for (let i = -4; i <= 4; i++)
-            rod([i * 0.203 - 0.022, 1.33, s * 1.88], [i * 0.203 + 0.022, 1.33, s * 1.88], 0.365, dark)
+            rod(
+              [i * 0.203 - 0.022, 1.33, s * 1.88],
+              [i * 0.203 + 0.022, 1.33, s * 1.88],
+              0.365,
+              dark,
+            )
         }
       })
       P(4, () => {
@@ -433,7 +447,8 @@ export function mechanism(id, t, width = 400) {
         c(1.28, 0.86, 0, 1.12, 0.41, metal, 0.72)
         c(1.28, 1.112, 0, 1.08, 0.1, dark)
         c(1.28, 1.179, 0, 0.93, 0.063, steel)
-        for (let s of sides) c(1.28, 1.29 + 0.176 * seat, s * 0.48, 0.053, 0.34 + 0.352 * seat, light)
+        for (let s of sides)
+          c(1.28, 1.29 + 0.176 * seat, s * 0.48, 0.053, 0.34 + 0.352 * seat, light)
         b(1.31, 1.75, -1.39, 3.74, 2.21, 0.19, light, 0.051)
         for (let i = 0; i < 7; i++) b(0.52 + i * 0.247, 2.553, -1.287, 0.14, 0.253, 0.024, metal)
         screen(2.37, 2.04, -1.236, 1.11, 0.625, 2)
@@ -618,8 +633,10 @@ export function mechanism(id, t, width = 400) {
             [from, min(to, -bar / 8)],
             [max(from, bar / 8), to],
           ])
-            if (h > l) b(w + (l + h) / 2, 0.84, z + (j ? 0.53 : -0.53), h - l, 0.019, 0.39, 0xaf6ad3)
-          for (let s of sides) b(w + s * 0.51, 0.847, z + (j ? 0.53 : -0.53), 0.019, 0.024, 0.4, white)
+            if (h > l)
+              b(w + (l + h) / 2, 0.84, z + (j ? 0.53 : -0.53), h - l, 0.019, 0.39, 0xaf6ad3)
+          for (let s of sides)
+            b(w + s * 0.51, 0.847, z + (j ? 0.53 : -0.53), 0.019, 0.024, 0.4, white)
         }
         if (through) {
           b(0, 0.87, 0, 0.045, 0.029, 0.395, 0xffdaff, 0, -1)
@@ -705,7 +722,17 @@ export function mechanism(id, t, width = 400) {
       P(4, () => {
         for (let x of [-1.88, 0, 1.88])
           b(x, 1.848 + 0.18 * C, 0, 0.73, 0.36 * C, 3.22, 0xee8844, 0.012, 0.75)
-        b(0, 2.21 + 0.113 * e(0.82, 0.947), 0, 5.8, 0.226 * e(0.82, 0.947), 3.22, 0xe4773a, 0.019, 0.61)
+        b(
+          0,
+          2.21 + 0.113 * e(0.82, 0.947),
+          0,
+          5.8,
+          0.226 * e(0.82, 0.947),
+          3.22,
+          0xe4773a,
+          0.019,
+          0.61,
+        )
       })
       break
     }
@@ -796,8 +823,10 @@ export function mechanism(id, t, width = 400) {
         c(x, y + 0.054, 0, 2.4, 0.12, si)
         for (let i = -2; i <= 2; i++)
           for (let j = -2; j <= 2; j++)
-            if (i * i + j * j <= 6) b(x + i * 0.81, y + 0.144, j * 0.79, 0.77, 0.06, 0.75, glass, 0.008)
-        for (let i = -1; i <= 1; i++) b(x + i * 0.81, y + 0.21, 0.42, 0.39, 0.085, 0.39, gold, 0.018)
+            if (i * i + j * j <= 6)
+              b(x + i * 0.81, y + 0.144, j * 0.79, 0.77, 0.06, 0.75, glass, 0.008)
+        for (let i = -1; i <= 1; i++)
+          b(x + i * 0.81, y + 0.21, 0.42, 0.39, 0.085, 0.39, gold, 0.018)
       })
       P(3, () => {
         c(0, 2.8, 0, 2.19, 0.17, pcb)
@@ -873,15 +902,13 @@ export function mechanism(id, t, width = 400) {
       P(1, () => {
         c(-1.41, 0.395, 0, 2.46, 0.34, metal)
         c(-1.41, 0.58, 0, 2.22, 0.037, glass)
-        for (let i = -2; i <= 2; i++)
-          for (let j = -2; j <= 2; j++)
-            if (i * i + j * j <= 6 && (i || j))
-              b(-1.41 + i * 0.724, 0.69, j * 0.724, 0.631, 0.168, 0.631, si, 0.014, 0.44)
+        for (const [i, j] of dies)
+          if (i || j) b(-1.41 + i * 0.596, 0.69, j * 0.596, 0.534, 0.168, 0.534, si, 0.014, 0.44)
       })
       P(2, () => {
         let z = 2.73 - 5.66 * A
-        rod([-1.786, 1.412, z], [-1.721, 1.412, z], 0.819, steel, 0.88, 0.819, 40)
-        rod([-2.81, 1.412, z], [-1.627, 1.412, z], 0.22, metal)
+        rod([-1.728, 1.412, z], [-1.696, 1.412, z], 0.819, steel, 0.88, 0.819, 40)
+        rod([-2.81, 1.55, z], [-1.675, 1.55, z], 0.22, metal)
         let a = t * 54
         rod(
           [-1.711, 1.412 + 0.56 * cos(a), z + 0.56 * sin(a)],
@@ -894,21 +921,26 @@ export function mechanism(id, t, width = 400) {
         let h = y + 0.48 + 1.01 * (1 - e(0.303, 0.49) + e(0.929, 0.994))
         c(dx, h + 0.42, 0, 0.32, 0.927, metal)
         c(dx, h - 0.19, 0, 0.206, 0.32, steel, 0.44, 0.127)
-        b(dx, y, 0, 0.63, 0.17, 0.63, pcb, 0.017)
+        b(dx, y, 0, 0.534, 0.17, 0.534, pcb, 0.017)
         b(dx, y + 0.091, 0, 0.43, 0.02, 0.43, blue)
       })
       P(4, () => {
         b(2.53, 0.34, 0, 1.96, 0.23, 1.96, 0xcb7836, 0.051, 0.74)
         b(2.53, 0.47, 0, 0.89, 0.044, 0.89, steel)
         for (let s of sides)
-          for (let i = -2; i < 3; i++) b(2.53 + i * 0.42, 0.38, 1.34 * s, 0.273, 0.11, 0.62, gold)
+          for (let i = -1; i <= 1; i++) b(2.53 + i * 0.58, 0.38, 1.34 * s, 0.273, 0.11, 0.62, gold)
       })
       break
     }
     case 'bond': {
       base(6, 3.8)
       let x = -0.58 + 2.63 * e(0.39, 0.764),
-        y = 1.02 + 0.92 * (1 - A) + 1.08 * e(0.33, 0.457) - 1.68 * e(0.534, 0.802) + 0.72 * e(0.9, 0.994)
+        y =
+          1.02 +
+          0.92 * (1 - A) +
+          1.08 * e(0.33, 0.457) -
+          1.68 * e(0.534, 0.802) +
+          0.72 * e(0.9, 0.994)
       P(1, () => {
         b(-1.22, 0.23, 0, 3.04, 0.42, 2.8, 0xbe6731, 0.045, 0.61)
         b(-1.22, 0.68, 0, 2.47, 0.49, 2.24, si, 0.028)
@@ -967,7 +999,7 @@ export function mechanism(id, t, width = 400) {
         }
       P(4, () => {
         b(-2.42 * (1 - B), 0.939, 0, 4.84 * B, 1.792, 3.26, dark, 0.118, t < 0.702 ? -2 : 0.34)
-        if (C > 0.4) c(-1.84, 1.85, 1.04, 0.126, 0.02, white)
+        if (C > 0.4) c(-1.84, 1.85, -1.04, 0.126, 0.02, white)
       })
       break
     }
@@ -979,13 +1011,14 @@ export function mechanism(id, t, width = 400) {
         c(x, y + 1.18, 0, 0.29, 1.01, steel)
         b(x, y + 1.77, 0, 1.52, 0.36, 1.36, light, 0.04)
       })
-      P(2, () => chip(x, y, 0, 2.45))
+      P(2, () => lessonPackage(x, y, 0, 2.45))
       P(3, () => {
         b(0, 0.689, 0, 3.57, 0.46, 3.53, ink, 0.075)
         for (let j = 0; j < 4; j++)
           local(0, 0.94, 0, 0, j * PI * 0.5, 0, () => {
             b(0, 0, 1.58, 3.19, 0.38, 0.26, metal, 0.036)
-            for (let i = 0; i < 12; i++) b((i - 5.5) * 0.179, 0.029, 1.323, 0.078, 0.155, 0.26, gold)
+            if (j % 2)
+              for (let i = -1; i <= 1; i++) b(i * 0.45, 0.029, 1.323, 0.17, 0.155, 0.26, gold)
           })
       })
       P(4, () => {
@@ -1013,7 +1046,7 @@ export function mechanism(id, t, width = 400) {
       })
       P(2, () => b(0, 0.868, 0.12, 5.51, 0.22, 2.92, pcb, 0.035))
       P(3, () => {
-        for (let x of [-1.8, 0, 1.8]) for (let z of [-0.57, 0.79]) chip(x, 1, z, 1.04, false)
+        for (let x of [-1.8, 0, 1.8]) for (let z of [-0.57, 0.79]) lessonPackage(x, 1, z, 1.04)
       })
       P(4, () => {
         screen(0, 2.548, -1.46, 3.9, 1.31, 2)

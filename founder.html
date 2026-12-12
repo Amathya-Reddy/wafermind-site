@@ -11,35 +11,46 @@
   <link rel="preload" as="font" type="font/ttf" href="assets/geist.ttf" crossorigin>
   <link rel="stylesheet" href="assets/style.css?v=7">
   <link rel="stylesheet" href="assets/resume-bot.css?v=1">
-  <link rel="stylesheet" href="assets/founder-roam.css?v=1">
-  <script type="module" src="assets/avatar.js?v=reference1"></script>
+  <link rel="modulepreload" href="assets/vendor/three.module.min.js">
+  <link rel="modulepreload" href="assets/founder-model.js?v=studio1">
+  <script type="module" src="assets/avatar.js?v=studio1"></script>
   <script type="module" src="assets/resume-bot.js?v=1"></script>
   <link rel="stylesheet" href="assets/semtoura-material.css">
+  <link rel="stylesheet" href="assets/founder-roam.css?v=studio1">
+  <script type="module" src="assets/founder-page.js?v=studio1"></script>
 </head>
 <body class="founder-page wafer-reference">
   <a class="skip" href="#main">Skip to content</a>
   <header class="mast">
     <div class="mast-inner">
       <a class="brand" href="./"><img src="assets/wafer.svg" width="32" height="32" alt="">Wafermind</a>
-      <nav aria-label="Main navigation"><a href="./">Home</a><a href="founder.html" aria-current="page">Founder</a></nav>
+      <nav aria-label="Main navigation"><a href="./">Home</a><a href="atlas.html">Atlas</a><a href="founder.html" aria-current="page">Founder</a></nav>
     </div>
+    <div class="read-progress" aria-hidden="true"></div>
   </header>
   <main id="main">
     <section class="hero" aria-labelledby="title">
       <div class="hero-stage">
-        <div class="hero-orbit" aria-hidden="true"></div>
+        <div class="hero-orbit" aria-hidden="true"><i></i><i></i><i></i></div>
         <span id="avatar-home-marker" hidden></span>
         <div id="avatar-scene" class="viewer" role="group" aria-label="Portrait of Revanth">
-          <img id="avatar-fallback" src="assets/founder-reference.svg" alt="Stylized avatar of Revanth in a blue T-shirt and navy jeans, pointing right" width="236" height="354" fetchpriority="high">
+          <img id="avatar-fallback" src="assets/founder-reference.svg" alt="Revanth in a blue T-shirt and navy jeans" width="236" height="354">
         </div>
-        <div class="hero-intro"><p class="intro-line">Founder of Wafermind</p><h1 id="title">Revanth<br>Amathya<br>Reddy<span>.</span></h1></div>
-        <div class="hero-role"><p class="intro-line">I study</p><p class="role-type"><span>Device</span><br>physics<span class="period">.</span></p><a class="hero-ask" href="#resume-bot" data-resume-open>Ask about my work <span aria-hidden="true">↗</span></a></div>
+        <div class="hero-intro"><p class="intro-line">Founder of Wafermind</p><h1 id="title">Revanth <br>Amathya <br>Reddy<span>.</span></h1></div>
+        <div class="hero-role"><p class="role-type">I’m an <br><span>electronics</span> <br>nerd<span class="period">.</span></p><a class="hero-ask" href="#research">Explore my projects <span aria-hidden="true">↗</span></a></div>
         <div class="hero-meta"><div><span class="mono">Based in</span><p>Kothagudem, India</p></div><div class="hero-links"><a href="https://github.com/Amathya-Reddy">GitHub</a><span aria-hidden="true">/</span><a href="https://linkedin.com/in/reddy-revanth-amathya">LinkedIn</a></div></div>
         <div class="portrait-tools" id="avatar-controls" hidden>
-          <details><summary>Avatar controls</summary><div class="control-panel">
-            <p id="avatar-instructions">Move your pointer or use the arrow keys in the viewer.</p>
-            <div class="view-row"><button type="button" id="wave">Wave</button><button type="button" id="avatar-point">Point</button><button type="button" id="view-toggle" aria-pressed="false">Portrait view</button><button type="button" id="roam-toggle" aria-pressed="true">Roam</button></div>
-          </div></details>
+          <p id="avatar-instructions">Drag to turn · Tap to wave or spin the chip<span class="sr">. Use the arrow keys to move and Enter to wave.</span></p>
+          <div class="pose-buttons" role="group" aria-label="Avatar controls">
+            <button type="button" id="wave">Wave</button>
+            <button type="button" id="avatar-point">Point</button>
+            <button type="button" id="spin-chip">Spin chip</button>
+            <button type="button" id="view-toggle" aria-pressed="false">Close-up</button>
+            <button type="button" id="roam-toggle" aria-pressed="true" title="Let the avatar follow you down the page">Follow</button>
+            <button type="button" id="motion-toggle" aria-label="Pause motion" title="Pause motion">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M3 2h3v12H3zm7 0h3v12h-3z"/></svg>
+            </button>
+          </div>
         </div>
         <p class="sr" id="avatar-feedback" role="status"></p>
       </div>
@@ -49,45 +60,80 @@
       <div class="shell about-grid">
         <div class="section-label">About me</div>
         <div><h2 class="statement">How do <em>materials</em> change the way a device conducts electricity?</h2>
-          <div class="about-copy"><p>During my internship at IIT Hyderabad, I measured how current flows through resistive-switching devices. Now I’m modeling how oxygen vacancies form conductive filaments in hafnium oxide.</p><p>I study electronics and communication engineering at RGUKT Basar. I work across device simulation, electrical measurements, and first-principles calculations to connect what happens inside a material to what we can measure at its terminals.</p></div>
+          <div class="about-copy"><p>During my internship at IIT Hyderabad, I measured how current flows through resistive-switching devices. Now I’m modeling how oxygen vacancies form conductive filaments in hafnium oxide.</p><p>I’m an electronics and communication engineering student at RGUKT Basar. I use simulations and lab measurements to connect what happens inside a material to the current I can measure at its terminals.</p></div>
+        </div>
+      </div>
+      <div class="shell switching" id="switching" hidden>
+        <svg class="oxide" viewBox="0 0 390 220" aria-hidden="true">
+          <defs>
+            <linearGradient id="metal"><stop stop-color="#3e6578"/><stop offset=".45" stop-color="#bdd7e0"/><stop offset=".7" stop-color="#94b8c9"/><stop offset="1" stop-color="#537689"/></linearGradient>
+            <pattern id="lattice-points" width="20" height="18" x="5" y="2" patternUnits="userSpaceOnUse">
+              <circle cx="10" cy="9" r="2.8" fill="#74a4b6" opacity=".5"/><circle r="3" fill="#5591a0"/>
+            </pattern>
+          </defs>
+          <path stroke="#6c9cab" stroke-width="2" d="M159 22V0m0 198v20"/>
+          <rect x="20" y="42" width="278" height="136" fill="#122c39" rx="4"/>
+          <rect x="20" y="42" width="278" height="136" fill="url(#lattice-points)"/>
+          <path class="current" d="M155 37V65L175 83L155 101V119L135 137L155 155V184"/>
+          <g fill="#ffc596" class="vacancies">
+            <circle cx="155" cy="47" r="6"/><circle cx="155" cy="65" r="6"/><circle cx="175" cy="83" r="6"/>
+            <circle cx="155" cy="101" r="6" class="gap upper"/><circle cx="155" cy="119" r="6" class="gap lower"/>
+            <circle cx="135" cy="137" r="6"/><circle cx="155" cy="155" r="6"/><circle cx="155" cy="173" r="6"/>
+          </g>
+          <g fill="url(#metal)"><rect x="14" y="22" width="290" height="20" rx="4"/><rect x="14" y="178" width="290" height="20" rx="4"/></g>
+          <g fill="#c2d9e2" font-size="14"><text x="317" y="37">Metal</text><text x="317" y="115">HfO₂</text><text x="317" y="193">Metal</text></g>
+        </svg>
+        <div>
+          <p class="section-label">Memristor demo</p>
+          <div aria-live="polite" aria-atomic="true"><h3 id="resistance">High resistance</h3>
+          <p id="explain">The orange dots mark oxygen vacancies. A gap in the filament makes it harder for current to flow.</p></div>
+          <button id="switch" type="button">Form the filament</button>
+          <small>Conceptual illustration</small>
         </div>
       </div>
     </section>
     <section id="research" class="section research">
       <div class="shell">
-        <div class="section-top"><div><p class="section-label">Research &amp; projects</p><h2>Selected <em>work.</em></h2></div><p>Device physics, computational materials,<br class="desktop-break"> and electronics design.</p></div>
+        <div class="section-top"><div><p class="section-label">Research &amp; projects</p><h2>Selected <em>work.</em></h2></div><p>Semiconductors, materials<br class="desktop-break"> and circuit design.</p></div>
+        <div class="project-filters" role="group" aria-label="Filter projects" hidden>
+          <button type="button" aria-pressed="true">All work</button>
+          <button type="button" aria-pressed="false" data-group="devices">Devices</button>
+          <button type="button" aria-pressed="false" data-group="materials">Materials</button>
+          <button type="button" aria-pressed="false" data-group="electronics">Electronics</button>
+          <span class="sr" id="results" role="status"></span>
+        </div>
         <div class="gallery">
-          <article class="project" id="memristor">
+          <article class="project" id="memristor" data-groups="devices materials">
             <img class="project-image" src="assets/memristor.webp" width="512" height="512" alt="" loading="lazy">
             <div class="project-body"><p class="project-meta"><span>Device modeling</span><span>Ongoing</span></p><h3>HfO₂ memristor switching</h3><p>How does a filament of oxygen vacancies change the resistance of hafnium oxide?</p>
               <details><summary aria-label="Research notes for HfO₂ memristor switching">Project notes</summary><div class="notes"><p>I’m coupling a model of filament evolution to Synopsys Sentaurus and studying how trap-assisted tunneling, electrostatic potential, and energy bands change as the device switches.</p><p class="tools">TCAD · Synopsys Sentaurus</p></div></details>
             </div>
           </article>
-          <article class="project" id="transport">
+          <article class="project" id="transport" data-groups="devices materials">
             <img class="project-image" src="assets/transport.webp" width="512" height="512" alt="" loading="lazy">
             <div class="project-body"><p class="project-meta"><span>Characterization</span><span>2026</span></p><h3>Transport in MXene devices</h3><p>I compared the high- and low-resistance states of six MXene-based WO₃/ITO device architectures.</p>
               <details><summary aria-label="Research notes for Transport in MXene devices">Project notes</summary><div class="notes"><p>I used logarithmic current–voltage analysis to investigate which measurements were consistent with Schottky emission, space-charge-limited conduction, or tunneling.</p><p class="tools">I–V analysis · Resistive switching</p></div></details>
             </div>
           </article>
-          <article class="project" id="lattice">
+          <article class="project" id="lattice" data-groups="materials">
             <img class="project-image" src="assets/lattice.webp" width="512" height="512" alt="" loading="lazy">
             <div class="project-body"><p class="project-meta"><span>Computational materials</span><span>2026</span></p><h3>Electronic structure of Nb₂CO₂</h3><p>I used density functional theory to investigate the structure and electronic properties of this MXene.</p>
               <details><summary aria-label="Research notes for Electronic structure of Nb₂CO₂">Project notes</summary><div class="notes"><p>I optimized the crystal structure in Quantum ESPRESSO, evaluated structural stability through total-energy calculations, and visualized the electronic structure with VESTA.</p><p class="tools">Quantum ESPRESSO · VESTA</p></div></details>
             </div>
           </article>
-          <article class="project" id="cmos">
+          <article class="project" id="cmos" data-groups="devices electronics">
             <img class="project-image" src="assets/cmos.webp" width="512" height="512" alt="" loading="lazy">
             <div class="project-body"><p class="project-meta"><span>Device simulation</span><span>2026</span></p><h3>CMOS from process to device</h3><p>I followed a CMOS device from simulated fabrication steps to its electrical characteristics.</p>
               <details><summary aria-label="Research notes for CMOS from process to device">Project notes</summary><div class="notes"><p>In Sentaurus Process, I simulated oxidation, implantation, diffusion, annealing, gate formation, and metallization. Device simulations yielded transfer and output curves, carrier profiles, electric fields, and threshold voltage.</p><p class="tools">Sentaurus Process · Sentaurus Device</p></div></details>
             </div>
           </article>
-          <article class="project" id="ecg">
+          <article class="project" id="ecg" data-groups="electronics">
             <img class="project-image" src="assets/ecg.webp" width="512" height="512" alt="" loading="lazy">
             <div class="project-body"><p class="project-meta"><span>Signal processing</span><span>2025</span></p><h3>Filtering noise from ECG signals</h3><p>I analyzed MIT-BIH electrocardiograms in the frequency domain to identify distortions in the recordings.</p>
               <details><summary aria-label="Research notes for Filtering noise from ECG signals">Project notes</summary><div class="notes"><p>I applied spectral filtering in MATLAB to reconstruct the ECG waveform while preserving features of the signal.</p><p class="tools">MATLAB · Spectral analysis</p></div></details>
             </div>
           </article>
-          <article class="project" id="fpga">
+          <article class="project" id="fpga" data-groups="electronics">
             <img class="project-image" src="assets/fpga.webp" width="512" height="512" alt="" loading="lazy">
             <div class="project-body"><p class="project-meta"><span>Digital design</span><span>2025</span></p><h3>A calendar on an FPGA</h3><p>I implemented a Gregorian calendar in hardware using Verilog and a Spartan-6 FPGA.</p>
               <details><summary aria-label="Research notes for A calendar on an FPGA">Project notes</summary><div class="notes"><p>I designed and verified the register-transfer logic that reads a date from a keypad and computes the corresponding day.</p><p class="tools">Verilog HDL · Spartan-6</p></div></details>
@@ -121,7 +167,7 @@
     <section class="section contact" id="contact"><div class="shell">
       <p class="section-label">Contact</p><h2>Get in <em>touch.</em></h2>
       <a class="email" href="mailto:revanthamathyareddy@gmail.com">revanthamathyareddy@gmail.com</a>
-      <div class="contact-links"><a href="https://linkedin.com/in/reddy-revanth-amathya">LinkedIn</a><a href="https://github.com/Amathya-Reddy">GitHub</a><a href="assets/revanth-amathya-reddy-cv.pdf">View résumé</a></div>
+      <div class="contact-links"><button type="button" id="copy-email" hidden>Copy email</button><a href="https://linkedin.com/in/reddy-revanth-amathya">LinkedIn</a><a href="https://github.com/Amathya-Reddy">GitHub</a><a href="assets/revanth-amathya-reddy-cv.pdf">View résumé</a></div>
     </div></section>
   </main>
   <footer class="shell foot"><span>Wafermind · Revanth Amathya Reddy</span><a href="#main">Back to top</a></footer>

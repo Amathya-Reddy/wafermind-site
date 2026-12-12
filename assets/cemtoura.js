@@ -3,7 +3,7 @@ import { locations } from './cemtoura-data.js';
 import { createTourAudio } from './cemtoura-audio.js?v=cinematic1';
 import { createFlight } from './semtoura-flight.js?v=voyage1';
 import { playBadgeConvergence } from './semtoura-badge.js';
-import { createTourSync } from './semtoura-sync.js?v=voyage1';
+import { createTourSync } from './semtoura-sync.js?v=mail1';
 
 const $ = id => document.getElementById(id);
 const tour = createTourSync();
@@ -16,6 +16,8 @@ let soundOn = false, picked = 0, playOpen = false;
 let data = tour.progress.state();
 let priorUid = tour.progress.uid, inLocalAction = false;
 let quizFeedback = '', lastHistoryHash = location.hash;
+const isAdmin=()=>tour.status().primary===true;
+let previousRole=false;
 const canPlay=()=>tour.status().user?.emailVerified===true && tour.progress.uid!==null;
 function make(tag,cls,text) {
   const e=document.createElement(tag);
@@ -47,15 +49,21 @@ function renderProgress() {
   $('mission-progress').value=cleared;
   $('mission-progress').textContent=`${cleared} of ${max}`;
   paintAccess();
-  $('award-state').textContent=finished?'ACHIEVEMENT UNLOCKED':'ACHIEVEMENT LOCKED';
+  $('award-state').textContent=finished?'ACHIEVEMENT UNLOCKED':isAdmin()?'ADMIN PREVIEW':'ACHIEVEMENT LOCKED';
   $('award-title').closest('.award').dataset.earned=String(finished);
   const account = tour.status();
   $('tour-sync-label').textContent=({synced:'Progress synced',syncing:'Syncing progress…',offline:'Offline • progress on this device',error:'Sync needs attention'}[account.phase]||'Account progress');
-  $('award-copy').textContent=finished?`You cleared ${max} locations and ${allLessons} guided lessons, from the starting wafer to the finished chip ecosystem.`:'Clear every guided location to earn this badge. '+(account.phase==='synced'?'Your progress is saved to your account.':account.persistent?'Your progress will sync when connected.':'This browser cannot save progress locally.');
+  $('award-copy').textContent=finished?`You cleared ${max} locations and ${allLessons} guided lessons, from the starting wafer to the finished chip ecosystem.`:isAdmin()?'Preview this badge or try any checkpoint. Your progress still shows only the stops you have completed.':'Clear every guided location to earn this badge. '+(account.phase==='synced'?'Your progress is saved to your account.':account.persistent?'Your progress will sync when connected.':'This browser cannot save progress locally.');
   const badge=$('award-download');
-  badge.hidden=!finished;
-  if(finished && !badge.hasAttribute('href')){
-    const art=`<svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 960 560"><defs><linearGradient id="b"><stop stop-color="#0b1420"/><stop offset="1" stop-color="#164149"/></linearGradient></defs><rect width="960" height="560" fill="url(#b)"/><rect x="24" y="24" width="912" height="512" rx="18" fill="none" stroke="#5b827f" stroke-width="2"/><path d="m480 82 79 46v92l-79 46-79-46v-92zm-38 82 38-24 38 24-38 55z" fill="none" stroke="#ffbb8a" stroke-width="3"/><g text-anchor="middle" fill="#e6f7f2"><text x="480" y="322" font-family="monospace" font-size="24" letter-spacing="6">SEMTOURA / WAFERMIND</text><text x="480" y="405" font-family="system-ui,sans-serif" font-size="65" font-weight="700">Silicon Pathfinder</text><text x="480" y="468" font-family="monospace" font-size="22" fill="#b2d0cb">${max} LOCATIONS · ${allLessons} LESSONS · EXPEDITION COMPLETE</text></g></svg>`;
+  const preview=isAdmin()&&!finished;
+  badge.hidden=!finished&&!isAdmin();
+  badge.textContent=preview?'Download preview ↓':'Download badge ↓';
+  const mode=preview?'preview':'earned';
+  if(badge.dataset.mode!==mode)badge.removeAttribute('href');
+  badge.dataset.mode=mode;
+  badge.download=preview?'semtoura-preview.svg':'semtoura-silicon-pathfinder.svg';
+  if(!badge.hidden && !badge.hasAttribute('href')){
+    const art=`<svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 960 560"><defs><linearGradient id="b"><stop stop-color="#0b1420"/><stop offset="1" stop-color="#164149"/></linearGradient></defs><rect width="960" height="560" fill="url(#b)"/><rect x="24" y="24" width="912" height="512" rx="18" fill="none" stroke="#5b827f" stroke-width="2"/><path d="m480 82 79 46v92l-79 46-79-46v-92zm-38 82 38-24 38 24-38 55z" fill="none" stroke="#ffbb8a" stroke-width="3"/><g text-anchor="middle" fill="#e6f7f2"><text x="480" y="322" font-family="monospace" font-size="24" letter-spacing="6">SEMTOURA / WAFERMIND</text><text x="480" y="405" font-family="system-ui,sans-serif" font-size="65" font-weight="700">Silicon Pathfinder</text><text x="480" y="468" font-family="monospace" font-size="22" fill="#b2d0cb">${max} LOCATIONS · ${allLessons} LESSONS · ${preview?'ADMIN PREVIEW':'EXPEDITION COMPLETE'}</text></g></svg>`;
     badge.href='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(art);
   }
 }
@@ -108,7 +116,8 @@ function showDossier({opening=null,focus=false}={}) {
     inner.append(actions);d.append(head,inner);outline.append(d);
   });
   const quiz=$('location-quiz'),ready=l.lessons.every((_,i)=>reviewed(l,i));
-  quiz.hidden=!ready||done(l);
+  quiz.hidden=!isAdmin()&&(!ready||done(l));
+  $('admin-quiz-hint').hidden=!isAdmin()||ready;
   $('quiz-title').textContent=l.quiz.prompt;
   $('quiz-options').replaceChildren();
   if(!quiz.hidden){
@@ -122,9 +131,9 @@ function showDossier({opening=null,focus=false}={}) {
   const result=$('quiz-result');
   result.hidden=!quizFeedback&&!done(l);
   result.dataset.pass=String(done(l));
-  result.textContent=done(l)?'Checkpoint cleared. '+l.quiz.explanation:quizFeedback;
+  result.textContent=quizFeedback||(done(l)?'Checkpoint cleared. '+l.quiz.explanation:'');
   const next=$('next-location');
-  next.hidden=!done(l);
+  next.hidden=!done(l)&&!isAdmin();
   next.firstChild.textContent='Choose another location ';
   if(focus)$('station-title').focus({preventScroll:false});
 }
@@ -154,20 +163,28 @@ $('return-orbit').addEventListener('click',()=>{
   flight.orbit(true,data.cleared.length===locations.length);
 });
 $('next-location').addEventListener('click',()=>{
-  if(!canPlay()||!done(locations[picked]))return;
+  if(!canPlay()||(!done(locations[picked])&&!isAdmin()))return;
   flight.orbit(true,data.cleared.length===locations.length);
 });
 $('location-quiz').addEventListener('submit',e=>{
   e.preventDefault();
   const location=locations[picked];
-  if(!canPlay()||done(location)||!location.lessons.every((_,i)=>reviewed(location,i)))return;
+  const ready=location.lessons.every((_,i)=>reviewed(location,i));
+  if(!canPlay()||(!isAdmin()&&(done(location)||!ready)))return;
   const raw=new FormData(e.currentTarget).get('answer');
   if(raw===null)return;
   if(Number(raw)!==location.quiz.answer){
     quizFeedback='Not quite. Revisit the lessons and try another answer.';
     const result=$('quiz-result');result.hidden=false;result.dataset.pass='false';result.textContent=quizFeedback;return;
   }
+  if(isAdmin()&&done(location)){
+    const result=$('quiz-result');
+    quizFeedback='Correct. '+location.quiz.explanation;
+    result.textContent=quizFeedback;result.dataset.pass='true';result.hidden=false;
+    return;
+  }
   inLocalAction=true;
+  if(isAdmin()&&!ready)location.lessons.forEach((_,i)=>tour.progress.log(location.id,i));
   tour.progress.clear(location.id);
   inLocalAction=false;
   quizFeedback='';
@@ -204,8 +221,8 @@ function paintAccess(){
   const {user}=tour.status(), allowed=canPlay();
   const routeUrl='account.html?next=tour&stop='+encodeURIComponent(locations[picked].id);
   $('profile-link').textContent='Satellite settings · '+(user?.satellite||defaultShip)+' ↗';
-  $('tour-account').textContent=user?'Account':'Sign in';
-  $('tour-account').href=allowed?'account.html':$('stage').dataset.mode==='orbit'?'account.html?next=tour':routeUrl;
+  $('tour-account').textContent=isAdmin()?'Admin':user?'Account':'Sign in';
+  $('tour-account').href=isAdmin()?'account.html#inbox':allowed?'account.html':$('stage').dataset.mode==='orbit'?'account.html?next=tour':routeUrl;
   $('start').href=allowed?'#tour-'+locations[picked].id:routeUrl;
   $('start').firstChild.textContent=allowed?
     'Study location ':(user?'Verify email to study ':'Sign in to study ');
@@ -259,6 +276,8 @@ tour.subscribe(()=>{
   flight.queue();
   const next=tour.progress.state(), uid=tour.progress.uid;
   const allowed=canPlay(), switching=uid!==priorUid;
+  const roleChanged=previousRole!==isAdmin();
+  previousRole=isAdmin();
   paintAccess();
   if(switching&&playOpen&&allowed){flight.stopTrip();clearRoute();flight.orbit(false);}
   if(allowed!==playOpen){
@@ -266,13 +285,13 @@ tour.subscribe(()=>{
   }
   if(!allowed)return;
   const changed=JSON.stringify(next)!==JSON.stringify(data);
-  if(changed||switching){
+  if(changed||switching||roleChanged){
     const previousDone=done(locations[picked]);
     const selectedBefore=data.lessons[locations[picked].id]||[];
     data=next; priorUid=uid;
     if(!inLocalAction) {
       const selectedAfter=data.lessons[locations[picked].id]||[];
-      if(switching||previousDone!==done(locations[picked])||
+      if(roleChanged||switching||previousDone!==done(locations[picked])||
         JSON.stringify(selectedBefore)!==JSON.stringify(selectedAfter)){
         const panels=[...$('lesson-list').querySelectorAll('details')];
         const openPanels=switching?[]:panels.map((el,i)=>el.open?i:-1).filter(i=>i>=0);

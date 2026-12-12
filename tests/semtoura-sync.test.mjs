@@ -65,11 +65,12 @@ test('malformed legacy and blocked local storage do not disable the tour',()=>{
   const p=createProgress({storage:()=>{throw Error();}});
   p.log(q,0);assert.equal(p.persistent,false); assert.deepEqual(p.state().lessons[q],[0]);
 });
-test('later stop does not unlock without previous clears and complete lessons',()=>{
+test('stops can be completed independently and require their own lesson flags',()=>{
   const p=guest(device());
   const id=locations[1].id;
   p.merge({[id+'_l0']:true,[id+'_l1']:true,[id+'_clear']:true,[q+'_clear']:true,invalid:true});
-  assert.deepEqual(p.state(),{lessons:{},cleared:[]});
+  assert.deepEqual(p.state(),{lessons:{[id]:[0,1]},cleared:[id]});
+  assert.equal(Object.hasOwn(p.flags(),'invalid'),false);
   assert.equal(Object.hasOwn(p.flags(),'invalid'),false);
   p.merge(first);
   assert.deepEqual(p.state().cleared,[q,id]);
@@ -141,4 +142,30 @@ test('initial cached snapshots are not reported synced; failed upload is retryab
 test('full good flag set clears all eleven route locations',()=>{
   const all=Object.fromEntries(progressKeys.map(key=>[key,true]));
   assert.equal(describeProgress(all).cleared.length,11);
+});
+
+test('a delayed administrator lookup cannot promote the next account',async()=>{
+  let change;
+  const lookups=[];
+  const mail={authorize:()=>new Promise(resolve=>lookups.push(resolve))};
+  const tour=createTourSync({win:device(),config:{},load:async()=>({
+    mail,onUser(fn){change=fn;fn(null);},watch(uid,fn){fn({},true);return ()=>{};}
+  })});
+  await tour.start();
+  assert.equal(tour.getInbox(),null);
+  change({uid:'one',email:'owner@example.test',emailVerified:false});
+  assert.equal(lookups.length,0);
+  change({uid:'one',email:'owner@example.test',emailVerified:true});
+  change({uid:'two',email:'other@example.test',emailVerified:true});
+  lookups[0](true);lookups[1](false);await turn();
+  assert.equal(tour.getInbox(),null);
+  change({uid:'one',email:'owner@example.test',emailVerified:true});
+  lookups[2](true);await turn();
+  assert.equal(tour.getInbox(),mail);
+  change({uid:'one',email:'other@example.test',emailVerified:true});
+  assert.equal(tour.getInbox(),null);
+  change(null);
+  lookups[3](true);await turn();
+  assert.equal(tour.getInbox(),null);
+  assert.equal(tour.status().primary,false);
 });

@@ -1,8 +1,10 @@
+import {createInbox} from './wafermind-inbox.js?v=mail1';
 import {shipName} from './semtoura-profile.mjs';
-import { createTourSync } from './semtoura-sync.js?v=voyage1';
+import { createTourSync } from './semtoura-sync.js?v=mail1';
 import { locations } from './cemtoura-data.js';
 const $=id=>document.getElementById(id);
 const tour=createTourSync();
+const inbox=createInbox(tour);
 const params=new URLSearchParams(location.search);
 const stop=params.get('stop');
 const tourHref=locations.some(l=>l.id===stop) ? './#tour-'+stop : './';
@@ -17,6 +19,9 @@ const label={
 function render(){
   const state=tour.status(), user=state.user, verified=user?.emailVerified;
   const data=tour.progress.state();
+  inbox.sync();
+  $('inbox-link').hidden=!state.primary;
+  $('account-intro').textContent=state.primary?'Primary administrator · Full access to Semtoura, Atlas, Lab and the Founder inbox.':'Your account saves your progress across devices.';
   $('ship-settings').hidden=!user;
   $('ship-save').disabled=busy;
   if(owner!==user?.uid||lastShip!==user?.satellite){
@@ -27,14 +32,16 @@ function render(){
   }
   $('account-meter').hidden=!verified;
   $('account-play').hidden=!verified;
-  $('account-title').textContent=verified?'Your Semtoura account.':user?'Verify your email.':signup?'Create a Semtoura account.':'Sign in to Semtoura.';
+  $('account-title').textContent=state.primary?'Administrator':verified?'Your Semtoura account.':user?'Verify your email.':signup?'Create a Semtoura account.':'Sign in to Semtoura.';
   $('account-count').textContent=`${data.cleared.length} of ${locations.length} stops cleared`;
   $('sync-state').textContent=label[state.phase]||'';
   $('sync-state').dataset.ok=String(state.phase==='synced');
   $('account-identity').hidden=!user;
   $('account-identity').textContent=user?`Signed in as ${user.email||'your account'}.`:'';
   const warning=!state.persistent && state.phase!=='synced'?'Local storage is unavailable. Leave this page open until sync finishes.':'';
-  $('account-error').textContent=feedback||state.error||warning;
+  const roleWarning=state.roleError?'Could not verify account access. Retry sync to reconnect.':
+    location.hash==='#inbox'&&verified&&!state.primary&&!state.checking?'This inbox is only available to the primary administrator.':'';
+  $('account-error').textContent=feedback||state.error||roleWarning||warning;
   $('account-error').hidden=!$('account-error').textContent;
   $('account-form').hidden=!!user||!state.configured;
   $('verify-account').hidden=!user||verified;
@@ -53,9 +60,9 @@ function render(){
   $('account-signin').disabled=busy||state.phase==='connecting';
   $('account-signout').hidden=!user;
   $('account-signout').disabled=busy;
-  $('account-retry').hidden=!['error','unavailable'].includes(state.phase);
+  $('account-retry').hidden=!state.roleError&&!['error','unavailable'].includes(state.phase);
   $('account-retry').disabled=busy;
-  if(verified&&wantsTour&&!busy){
+  if(verified&&wantsTour&&!busy&&location.hash!=='#inbox'){
     wantsTour=false;
     location.assign(tourHref);
   }

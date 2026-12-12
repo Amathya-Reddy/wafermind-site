@@ -1,0 +1,50 @@
+/* Keep the four destinations reachable at narrow phone widths. */
+@media (max-width: 420px) {
+  .wafer-reference .mast-inner {
+    gap: 6px;
+  }
+  .wafer-reference .mast nav {
+    gap: 1px;
+  }
+  .wafer-reference .mast nav a {
+    padding: 8px 5px;
+    font-size: 12px;
+  }
+  .wafer-reference .mast .brand {
+    font-size: 15px;
+    gap: 4px;
+  }
+  .wafer-reference .mast .brand img {
+    width: 24px;
+    height: 24px;
+  }
+}
+@media (max-width: 352px) {
+  .wafer-reference .mast .brand {
+    font-size: 0;
+    gap: 0;
+  }
+  .wafer-reference .mast nav a {
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 495px) {
+  .account-page .site-head {
+    height: auto;
+  }
+  .account-page .site-head .top {
+    grid-template-columns: 1fr auto;
+    grid-template-rows: 50px 40px;
+    gap: 0;
+  }
+  .account-page .site-head nav {
+    grid-area: 2 / 1 / 3 / 3;
+    justify-content: center;
+  }
+  .account-page .site-head nav a {
+    padding: 7px 10px;
+  }
+  .account-page .site-head .account-link {
+    grid-area: 1 / 2;
+  }
+}

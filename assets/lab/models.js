@@ -1,3 +1,6 @@
+import { processScene, miniature, pattern, patterns, projectField, stamp } from './process3d.js'
+import { width as coreWidth, height as coreHeight, byLayer, frame } from './physical.js'
+import { picked } from './circuit.js'
 import { Model, PI, TAU, cos, sin, min, max, abs, blend, mix, ease, ramp } from './render.js'
 import {
   rig,
@@ -117,9 +120,31 @@ export function settings(id) {
     stress: [1.94, 9.1],
   }
   if (frames[id]) [center, size] = frames[id]
+  const coreCameras = {
+    switch: [0.41, 9.62, 1.17, 0.13],
+    layout: [1.05, 8.69, 0.91, 0.28],
+    mask: [1.15, 9.02, 0.78, 0.22],
+    scan: [2.82, 11.95, 0.32, 0.41],
+    isolate: [0.93, 8.55, 0.79, 0.29],
+    films: [0.91, 8.55, 0.79, 0.29],
+    develop: [0.84, 8.55, 0.84, 0.28],
+    etch: [0.84, 8.55, 0.84, 0.28],
+    implant: [1.01, 8.55, 0.81, 0.28],
+    contact: [1.01, 8.55, 0.78, 0.28],
+    cmp: [1.25, 10.91, 0.74, 0.21],
+    protect: [0.42, 7.43, 0.99, 0.21],
+    probe: [1.48, 9.38, 0.6, 0.19],
+    bond: [0.91, 9.24, 0.71, 0.17],
+    mold: [0.83, 9.95, 0.72, 0.17],
+    system: [0.71, 10.27, 1.04, 0.1],
+  }
+  if (coreCameras[id]) [center, size, pitch, yaw] = coreCameras[id]
   return { center, size, pitch, yaw }
 }
-export function mechanism(id, t, width = 400) {
+export function mechanism(id, t, width = 600, options = {}) {
+  const custom = processScene(id, t, options)
+  if (custom) return custom
+  const maskLayer = options.maskLayer || 'gate'
   const m = new Model(),
     {
       b,
@@ -149,40 +174,8 @@ export function mechanism(id, t, width = 400) {
     b(0, -0.03, 0, w + 0.17, 0.07, d + 0.16, metal, 0.03, 0.4)
     for (let s of sides) led(w * 0.37 * s, -0.19, d / 2 + 0.204, 0.75)
   }
-  const sub = () => b(0, 0.395, 0, 5.8, 0.79, 3.2, si, 0.026, 0.24)
-  const ox = () => b(0, 0.851, 0, 5.8, 0.122, 3.2, oxide, 0.009)
-  const bar = (width / 400) * 0.8
-  const line = (y, h, col, w = bar) => b(0, y + h * 0.5, 0, w, h, 3.2, col, 0.012, 0.21)
-  const field = (y, h, col) => {
-    for (let s of sides)
-      b(s * (1.45 + bar * 0.25), y + h * 0.5, 0, (5.8 - bar) / 2, h, 3.2, col, 0.01, 0.18)
-  }
-  const junctions = (f = 1, col = blue) => {
-    for (let s of sides)
-      b(
-        s * (1.26 + bar * 0.235),
-        0.8 - 0.195 * f,
-        0,
-        2.52 - bar * 0.47,
-        0.39 * f,
-        3.218,
-        col,
-        0.016,
-        0.26,
-      )
-  }
   const beam = (x1, y1, z1, x2, y2, z2, col = purple, r = 0.023) =>
     rod([x1, y1, z1], [x2, y2, z2], r, col, -1, r, 7)
-  const particles = (start, end, low, high, col, skip = false) => {
-    if (t < start || t > end) return
-    for (let i = 0; i < 42; i++) {
-      const x = sin(i * 53) * 2.69,
-        z = cos(i * 37) * 1.45,
-        y = mix(high, low, (t * 12 + i * 0.618) % 1)
-      if (skip && abs(x) < (id === 'isolate' ? 1.89 : bar * 0.53)) continue
-      rod([x, y, z], [x, y + 0.114, z], 0.031, col, -1, 0.019, 5)
-    }
-  }
   function lessonPackage(x, y, z, w) {
     b(x, y + 0.137 * w, z, w, 0.198 * w, w * 0.75, ink, 0.03 * w)
     c(x - w * 0.38, y + 0.24 * w, z - w * 0.28, w * 0.045, 0.012 * w, light)
@@ -200,89 +193,34 @@ export function mechanism(id, t, width = 400) {
         )
   }
   switch (id) {
-    case 'switch': {
-      const on = e(0.32, 0.55) - e(0.906, 0.98)
-      base()
-      P(1, sub)
-      P(2, () => junctions())
-      P(3, () => line(0.8, 0.112, oxide, 1.06))
-      P(4, () => {
-        line(0.913, 0.49, blend(poly, cyan, on), 1.01)
-        for (let x of [-1.72, 0, 1.72]) {
-          const h = x ? 1.016 : 0.411
-          b(x, 1.81 - h / 2, 0, 0.42, h, 0.6, steel, 0.023, 0.61)
-          b(x, 1.88, 0, 1.04, 0.17, 0.92, gold, 0.025, 0.65)
-        }
-      })
-      P(5, () => {
-        b(0, 0.753, 0, 0.85, 0.11, 3.222, blend(si, cyan, on))
-        if (on > 0.4)
-          for (let j = 0; j < 4; j++)
-            for (let i = 0; i < 10; i++)
-              c(
-                -2.18 + 4.36 * ((i / 10 + t * 2.7) % 1),
-                0.752,
-                1.624 + j * 0.005,
-                0.032,
-                0.048,
-                cyan,
-                -1,
-                0.032,
-                6,
-              )
-        glow(0.1, 0.78, 1.6, 1.1, cyan, on * 0.49)
-      })
-      break
-    }
-    case 'layout': {
-      base(6, 4)
-      P(1, () => b(0, 0.05, 0.26, 4.94, 0.1, 1.86, pcb, 0.025))
-      P(2, () => b(0, 0.18, 0.02, bar, 0.16, 3.82 * (0.1 + 0.9 * A), purple, 0.02))
-      P(3, () => {
-        for (let x of [-1.64, 0, 1.64])
-          b(x, 0.325, x ? 0.26 : -1.48, 0.45 * B, 0.38, 0.45 * B, gold, 0.018)
-      })
-      P(4, () => {
-        for (let x of [-1.64, 0, 1.64]) {
-          let l = x ? 1.73 : 2.8
-          b(
-            x ? x : (l * B) / 2,
-            0.554,
-            x ? 0.26 + (l * B) / 2 : -1.48,
-            x ? 0.55 : l * B,
-            0.15,
-            x ? l * B : 0.55,
-            blue,
-            0.015,
-          )
-        }
-        if (t > 0.67) b(-2.91 + 5.82 * C, 0.646, 0, 0.055, 0.03, 4.0, cyan, 0, -1)
-      })
-      break
-    }
     case 'mask': {
-      base(5.7, 4.1)
+      base(6.9, 3.56)
+      const k = 6.26 / coreWidth
       P(1, () => {
-        b(0, 0.24, 0, 5.3, 0.44, 3.86, glass, 0.06, 0.65)
-        for (let s of sides)
-          b(s * (1.325 + bar / 4), 0.51, 0, (5.3 - bar) / 2, 0.1 * (1 - B), 3.86, dark)
+        b(0, 0.25, 0, 6.63, 0.48, 3.15, glass, 0.038, 0.62)
+        for (const box of patterns[maskLayer]) stamp(m, box, 0.49, 0.083 * (1 - B), dark, 0.21, k)
       })
       P(2, () => {
-        let x = -2.54 + 5.08 * A,
-          z = 1.7 * sin(16 * PI * A)
-        c(0, 3.41, 0, 0.72, 1.14, white, 0.4)
-        c(0, 2.66, 0, 0.26, 0.59, metal, 0.65, 0.67)
-        if (t < 0.334 && abs(x) > bar / 2) {
-          beam(0, 2.44, 0, x, 0.586, z, blue)
-          glow(x, 0.6, z, 0.54, blue)
+        const x = 6.26 * (A - 0.5),
+          z = 1.24 * Math.sin(18 * PI * A)
+        c(0, 3.08, 0, 0.56, 0.88, white)
+        c(0, 2.34, 0, 0.204, 0.611, metal, 0.58, 0.47)
+        const protectedArea = byLayer[maskLayer].some(({ box: [a, b, X, Y] }) => {
+          const xx = x / k + coreWidth / 2,
+            yy = coreHeight / 2 - z / k
+          return xx >= a && xx < X && yy >= b && yy < Y
+        })
+        if (t < 1 / 3 && !protectedArea) {
+          beam(0, 2.045, 0, x, 0.616, z, blue)
+          glow(x, 0.619, z, 0.39, blue)
         }
       })
-      P(3, () => b(0, 0.523, 0, bar, 0.13, 3.86, ink, 0.016, 0.34))
+      P(3, () => pattern(m, maskLayer, 0.49, 0.096, ink, k))
       P(4, () => {
-        let x = -2.48 + 4.96 * C
-        b(x, 1.54, 0, 0.48, 0.37, 4.13, light, 0.034)
-        b(x, 1.33, 0, 0.21, 0.09, 3.96, dark)
-        if (t > 0.66) for (let s of sides) beam(x, 1.31, s * 1.75, x, 0.55, s * 1.75, cyan)
+        const x = -3.25 + 6.5 * C
+        b(x, 1.38, 0, 0.299, 0.27, 3.13, light, 0.026)
+        b(x, 1.22, 0, 0.16, 0.066, 2.83, metal)
+        if (t > 2 / 3) b(x, 0.91, 0, 0.042, 0.584, 2.73, cyan, 0, -2)
       })
       break
     }
@@ -535,87 +473,59 @@ export function mechanism(id, t, width = 400) {
         })
       break
     }
-    case 'isolate': {
-      base()
-      P(1, () => {
-        b(0, 0.26, 0, 5.8, 0.52, 3.2, si)
-        b(0, 0.86, 0, 3.78, 0.68, 3.2, si)
-      })
-      P(2, () => b(0, 1.2 + 0.11 * (1 - C), 0, 3.78, 0.22 * (1 - C), 3.2, gold, 0.015))
-      P(3, () => {
-        for (let s of sides) b(s * 2.395, 0.52 + 0.34 * (1 - B), 0, 1.01, 0.68 * (1 - B), 3.2, si)
-        particles(0.325, 0.665, 1.2 - B * 0.68, 2.9, cyan, true)
-      })
-      P(4, () => {
-        for (let s of sides) b(s * 2.395, 0.52 + 0.34 * C, 0, 1.01, 0.68 * C, 3.2, oxide)
-        b(0, 1.46, 0, 5.82, 0.24 * (e(0.69, 0.81) - e(0.82, 0.96)), 3.24, oxide)
-      })
-      break
-    }
-    case 'films': {
-      base()
-      P(1, () => b(0, 0.44 - 0.044 * A, 0, 5.8, 0.88 - 0.088 * A, 3.2, si))
-      P(2, () => {
-        particles(0.02, 0.41, 0.86, 2.4, cyan)
-        if (t < 0.45) glow(0, 1.16, 0, 2.15, amber, 0.31)
-      })
-      P(3, () => b(0, 0.88 - 0.03 * A, 0, 5.8, 0.122 * A, 3.2, oxide))
-      P(4, () => {
-        particles(0.61, 0.94, 0.92 + 0.49 * C, 2.74, purple)
-        line(0.912, 0.49 * C, poly, 5.8)
-      })
-      break
-    }
     case 'scan': {
       let { wafer: w, reticle: r, step, live, a, b: second } = exposure(t)
-      const z = 0.53 - step * 1.06 + 0.14 * (1 - A),
-        through = live && abs(r) > bar / 2,
+      if (options.detail) w = 0
+      const z = options.detail ? 0 : 0.53 - step * 1.06 + 0.14 * (1 - A),
+        through = live,
         pulse = 0.65 + 0.21 * sin(t * 61)
-      base(6.14, 4.9)
-      P(1, () => {
-        b(0, 6.07, 0, 3.81, 0.78, 1.88, white, 0.11, 0.21)
-        b(0, 5.61, 0, 2.95, 0.23, 1.39, dark, 0.042)
-        b(0, 5.45, 0, 0.31, 0.12, 1.17, purple, 0, -1)
-        for (let i = 0; i < 9; i++) b(0.58 + i * 0.116, 6.14, 0.95, 0.05, 0.26, 0.034, metal)
-        led(-1.29, 6.07, 0.96, 0.65, live ? purple : cyan)
-        if (live) {
-          b(0, 5.14, 0, 0.21, 0.54, 1.58, 0xc292ff, 0, -2)
-          for (let i = -3; i <= 3; i++) beam(0, 5.4, i * 0.26, 0, 4.84, i * 0.26, 0xd5aaff, 0.021)
-          glow(0, 5.27, 0.42, 1.25, purple, pulse)
-        }
-      })
-      P(2, () => {
-        b(r, 4.74, 0, 4.3, 0.141, 1.96, 0x5ecadd, 0.036, -2)
-        b(r, 4.831, 0, bar, 0.053, 1.78, ink, 0.012)
-        for (let s of sides) b(r + s * 1.91, 4.83, 0.73, 0.063, 0.044, 0.24, gold)
-      })
-      P(3, () => {
-        for (let s of sides) {
-          b(0, 4.51, s * 1.24, 8.72, 0.15, 0.17, steel, 0.036, 0.75)
-          b(r, 4.69, s * 1.12, 4.67, 0.3, 0.29, metal, 0.04, 0.55)
-          b(r + s * 2.23, 4.69, 0, 0.21, 0.26, 2.45, light, 0.04)
-          led(r + s * 1.86, 4.71, 1.275, 0.42)
-        }
-      })
-      P(4, () => {
-        for (let j = 0; j < 5; j++) {
-          let y = 4.06 - j * 0.48,
-            rad = [1.09, 0.91, 0.79, 0.87, 0.65][j]
-          c(0, y + 0.089, 0, rad, 0.19, steel, 0.83)
-          c(0, y - 0.047, 0, rad * 0.97, 0.092, dark, 0.57)
-          c(0, y - 0.172, 0, rad * 0.84, 0.181, through ? 0x8965f5 : glass, 0.79, rad * 0.76)
-        }
-        for (let s of sides) b(s * 1.019, 3.04, -0.44, 0.153, 2.45, 0.21, metal, 0.026)
-        if (through) {
-          for (let s of sides) {
-            beam(0, 4.61, s * 0.54, 0, 4.17, s * 0.75, purple, 0.044)
-            beam(0, 1.89, s * 0.41, 0, 0.86, s * 0.19, 0xb692ff, 0.036)
+      if (!options.detail) {
+        base(6.14, 4.9)
+        P(1, () => {
+          b(0, 6.07, 0, 3.81, 0.78, 1.88, white, 0.11, 0.21)
+          b(0, 5.61, 0, 2.95, 0.23, 1.39, dark, 0.042)
+          b(0, 5.45, 0, 0.31, 0.12, 1.17, purple, 0, -1)
+          for (let i = 0; i < 9; i++) b(0.58 + i * 0.116, 6.14, 0.95, 0.05, 0.26, 0.034, metal)
+          led(-1.29, 6.07, 0.96, 0.65, live ? purple : cyan)
+          if (live) {
+            b(0, 5.14, 0, 0.21, 0.54, 1.58, 0xc292ff, 0, -2)
+            for (let i = -3; i <= 3; i++) beam(0, 5.4, i * 0.26, 0, 4.84, i * 0.26, 0xd5aaff, 0.021)
+            glow(0, 5.27, 0.42, 1.25, purple, pulse)
           }
-          c(0, 1.31, 0, 0.143, 0.99, purple, -2, 0.431)
-          glow(0, 1.18, 0.27, 1.09, purple, pulse)
-          glow(0, 4.4, 0.42, 0.88, purple, 0.47)
-        }
-      })
+        })
+        P(2, () => {
+          b(r, 4.74, 0, 4.3, 0.141, 1.96, 0x5ecadd, 0.036, -2)
+          pattern(m, maskLayer, 4.817, 0.046, ink, 4 / coreWidth, r, 0, frame, true)
+          for (let s of sides) b(r + s * 1.91, 4.83, 0.73, 0.063, 0.044, 0.24, gold)
+        })
+        P(3, () => {
+          for (let s of sides) {
+            b(0, 4.51, s * 1.24, 8.72, 0.15, 0.17, steel, 0.036, 0.75)
+            b(r, 4.69, s * 1.12, 4.67, 0.3, 0.29, metal, 0.04, 0.55)
+            b(r + s * 2.23, 4.69, 0, 0.21, 0.26, 2.45, light, 0.04)
+            led(r + s * 1.86, 4.71, 1.275, 0.42)
+          }
+        })
+        P(4, () => {
+          for (let j = 0; j < 5; j++) {
+            let y = 4.06 - j * 0.48,
+              rad = [1.09, 0.91, 0.79, 0.87, 0.65][j]
+            c(0, y + 0.089, 0, rad, 0.19, steel, 0.83)
+            c(0, y - 0.047, 0, rad * 0.97, 0.092, dark, 0.57)
+            c(0, y - 0.172, 0, rad * 0.84, 0.181, through ? 0x8965f5 : glass, 0.79, rad * 0.76)
+          }
+          for (let s of sides) b(s * 1.019, 3.04, -0.44, 0.153, 2.45, 0.21, metal, 0.026)
+          if (through) {
+            for (let s of sides) {
+              beam(0, 4.61, s * 0.54, 0, 4.17, s * 0.75, purple, 0.044)
+              beam(0, 1.89, s * 0.41, 0, 0.86, s * 0.19, 0xb692ff, 0.036)
+            }
+            c(0, 1.31, 0, 0.143, 0.99, purple, -2, 0.431)
+            glow(0, 1.18, 0.27, 1.09, purple, pulse)
+            glow(0, 4.4, 0.42, 0.88, purple, 0.47)
+          }
+        })
+      }
       P(5, () => {
         for (let s of sides) b(0, 0.11, s * 1.51, 5.96, 0.17, 0.26, steel, 0.041, 0.7)
         b(w, 0.32, z, 4.16, 0.28, 3.98, metal, 0.064, 0.47)
@@ -627,153 +537,13 @@ export function mechanism(id, t, width = 400) {
         c(w, 0.789, z, 1.83, 0.074, resist, 0.54)
         for (let j = 0; j < 2; j++) {
           let f = j ? second : a
-          let from = j ? 0.5 - f : -0.5,
-            to = j ? 0.5 : f - 0.5
-          for (let [l, h] of [
-            [from, min(to, -bar / 8)],
-            [max(from, bar / 8), to],
-          ])
-            if (h > l)
-              b(w + (l + h) / 2, 0.84, z + (j ? 0.53 : -0.53), h - l, 0.019, 0.39, 0xaf6ad3)
+          if (f > 0) projectField(m, maskLayer, f, j === 1, w, z + (j ? 0.53 : -0.53))
           for (let s of sides)
             b(w + s * 0.51, 0.847, z + (j ? 0.53 : -0.53), 0.019, 0.024, 0.4, white)
         }
-        if (through) {
+        if (through && !options.detail) {
           b(0, 0.87, 0, 0.045, 0.029, 0.395, 0xffdaff, 0, -1)
           glow(0, 0.89, 0, 0.73, purple, 0.83)
-        }
-      })
-      break
-    }
-    case 'develop': {
-      base()
-      P(1, () => {
-        sub()
-        ox()
-        line(0.912, 0.49, poly, 5.8)
-      })
-      P(2, () => field(1.402, 0.39 * (1 - B), blend(0xb979ee, 0xd3bcff, A)))
-      P(3, () => line(1.402, 0.39, resist))
-      P(4, () => {
-        let h = e(0.31, 0.4) - e(0.71, 0.81)
-        b(0, 1.402 + h * 0.327, 0, 5.91, 0.655 * h, 3.29, 0x65dcff, 0, -2)
-        particles(0.307, 0.45, 1.86, 2.73, cyan)
-      })
-      break
-    }
-    case 'etch': {
-      base()
-      P(1, () => {
-        sub()
-        ox()
-      })
-      P(2, () => line(0.912, 0.49, poly))
-      P(3, () => field(0.912, 0.49 * (1 - B), poly))
-      P(4, () => line(1.402, (0.39 - 0.082 * B) * (1 - C), resist))
-      P(5, () => {
-        particles(0.04, 0.669, 1.413 - 0.49 * B, 2.97, 0xc09bff, true)
-        if (t < 0.67)
-          for (let s of sides) {
-            glow(1.58 * s, 2.41, 0, 1.18, purple, 0.43)
-            b(s * 1.62, 2.99, 0, 2.42, 0.06, 3, purple, 0, -2)
-          }
-      })
-      break
-    }
-    case 'implant': {
-      base()
-      P(1, sub)
-      P(2, () => {
-        ox()
-        line(0.912, 0.49, poly)
-      })
-      P(3, () => {
-        particles(0.02, 0.6, 0.64, 2.66, gold, true)
-        if (t < 0.59) particles(0.02, 0.59, 1.406, 2.66, gold)
-      })
-      P(4, () => junctions(e(0.17, 0.61), blend(0x2877b1, cyan, C)))
-      P(5, () => {
-        if (t > 0.62)
-          for (let x of [-2, -1, 0, 1, 2]) {
-            rod([x, 2.76, -1.64], [x, 2.76, 1.64], 0.109, blend(steel, amber, C), -0.1)
-            glow(x, 2.19, 0, 1.38, amber, 0.41 * C)
-          }
-      })
-      break
-    }
-    case 'contact': {
-      base()
-      P(1, () => {
-        sub()
-        ox()
-        junctions()
-        line(0.912, 0.49, poly)
-      })
-      P(2, () => {
-        b(0, 0.912 + 0.468 * A, -0.76, 5.81, 0.936 * A, 1.68, 0x72bccb, 0.012, -2)
-        b(0, 1.848 + 0.18 * C, -0.76, 5.8, 0.36 * C, 1.68, oxide, 0.01, -2)
-      })
-      P(3, () => {
-        for (let x of [-1.88, 0, 1.88]) {
-          let h = x ? 1.05 : 0.446
-          b(x, 1.848 - h + (h * B) / 2, 0, 0.45, h * B, 0.46, steel, 0.029, 0.75)
-        }
-      })
-      P(4, () => {
-        for (let x of [-1.88, 0, 1.88])
-          b(x, 1.848 + 0.18 * C, 0, 0.73, 0.36 * C, 3.22, 0xee8844, 0.012, 0.75)
-        b(
-          0,
-          2.21 + 0.113 * e(0.82, 0.947),
-          0,
-          5.8,
-          0.226 * e(0.82, 0.947),
-          3.22,
-          0xe4773a,
-          0.019,
-          0.61,
-        )
-      })
-      break
-    }
-    case 'cmp': {
-      base()
-      let y = 1.43 - 0.328 * B + 0.91 * (1 - A + C)
-      P(1, () => b(0, 0.507, 0, 5.8, 1.014, 3.2, oxide, 0.025))
-      P(2, () => {
-        for (let x of [-1.88, 0, 1.88]) b(x, 0.823, 0, 0.73, 0.419, 3.23, 0xec8947, 0.018, 0.67)
-      })
-      P(3, () => b(0, 1.031 + 0.164 * (1 - B), 0, 5.8, 0.328 * (1 - B), 3.2, 0xee8844, 0.011, 0.64))
-      P(4, () =>
-        local(0.34 * sin(t * 14), y, 0, 0, t * 15, 0, () => {
-          c(0, 0.089, 0, 2.8, 0.32, dark)
-          c(0, 0.334, 0, 2.64, 0.21, metal)
-          c(0, 0.68, 0, 0.59, 0.61, steel)
-          c(0, 0.45, 2.24, 0.123, 0.04, gold)
-        }),
-      )
-      break
-    }
-    case 'protect': {
-      base()
-      sub()
-      P(1, () => {
-        for (let x of [-1.81, 0, 1.81]) b(x, 0.863, 0, 0.46, 0.14, 2.93, 0xe6894a)
-      })
-      P(2, () => {
-        for (let x of [-1.81, 0, 1.81]) b(x, 0.951, 0.68, 1.24, 0.18, 1.22, steel, 0.013, 0.77)
-      })
-      P(3, () => {
-        b(0, 0.788 + 0.226 * B, -0.86, 5.82, 0.452 * B, 1.48, glass)
-        b(0, 0.788 + 0.226 * B, 1.53, 5.82, 0.452 * B, 0.149, glass)
-        for (let x of [-2.72, -0.905, 0.905, 2.72])
-          b(x, 0.788 + 0.226 * B, 0.665, abs(x) > 1 ? 0.38 : 0.422, 0.452 * B, 1.58, glass)
-      })
-      P(4, () => {
-        for (let x of [-1.81, 0, 1.81]) {
-          b(x, 1.046 + 0.098 * B * (1 - C), 0.665, 1.397, 0.196 * B * (1 - C), 1.58, glass)
-          if (t > 0.66)
-            for (let s of sides) b(x + 0.68 * s, 1.24, 0.665, 0.026, 0.021, 1.48, cyan, 0, -1)
         }
       })
       break
@@ -811,54 +581,9 @@ export function mechanism(id, t, width = 400) {
       })
       break
     }
-    case 'probe': {
-      const x = (1 - A) * 1.29,
-        y = 0.72 + 0.49 * (e(0.34, 0.426) - e(0.853, 0.98))
-      P(1, () => {
-        c(x, y - 0.375, 0, 2.54, 0.65, metal, 0.78)
-        c(x, y - 0.16, 0, 2.58, 0.091, cyan, -1)
-        c(x, y - 0.05, 0, 2.49, 0.13, steel, 0.78)
-      })
-      P(2, () => {
-        c(x, y + 0.054, 0, 2.4, 0.12, si)
-        for (let i = -2; i <= 2; i++)
-          for (let j = -2; j <= 2; j++)
-            if (i * i + j * j <= 6)
-              b(x + i * 0.81, y + 0.144, j * 0.79, 0.77, 0.06, 0.75, glass, 0.008)
-        for (let i = -1; i <= 1; i++)
-          b(x + i * 0.81, y + 0.21, 0.42, 0.39, 0.085, 0.39, gold, 0.018)
-      })
-      P(3, () => {
-        c(0, 2.8, 0, 2.19, 0.17, pcb)
-        c(0, 2.62, 0, 1.68, 0.2, dark)
-        for (let i = 0; i < 24; i++)
-          local(0, 2.914, 0, 0, (TAU * i) / 24, 0, () => b(0, 0, 1.61, 0.063, 0.034, 0.86, gold))
-      })
-      P(4, () => {
-        for (let i = -1; i <= 1; i++) {
-          let x = i * 0.81
-          pipe(
-            [
-              [x * 1.69, 2.56, 0.81],
-              [x, 1.74, 0.43],
-              [x, 1.46, 0.42],
-            ],
-            0.048,
-            steel,
-            0.82,
-          )
-          if (t > 0.426 && t < 0.853) glow(x, 1.47, 0.42, 0.49, cyan, 0.74)
-        }
-      })
-      P(5, () => {
-        c(0, 3.13, 0, 1.083, 0.49, metal)
-        b(0, 3.78, 0, 2.81, 0.88, 1.75, white, 0.11)
-        screen(0, 3.81, 0.937, 2.12, 0.56, 2)
-        led(1.26, 3.8, 0.891, 0.116, t > 0.68 ? cyan : gold)
-      })
-      break
-    }
     case 'sort': {
+      m.labels = []
+      m.sites = []
       const { total, fail } = bins(t),
         d = 0.74
       P(1, () => {
@@ -866,6 +591,7 @@ export function mechanism(id, t, width = 400) {
         c(-0.76, 0.854, 0, 2.8, 0.118, si)
       })
       dies.forEach(([x, z], i) => {
+        m.sites.push({ p: [x * d - 0.76, 1.04, z * d], index: i })
         let done = i < total,
           current = i === total
         P(current || (total === 37 && i === 36) ? 3 : 2, () => {
@@ -880,6 +606,12 @@ export function mechanism(id, t, width = 400) {
             0.024,
             0.32,
           )
+          if (i === (options.site ?? picked)) {
+            for (const sign of sides) {
+              b(x * d - 0.76 + sign * 0.329, 1.085, z * d, 0.032, 0.041, 0.681, white)
+              b(x * d - 0.76, 1.085, z * d + sign * 0.329, 0.681, 0.041, 0.032, white)
+            }
+          }
           if (current) {
             b(x * d - 0.76, 1.048, z * d, d * 0.82, 0.05, d * 0.82, white)
             glow(x * d - 0.76, 1.09, z * d, 0.82, cyan, 0.53)
@@ -922,90 +654,20 @@ export function mechanism(id, t, width = 400) {
         c(dx, h + 0.42, 0, 0.32, 0.927, metal)
         c(dx, h - 0.19, 0, 0.206, 0.32, steel, 0.44, 0.127)
         b(dx, y, 0, 0.534, 0.17, 0.534, pcb, 0.017)
-        b(dx, y + 0.091, 0, 0.43, 0.02, 0.43, blue)
+        miniature(m, dx, y + 0.116)
       })
       P(4, () => {
         b(2.53, 0.34, 0, 1.96, 0.23, 1.96, 0xcb7836, 0.051, 0.74)
         b(2.53, 0.47, 0, 0.89, 0.044, 0.89, steel)
         for (let s of sides)
-          for (let i = -1; i <= 1; i++) b(2.53 + i * 0.58, 0.38, 1.34 * s, 0.273, 0.11, 0.62, gold)
-      })
-      break
-    }
-    case 'bond': {
-      base(6, 3.8)
-      let x = -0.58 + 2.63 * e(0.39, 0.764),
-        y =
-          1.02 +
-          0.92 * (1 - A) +
-          1.08 * e(0.33, 0.457) -
-          1.68 * e(0.534, 0.802) +
-          0.72 * e(0.9, 0.994)
-      P(1, () => {
-        b(-1.22, 0.23, 0, 3.04, 0.42, 2.8, 0xbe6731, 0.045, 0.61)
-        b(-1.22, 0.68, 0, 2.47, 0.49, 2.24, si, 0.028)
-        for (let j = -1; j <= 1; j++) b(-0.58, 0.956, j * 0.72, 0.44, 0.062, 0.46, gold, 0.019)
-      })
-      P(2, () => {
-        c(x, y + 0.41, 0, 0.105, 0.77, white, 0.59, 0.32)
-        c(x, y + 1.04, 0, 0.32, 0.54, steel, 0.8)
-        c(x, y + 1.71, 0, 0.034, 0.82, gold)
-      })
-      P(3, () => {
-        let g = e(0.336, 0.461),
-          u = e(0.39, 0.764)
-        c(-0.58, 1.02 + 0.92 * (1 - A), 0, 0.116, 0.099, gold)
-        let p = []
-        for (let j = 0; j <= 18; j++) {
-          let a = j / 18
-          p.push([
-            -0.58 + 2.63 * u * a,
-            1.027 + (y - 1.02 - 0.72 * e(0.9, 0.994)) * a + g * 3.65 * u * a * (1 - a),
-            0,
-          ])
-        }
-        if (t > 0.328) pipe(p, 0.037, gold, 0.86, 8)
-      })
-      P(4, () => {
-        for (let j = -1; j <= 1; j++) b(2.27, 0.284, j * 0.72, 1.42, 0.215, 0.48, gold, 0.027, 0.81)
-      })
-      break
-    }
-    case 'mold': {
-      P(1, () => {
-        b(0, 0.45, 0, 3.03, 0.23, 2.66, 0xbd6b31, 0.043)
-        b(0, 0.787, 0, 2.27, 0.45, 1.96, si, 0.035)
-      })
-      for (let s of sides)
-        for (let i = -1; i <= 1; i++) {
-          P(2, () => {
-            b(s * 0.76, 1.035, i * 0.66, 0.27, 0.053, 0.29, gold)
-            pipe(
-              [
-                [s * 0.76, 1.055, i * 0.66],
-                [s * 1.02, 1.51, i * 0.66],
-                [s * 1.54, 1.399, i * 0.66],
-                [s * 1.96, 0.599, i * 0.66],
-              ],
-              0.032,
-              gold,
-            )
-          })
-          P(3, () => {
-            b(s * 2.37, 0.51, i * 0.66, 1.24, 0.16, 0.39, steel, 0.012, 0.77)
-            b(s * 2.99, 0.29, i * 0.66, 0.15, 0.56, 0.39, steel)
-            b(s * 3.17, 0.056, i * 0.66, 0.47, 0.115, 0.39, steel)
-          })
-        }
-      P(4, () => {
-        b(-2.42 * (1 - B), 0.939, 0, 4.84 * B, 1.792, 3.26, dark, 0.118, t < 0.702 ? -2 : 0.34)
-        if (C > 0.4) c(-1.84, 1.85, -1.04, 0.126, 0.02, white)
+          for (let i = -1; i <= 1; i++) b(2.53 + 1.34 * s, 0.38, i * 0.58, 0.62, 0.11, 0.273, gold)
       })
       break
     }
     case 'final': {
+      const passing = !options.fault
       const y = 2.4 - 1.39 * (A - C),
-        x = 1.97 * e(0.796, 0.981)
+        x = (passing ? 1 : -1) * 1.97 * e(0.796, 0.981)
       P(1, () => {
         c(x, y + 0.51, 0, 0.56, 0.41, metal)
         c(x, y + 1.18, 0, 0.29, 1.01, steel)
@@ -1026,8 +688,8 @@ export function mechanism(id, t, width = 400) {
         b(0, 0.47, 0, 6.02, 0.13, 4.63, pcb, 0.023)
         for (let i = 0; i < 12; i++)
           for (let s of sides) b(s * 2.23, 0.55, (i - 5.5) * 0.311, 0.89, 0.032, 0.071, gold)
-        led(0, 0.26, 2.419, 1.24, t > 0.61 ? cyan : gold)
-        if (t > 0.61) glow(0, 0.28, 2.4, 1.44, cyan, 0.58)
+        led(0, 0.26, 2.419, 1.24, t > 0.61 ? (passing ? cyan : amber) : gold)
+        if (t > 0.61) glow(0, 0.28, 2.4, 1.44, passing ? cyan : amber, 0.58)
       })
       break
     }
@@ -1051,55 +713,6 @@ export function mechanism(id, t, width = 400) {
       P(4, () => {
         screen(0, 2.548, -1.46, 3.9, 1.31, 2)
         led(0, 3.72, 1.968, 0.87, heat > 0.4 ? gold : cyan)
-      })
-      break
-    }
-    case 'system': {
-      let on = e(0.313, 0.395) - e(0.703, 0.766)
-      P(5, () => {
-        b(0, 0.18, 0, 7.53, 0.35, 4.5, pcb, 0.09, 0.27)
-        for (let path of [
-          [
-            [-3.44, 0.38, 1.37],
-            [0, 0.38, 1.37],
-            [0, 0.38, 0.75],
-          ],
-          [
-            [-3.42, 0.38, -1.34],
-            [-0.95, 0.38, -1.34],
-            [2.41, 0.38, -1.34],
-            [2.41, 0.38, 0.14],
-            [0.86, 0.38, 0.14],
-          ],
-          [
-            [0, 0.38, -0.75],
-            [0, 0.38, -0.996],
-            [-3.32, 0.38, -0.996],
-          ],
-        ])
-          pipe(path, 0.059, gold)
-        for (let s of sides) for (let a of [-3.41, 3.41]) c(a, 0.382, s * 1.91, 0.119, 0.04, steel)
-      })
-      P(1, () => {
-        b(-2.65, 0.669, 1.32, 1.29, 0.53, 0.83, dark, 0.06)
-        b(-2.97 + 0.64 * on, 1.01, 1.32, 0.46, 0.28, 0.63, blend(metal, cyan, on), 0.023)
-      })
-      P(2, () => chip(0, 0.401, 0, 1.65))
-      P(3, () => {
-        rod([-1.99, 0.63, -1.32], [-0.36, 0.63, -1.32], 0.284, 0xf6d698)
-        for (let i = 0; i < 4; i++)
-          rod(
-            [-1.79 + i * 0.36, 0.63, -1.32],
-            [-1.69 + i * 0.36, 0.63, -1.32],
-            0.289,
-            [amber, ink, amber, gold][i],
-          )
-      })
-      P(4, () => {
-        c(2.41, 0.67, 0.14, 0.69, 0.58, dark)
-        c(2.41, 1.164, 0.14, 0.561, 0.48, blend(0x2b6471, cyan, on), 0.3, 0.519)
-        c(2.41, 1.54, 0.14, 0.52, 0.28, blend(0x356677, cyan, on), 0.4, 0.23)
-        glow(2.41, 1.66, 0.18, 2.07, cyan, 0.92 * on)
       })
       break
     }

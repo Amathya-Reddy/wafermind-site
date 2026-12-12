@@ -1,4 +1,7 @@
-import { mountJourney, startLink, tabs, progress, guide } from './workbench.js'
+import { dieId, simulate, pins, results, testVectors } from './circuit.js'
+import { testIndex, pressed } from './process3d.js'
+import { layerNames, match } from './physical.js'
+import { mountJourney, startLink, progress, guide } from './workbench.js'
 import {
   Map,
   Route,
@@ -29,7 +32,7 @@ import {
 import { sectors, route, sources, moments } from './course.js'
 import { books } from './books.js'
 import { Renderer, clamp } from './render.js'
-import { mechanism, settings, bins, sweep, exposure, gateCD } from './models.js'
+import { mechanism, settings, bins, exposure, gateCD } from './models.js'
 const art = ['design', 'preparation', 'fabrication', 'testing', 'packaging', 'systems'].map(
   (sector) => new URL('./' + sector + '.webp', import.meta.url).href,
 )
@@ -64,18 +67,12 @@ const btn = (label, ic, id, cls = '', size = 18) =>
   `<button type="button" title="${label}" aria-label="${label}" class="icon ${cls}" id="${id}">${icon(ic, size)}</button>`
 const litho = ['load', 'coat', 'scan', 'develop', 'etch']
 let pathTour = false
-const displayTitle = (l) =>
-  l.id === 'switch'
-    ? 'Verilog & transistor switch'
-    : l.id === 'system'
-      ? 'Half-adder & switching a load'
-      : l.title
 const lessons = (s) => route.filter((x) => x.s === s),
   first = (s) => lessons(s)[0].id
 let current = null,
   step = 0,
   frame = 0,
-  gate = 400,
+  gate = 600,
   rate = 1,
   isTour = false,
   repeat = true,
@@ -116,7 +113,7 @@ function drawHeader(active) {
         [
           Focus,
           'Inspect a part',
-          'Open Major parts to return to 3D. Choose a part in the panel or click the model. The part lights up and the relevant motion repeats. Click it again to return to the full lesson.',
+          'Open Major parts and choose a component or click the model. The part lights up and the relevant motion repeats. Click it again to return to the full lesson.',
         ],
         [
           Play,
@@ -126,7 +123,7 @@ function drawHeader(active) {
         [
           BookOpen,
           'About the model',
-          'These are teaching models of a representative planar CMOS process with nMOS close-ups. Time and dimensions are compressed, some layers are displaced, and light, dopants and electrical results use false color. The reading list links to supporting material.',
+          'HA-01 combines real SKY130 HD cell polygons with educational routing and a representative planar process. The core lacks a production pad ring and sign-off. Mask targets precede optical correction. Time and dimensions are compressed, some layers are displaced, and light, dopants and electrical results use false color. The reading list links to supporting material.',
         ],
       ]
         .map(
@@ -172,7 +169,7 @@ function navigate() {
   step = route.findIndex((x) => x.id === lesson)
   const label =
     step >= 0
-      ? displayTitle(route[step])
+      ? route[step].title
       : page === 'flow'
         ? 'Process flow'
         : page === 'books'
@@ -202,7 +199,7 @@ function navigate() {
 function mapPage() {
   document.body.className = 'home'
   main.innerHTML = `<div class="map-page">
-  <div class="hero"><div><h1>Fab Atlas</h1><p>Explore six sectors in 3D or follow a CMOS half-adder from code to a working circuit.</p></div>
+  <div class="hero"><div><h1>Fab Atlas</h1><p>Follow one CMOS half-adder through all 27 processes in 3D.</p></div>
   <div class="launch">${startLink()}<a class="primary" href="#tour/switch">${icon(Play, 16, true)}Start guided tour</a></div></div>
   <div class="journey-intro"><b>One Circuit, One Journey</b> <span>From Verilog to Silicon to Systems</span></div>
   <div class="map-space"><div id="world">
@@ -342,7 +339,7 @@ function flow() {
    .join('')}</div></article>`
 }
 const link = (l) =>
-  `<a class="lesson-link ${current && route[step] === l ? 'active' : ''}" href="#${current && pathTour && litho.includes(l.id) ? 'litho' : current && isTour ? 'tour' : 'lab'}/${l.id}"><span>${num(route.indexOf(l) + 1)}</span>${displayTitle(l)}<small>${l.time}s</small>${icon(ChevronRight, 15)}</a>`
+  `<a class="lesson-link ${current && route[step] === l ? 'active' : ''}" href="#${current && pathTour && litho.includes(l.id) ? 'litho' : current && isTour ? 'tour' : 'lab'}/${l.id}"><span>${num(route.indexOf(l) + 1)}</span>${l.title}<small>${l.time}s</small>${icon(ChevronRight, 15)}</a>`
 function library() {
   const [name, , ids, refs] = sectors[reading]
   main.innerHTML = `<article class="sub"><div class="hero"><div><h1>Reading list</h1><p>Explore sources by sector from the <em>From Silicon to Systems</em> catalogue.</p></div></div>
@@ -373,32 +370,31 @@ function lab() {
  <div class="breadcrumbs"><a href="#map">${icon(ArrowLeft, 16)}<span>Fab map</span></a>${icon(ChevronRight, 14)}
  <button id="choose">${sectors[s][0]}${icon(ChevronDown, 16)}</button>
  <span class="count">${num(pathTour ? pos + 1 : idx + 1)} / ${num(pathTour ? path.length : list.length)}</span>
- <span class="where">${displayTitle(l)}</span>
+ <span class="where">${l.title}</span>
  <div class="advance">${previous ? `<a class="icon" title="Previous process" aria-label="Previous process" href="#${mode}/${previous.id}">${icon(ChevronLeft, 20)}</a>` : ''}
- <a class="primary" href="${last ? '#map' : '#' + mode + '/' + next.id}">${last ? 'Finish' : 'Next<span> · ' + displayTitle(next) + '</span>'}${icon(ArrowRight, 16)}</a></div></div>
+ <a class="primary" href="${last ? '#map' : '#' + mode + '/' + next.id}">${last ? 'Finish' : 'Next<span> · ' + next.title + '</span>'}${icon(ArrowRight, 16)}</a></div></div>
  ${progress(step, mode)}
  <div class="stage">
  <div class="circuit-io"></div>
  <section class="viewer">
- ${tabs(l)}
- <div class="bench" tabindex="0" aria-label="Interactive half-adder"></div>
  <div class="view"><div class="scene"><canvas aria-label="3D simulation of ${l.title}" tabindex="0"></canvas></div>
  <div class="vtitle"><small>${pathTour ? 'LITHOGRAPHY TOUR' : isTour ? 'GUIDED TOUR' : 'SECTOR ' + num(s + 1)} &nbsp; / &nbsp; ${sectors[s][0].toUpperCase()}</small><h1>${l.title}</h1></div>
  <div class="cam">${btn('Zoom in', Plus, 'zin')}${btn('Zoom out', Minus, 'zout')}${btn('Reset view', Scan, 'reset')}${btn('Expand viewer', Maximize, 'full')}</div>
  <div class="rotate">${icon(Orbit, 15)}Drag to orbit</div><div class="metric"></div>
  </div>
+ <div class="instruments"></div>
  <div class="caption"><div id="phase"></div><p id="narrative"></p></div>
  <div class="playbar">
  <div class="seek"><div id="span"></div><div id="played"></div><i></i><i></i><input aria-label="Simulation time" type="range" min="0" max="${l.time}" value="0" step=".01"></div>
  <div class="buttons">${btn('Back 5 seconds', RotateCcw, 'back')}${btn('Pause', Pause, 'play', '', 19)}${btn('Forward 5 seconds', RotateCw, 'forward')}<span class="clock"></span>
  <div class="right"><button id="speed" title="Playback speed">1×</button>${btn('Loop lesson', Repeat, 'loop')}${btn('Lesson phases', ListTree, 'phases')}</div></div>
  </div></section>
- <aside class="inspector">${guide(l, next, last ? '#map' : '#' + mode + '/' + next.id)}
- <div class="parts-body"><div class="ihead"><div><h2>${icon(Box, 19)} Major parts</h2><p>${l.what}</p></div></div>
+ <aside class="inspector"><details class="equipment"><summary>${icon(Box, 17)} Major parts · ${l.parts.length}${icon(ChevronDown, 15)}</summary>
+ <div class="parts-body"><div class="ihead"><div><p>${l.what}</p></div></div>
  <div id="parts">${l.parts.map(([p, description], i) => `<button class="part" aria-expanded="false"><span class="partname"><small>${num(i + 1)}</small>${p}${icon(Plus, 15)}</span><span class="detail">${description}</span></button>`).join('')}</div>
- ${['layout', 'mask', 'scan', 'develop', 'etch', 'implant', 'contact'].includes(l.id) ? `<div class="example"><small>GATE PATTERN &nbsp; · &nbsp; 4× REDUCTION</small><label>Mask line <select id="width">${[400, 600, 800].map((w) => `<option ${w === gate ? 'selected' : ''} value="${w}">${w} nm</option>`).join('')}</select></label><div id="demo"></div><p>Ideal image width. Focus, dose and processing affect the printed result.</p></div>` : ''}
+ ${['layout', 'mask', 'scan', 'develop', 'etch', 'implant', 'contact'].includes(l.id) ? `<div class="example"><small>4× OPTICS EXERCISE</small><label>Mask line <select id="width">${[400, 600, 800].map((w) => `<option ${w === gate ? 'selected' : ''} value="${w}">${w} nm</option>`).join('')}</select></label><div id="demo"></div><p>Compare ideal widths. The core keeps its 600 nm mask target and 150 nm gate. Focus and dose affect real prints.</p></div>` : ''}
  ${l.id === 'load' ? `<div class="example shortcuts"><small>LITHOGRAPHY PATH</small><p>Follow a wafer with a prepared gate film through the linked track and scanner.</p>${!pathTour ? '<a class="follow" href="#litho/load">' + icon(Play, 13, true) + 'Play all five steps</a>' : ''}${['coat', 'scan', 'develop', 'etch'].map((id) => `<a href="#lab/${id}">${route.find((q) => q.id === id).title}${icon(ArrowRight, 15)}</a>`).join('')}</div>` : ''}
- </div><div class="ifoot"><a href="#books/${s}">${icon(BookOpen, 16)} Sector reading${icon(ArrowUpRight, 15)}</a><span>Teaching model · Dimensions exaggerated</span></div>
+ </div></details>${guide(l, next, last ? '#map' : '#' + mode + '/' + next.id)}<div class="ifoot"><a href="#books/${s}">${icon(BookOpen, 16)} Sector reading${icon(ArrowUpRight, 15)}</a><span>Teaching model · Dimensions exaggerated</span></div>
  </aside></div>
  </div>`
   const canvas = $('canvas'),
@@ -429,7 +425,13 @@ function lab() {
     update()
   }
   const choose = (i) => {
-    if (i) journeyUI.parts()
+    if (i) {
+      if (journeyUI.state.detail || journeyUI.state.cut) {
+        reset()
+        journeyUI.reset()
+      }
+      journeyUI.parts()
+    }
     if (!d.focus) d.prevRepeat = repeat
     d.focus = d.focus === i ? 0 : i
     ;[d.lo, d.hi] = moments[l.id]?.[d.focus] || [0, 1]
@@ -492,7 +494,10 @@ function lab() {
     $('#width').onchange = change
     change()
   }
-  $('#reset').onclick = reset
+  $('#reset').onclick = () => {
+    reset()
+    journeyUI.reset()
+  }
   $('#zin').onclick = () => zoom(d.zoom * 1.16)
   $('#zout').onclick = () => zoom(d.zoom / 1.16)
   $('#full').onclick = () => {
@@ -533,23 +538,20 @@ function lab() {
     rate = rate === 1 ? 1.5 : rate === 1.5 ? 2 : rate === 2 ? 0.25 : rate === 0.25 ? 0.5 : 1
     update()
   }
-  let resume3D = true
   const journeyUI = mountJourney({
     l,
-    tour: isTour,
-    getWidth: () => gate,
-    signal: abort.signal,
-    show3D: (visible) => {
-      if (visible === !d.exploring) return
-      if (!visible) {
-        if (d.focus) choose(0)
-        resume3D = d.playing
-        d.playing = false
-      } else d.playing = resume3D
-      d.exploring = !visible
-      update()
+    d,
+    seek,
+    reset,
+    update,
+    clearFocus: () => {
+      if (d.focus) choose(0)
     },
+    signal: abort.signal,
   })
+  $('.equipment').ontoggle = () => {
+    if (!$('.equipment').open && d.focus) choose(0)
+  }
   const pointers = new globalThis.Map()
   let moved = 0,
     spread = 0,
@@ -590,7 +592,13 @@ function lab() {
           ((e.clientX - r.left) * canvas.width) / r.width,
           ((e.clientY - r.top) * canvas.height) / r.height,
         )
-      choose(id)
+      const hit = ren.actionAt(
+        ((e.clientX - r.left) * canvas.width) / r.width,
+        ((e.clientY - r.top) * canvas.height) / r.height,
+        id,
+      )
+      if (hit) journeyUI.action(...hit)
+      else choose(id)
     }
     pointers.delete(e.pointerId)
   }
@@ -610,7 +618,7 @@ function lab() {
   function tick(now) {
     if (d !== current) return
     if (!d.last) d.last = now
-    if (!d.exploring && (d.playing || d.dirty) && canvas.width && canvas.height) {
+    if ((d.playing || d.dirty) && canvas.width && canvas.height) {
       if (d.playing && !document.hidden && !dialog.open) {
         d.t += (Math.min(0.18, (now - d.last) / 1000) * rate) / l.time
         if (d.t >= d.hi) {
@@ -626,7 +634,10 @@ function lab() {
       }
       const t = d.t
       const scale = (Math.min(canvas.width, canvas.height * 1.26) / d.size) * d.zoom
-      ren.draw(mechanism(l.id, t, gate), {
+      journeyUI.paint(t)
+      const state = journeyUI.state
+      const model = mechanism(l.id, t, 600, state)
+      ren.draw(model, {
         yaw: d.yaw,
         pitch: d.pitch,
         scale,
@@ -658,47 +669,55 @@ function lab() {
       let label = ''
       if (l.id === 'dice')
         label = t < 0.49 ? 'D19 · Center die' : t < 0.84 ? 'D19 · Pick' : 'D19 · Die attach'
-      if (l.id === 'bond') label = 'D19 · SUM pad → lead 5'
+      if (l.id === 'switch' || l.id === 'system') {
+        const n = simulate(state.A, state.B)
+        label =
+          l.id === 'system'
+            ? 'D19 · ' + n.CARRY + n.SUM + '₂ · Illustrative pins'
+            : 'HA-01 · 4 NAND + 1 INV'
+      }
+      if (l.id === 'layout')
+        label =
+          t < 0.86
+            ? 'HA-01 · 7.82 × 2.72 µm'
+            : match
+              ? '18 MOS · Connectivity match'
+              : 'Check connections'
+      if (l.id === 'mask') label = layerNames[state.maskLayer] + ' · 4× design target'
+      if (l.id === 'bond') {
+        const k = [4, 0, 1, 2, 3, 5][Math.min(5, Math.floor(6 * t))]
+        label = 'D19 · ' + pins[k] + ' → lead ' + (k + 1)
+      }
+      if (l.id === 'implant' && state.cut) label = 'U1 · Virtual section · 4 devices'
       if (l.id === 'mold') label = 'D19 · Six leads'
-      if (l.id === 'final') label = t < 0.61 ? 'D19 · Socket test' : 'D19 · Pass'
+      if (l.id === 'probe' || l.id === 'final') {
+        const probe = l.id === 'probe'
+        const rows = probe ? results[state.site] : testVectors(state.fault ? 'CARRY' : null)
+        const k = probe ? testIndex(t) : Math.min(3, Math.max(0, Math.floor((t - 0.34) / 0.075)))
+        const { A, B, measured: n } = rows[k]
+        const contact = probe ? pressed(t) : t >= 0.32 && t < 0.69
+        label =
+          (probe ? dieId(state.site) : 'D19') +
+          ' · ' +
+          (contact
+            ? 'AB ' + A + B + ' → SUM ' + n.SUM + ' · CARRY ' + n.CARRY
+            : t < 0.31
+              ? 'Aligning'
+              : rows.every((r) => r.pass)
+                ? '4/4 pass'
+                : 'Failed screen')
+      }
       if (l.id === 'sort') {
         let { total, passed } = bins(t)
-        label = `${passed}/${total} pass · ${total ? ((100 * passed) / total).toFixed(1) : '—'}% yield`
+        label = `${dieId(state.site)} · ${passed}/${total} pass · ${total ? ((100 * passed) / total).toFixed(1) : '—'}% yield`
       }
       if (l.id === 'scan') {
-        const { reticle, live } = exposure(t),
-          blocked = live && Math.abs(reticle) < gate / 1000
+        const { live } = exposure(t)
         label =
           '193 nm · ' +
-          (blocked
-            ? 'Bar blocks slit'
-            : live
-              ? 'Exposing'
-              : t < 1 / 3
-                ? 'Alignment'
-                : 'Light off') +
-          ' · ' +
-          gateCD(gate) +
-          ' nm image'
-        $('#demo').style.setProperty('--slit', 50 - reticle * 23 + '%')
-        $('#demo').style.setProperty('--image', 50 + reticle * 23 + '%')
-        $('#demo').classList.toggle('live', live)
-        $('#demo').classList.toggle('blocked', blocked)
+          (live ? 'Exposing' : t < 1 / 3 ? 'Aligning' : 'Light off') +
+          ' · 150 nm gates'
       }
-      if (l.id === 'probe') {
-        let { vg, ma } = sweep(t)
-        label =
-          t < 0.424
-            ? 'Waiting for contact'
-            : t < 0.84
-              ? `VGS ${vg.toFixed(1)} V · ID ${ma.toFixed(2)} mA`
-              : 'Pass · Example data'
-      }
-      if (l.id === 'system' || l.id === 'switch')
-        label =
-          t > (l.id === 'switch' ? 0.48 : 0.36) && t < (l.id === 'switch' ? 0.95 : 0.74)
-            ? 'Gate high · ON'
-            : 'Gate low · OFF'
       if (d.focus) label = '●  ' + l.parts[d.focus - 1][0]
       if (metric.textContent !== label) metric.textContent = label
       d.dirty = false
@@ -715,7 +734,6 @@ document.addEventListener('keydown', (e) => {
     else if (current.focus) all('.part')[current.focus - 1].click()
     else location.hash = 'map'
   }
-  if (current.exploring) return
   if (e.code === 'Space' && !e.target.matches('button:not(#play),a')) {
     e.preventDefault()
     $('#play').click()

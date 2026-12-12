@@ -122,7 +122,11 @@ export class Model {
   cylinder(x, y, z, r, h, c, k = 0.4, rt = r, n = this.detail ? 64 : 36) {
     if (h <= 0 || r <= 0) return
     const ring = (Y, R) =>
-      Array.from({ length: n }, (_, i) => [x + R * cos((TAU * i) / n), Y, z + R * sin((TAU * i) / n)])
+      Array.from({ length: n }, (_, i) => [
+        x + R * cos((TAU * i) / n),
+        Y,
+        z + R * sin((TAU * i) / n),
+      ])
     this.loft([ring(y - h / 2, r), ring(y + h / 2, max(rt, 0.001))], c, k)
   }
   rod(a, b, r, c, k = 0.45, r2 = r, n = 12) {
@@ -229,7 +233,16 @@ export class Renderer {
   }
   draw(
     model,
-    { yaw = 0.55, pitch = 0.5, scale = 70, center = 1, focus = 0, hq = false, panX = 0, panY = 0 } = {},
+    {
+      yaw = 0.55,
+      pitch = 0.5,
+      scale = 70,
+      center = 1,
+      focus = 0,
+      hq = false,
+      panX = 0,
+      panY = 0,
+    } = {},
   ) {
     const { width: w, height: h } = this.el,
       ctx = this.ctx
@@ -278,7 +291,10 @@ export class Renderer {
       const f = focus && ids[p] === focus
       if (
         f &&
-        (ids[p - 1] !== focus || ids[p + 1] !== focus || ids[p + w] !== focus || ids[p - w] !== focus)
+        (ids[p - 1] !== focus ||
+          ids[p + 1] !== focus ||
+          ids[p + w] !== focus ||
+          ids[p - w] !== focus)
       ) {
         pixels[p] = 0xffeaff94
         continue
@@ -317,6 +333,58 @@ export class Renderer {
       ctx.fillRect(x - R, y - R, R * 2, R * 2)
     }
     ctx.restore()
+    this.buttons = []
+    this.sites = (model.sites || []).map((site) => ({ ...site, p: project(site.p) }))
+    this.pickRadius = 0.45 * scale
+    if (model.labels?.length) {
+      ctx.save()
+      const ratio = w / (this.el.clientWidth || w)
+      const fs = ratio * Math.max(9, Math.min(13, w / ratio / 48, h / ratio / 25))
+      ctx.font = '500 ' + fs + 'px Plex, monospace'
+      ctx.textBaseline = 'middle'
+      ctx.textAlign = 'center'
+      const occupied = []
+      for (const { p, text, color, action, id } of model.labels) {
+        const [x, y] = project(p)
+        const dx = ctx.measureText(text).width / 2 + fs * 0.41,
+          dy = fs * 0.76
+        if (action) this.buttons.push({ x, y, dx, dy, id, action })
+        if (focus && id !== focus) continue
+        if (occupied.some((r) => Math.abs(x - r.x) < r.dx + dx && Math.abs(y - r.y) < 2 * dy))
+          continue
+        occupied.push({ x, y, dx })
+        ctx.fillStyle = 'rgba(5,14,26,.89)'
+        ctx.beginPath()
+        ctx.roundRect(x - dx, y - dy, 2 * dx, 2 * dy, fs * 0.36)
+        ctx.fill()
+        ctx.fillStyle = '#' + color.toString(16).padStart(6, '0')
+        if (action) {
+          ctx.strokeStyle = ctx.fillStyle
+          ctx.lineWidth = ratio
+          ctx.stroke()
+        }
+        ctx.fillText(text, x, y + 0.4 * ratio)
+      }
+      ctx.restore()
+    }
+  }
+  actionAt(x, y, id) {
+    const nearest = (points) =>
+      points
+        .map((item) => [Math.hypot(item.p[0] - x, item.p[1] - y), item])
+        .sort((a, b) => a[0] - b[0])[0]
+    const site = nearest(this.sites)
+    if (site && site[0] < this.pickRadius) return ['site', site[1].index]
+    const button = nearest(this.buttons.map((b) => ({ ...b, p: [b.x, b.y] })))
+    if (button) {
+      const [d, b] = button
+      if (
+        (b.id === id && d < 1.55 * this.pickRadius) ||
+        (Math.abs(x - b.x) < b.dx && Math.abs(y - b.y) < b.dy)
+      )
+        return ['bit', b.action]
+    }
+    return null
   }
   pick(x, y) {
     return this.ids?.[Math.floor(x) + Math.floor(y) * this.w] || 0

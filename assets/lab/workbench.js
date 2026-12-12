@@ -6,61 +6,32 @@ import {
   vectors,
   results,
   dieId,
-  dies,
   faultAt,
-  failed,
   picked,
   bins,
   testVectors,
 } from './circuit.js'
-import {
-  gates,
-  transistor,
-  layout,
-  section,
-  mask,
-  packageView,
-  board,
-  signals,
-  routes,
-  probeCard,
-} from './diagrams.js'
+import { gates, transistor, packageView, board } from './diagrams.js'
+import { byLayer, width, height, layerNames, match, extracted, placed } from './physical.js'
+import { stream } from './gds.js'
+import { testIndex, vectorTime, pressed } from './process3d.js'
 import { journey } from './journey.js'
 import { route, sectors } from './course.js'
 
 const number = (i) => String(i).padStart(2, '0')
 const names = ['Design', 'Wafer prep', 'Fabrication', 'Wafer test', 'Packaging', 'Systems']
-const modes = {
-  switch: ['Verilog', 'Logic gates', 'CMOS'],
-  layout: ['Layout', 'Routes', 'Verify', 'CMOS'],
-  mask: ['Reticle', 'Layout'],
-  contact: ['Cross-section', 'Routes'],
-  cmp: ['Cross-section', 'Routes'],
-  protect: ['Cross-section', 'Routes'],
-  inspect: ['Cross-section', 'Routes'],
-  probe: ['Probe card', 'Die map'],
-  sort: ['Die map', 'Probe card'],
-  dice: ['Die attach'],
-  bond: ['Wire map'],
-  mold: ['Pinout'],
-  final: ['Socket test', 'Pinout'],
-  stress: ['Pinout'],
-  system: ['Breadboard', 'Pinout', 'Verilog'],
-}
-const choices = (l) =>
-  modes[l.id] || [l.s === 1 || ['load', 'clean'].includes(l.id) ? 'Silicon' : 'Cross-section']
-const autoOpen = ['switch', 'layout', 'probe', 'sort', 'final', 'system']
 const state = {
   A: 0,
   B: 1,
   cell: 0,
-  trace: 2,
-  after: 1,
-  level: 2,
+  trace: '',
+  spread: false,
+  maskLayer: 'gate',
+  detail: false,
   pin: 4,
   site: picked,
   fault: false,
-  touch: 1,
+
   last: '',
 }
 try {
@@ -107,21 +78,13 @@ const cellBar = () =>
   )
 const title = (tag, h) => `<small>${tag}</small><h2>${h}</h2>`
 function io(l, n) {
-  return `<div class="io"><div><b>1-bit half-adder</b><small>${l.id === 'system' ? 'D19 · BOARD' : 'LOGIC PREVIEW'}</small></div>
+  return `<div class="io"><div><b>HA-01 · Half-adder</b><small>${l.id === 'system' ? 'D19 · LIVE' : l.s === 1 ? 'DESIGN ONLY' : 'LOGIC PREVIEW'}</small></div>
   <div class="signals">${bit('A', n)}${bit('B', n)}<span aria-hidden="true">→</span>${['SUM', 'CARRY'].map((k) => `<span class="out-${n[k]}">${k} <b>${n[k]}</b></span>`).join('')}</div>
   <span class="sr-only" aria-live="polite">A ${n.A} plus B ${n.B}. SUM ${n.SUM}, CARRY ${n.CARRY}.</span></div>`
 }
-export function tabs(l) {
-  return `<div class="lenses" aria-label="Lesson views">${choices(l)
-    .map((name) => choice('lens', name, name, false))
-    .join(
-      '',
-    )}${choice('lens', '3D', `3D ${['switch', 'system'].includes(l.id) ? 'switch' : l.id === 'probe' ? 'test key' : 'process'}`, false)}</div>`
-}
 export function guide(l, next, href) {
   const j = journey[l.id]
-  return `<div class="panels">${choice('panel', 0, 'Our circuit', true)}${choice('panel', 1, 'Major parts · ' + l.parts.length, false)}</div>
-    <div class="story"><small>${j.stage.toUpperCase()}</small><p>${j.action}</p><div class="inset"></div>
+  return `<div class="story"><small>${j.stage.toUpperCase()}</small><p>${j.action}</p><div class="evidence"></div>
     <dl>${[
       ['What enters', j.input],
       ['Why it matters', j.why],
@@ -133,7 +96,7 @@ export function guide(l, next, href) {
     <a class="continue" href="${href}"><small>${next ? 'UP NEXT' : 'JOURNEY COMPLETE'} →</small><b>${next ? next.title : 'Back to Fab Atlas'}</b>${next ? `<p>${journey[next.id].action}</p>` : ''}</a></div>`
 }
 function truth(n, rows, measuring = false) {
-  return `<div class="matrix" aria-label="Half-adder truth table"><div><span>A</span><span>B</span><span>${measuring ? 'Expected' : 'SUM'}</span><span>${measuring ? 'Observed' : 'CARRY'}</span>${measuring ? '<span>Test</span>' : ''}</div>
+  return `<div class="matrix${measuring ? ' measured-grid' : ''}" aria-label="Half-adder truth table"><div><span>A</span><span>B</span><span>${measuring ? 'Expected' : 'SUM'}</span><span>${measuring ? 'Observed' : 'CARRY'}</span>${measuring ? '<span>Test</span>' : ''}</div>
   ${rows.map(({ A, B, expected: e, measured: m, pass }, i) => choice('vector', i, `<span>${A}</span><span>${B}</span>${measuring ? `<span>${e.SUM} ${e.CARRY}</span><span>${m.SUM} ${m.CARRY}</span><span class="${pass ? 'pass' : 'fail'}">${pass ? 'Pass' : 'Fail'}</span>` : `<span>${e.SUM}</span><span>${e.CARRY}</span>`}`, A === n.A && B === n.B)).join('')}</div>`
 }
 function code(n) {
@@ -145,7 +108,7 @@ function code(n) {
         `<span><i>${i + 1}</i>${line.replace(/\b(module|endmodule|input|output|assign|wire)\b/g, '<b>$1</b>').replace(/(SUM|CARRY)/g, '<em>$1</em>')}</span>`,
     )
     .join('')
-  return `${title('01  /  VERILOG SIMULATION', 'One Circuit, One Journey')}<p>From Verilog to Silicon to Systems</p>
+  return `
     <div class="pair"><section class="code"><div>half_adder.v</div><pre><code>${source}</code></pre></section>
     <section>${truth(n, testVectors())}<p class="hint">Select an input pair to simulate it.</p></section></div>
     <div class="readout">${n.A} + ${n.B} = <b>${n.CARRY}${n.SUM}₂</b> <span>CARRY · SUM</span></div>
@@ -184,101 +147,6 @@ function mos(n) {
           : 'The complementary pair inverts N to drive CARRY.') +
         ' Body ties and I/O circuitry are omitted.',
     )
-  )
-}
-function floorplan(width) {
-  const c = cells[state.cell]
-  return (
-    title('PHYSICAL DESIGN   /   TOP VIEW', c.name + '   ·   ' + c.out + ' cell') +
-    cellBar() +
-    layout(c, state.level, width) +
-    choicesRow('layer', ['Active', '+ Gates', '+ Contacts & metal'], state.level) +
-    explain(
-      [
-        'The upper active strip sits in an n-well for pMOS. The lower strip is in p-type silicon for nMOS.',
-        'A vertical gate crosses two active strips, defining a complementary pair. Mint marks the first input.',
-        'Squares mark contacts. White metal joins the drains. Matching net names connect on upper layers.',
-      ][state.level] +
-        ' Each view isolates one cell. Well taps, higher routes and exact design rules are omitted.',
-    )
-  )
-}
-function waferMap() {
-  const { total, passed } = bins(1)
-  return `<div><div class="wafer-map">${dies.map(([x, y], i) => choice('site', i, number(i + 1), state.site === i, `class="${failed.includes(i) ? 'bad' : ''}" style="grid-area:${y + 4}/${x + 4}" aria-label="${dieId(i)} ${failed.includes(i) ? 'fail' : 'pass'}"`)).join('')}</div><p class="hint"><b class="pass">${passed} pass</b> · <b class="fail">${total - passed} fail</b> · ${((100 * passed) / total).toFixed(1)}% yield</p></div>`
-}
-function wiring(l) {
-  const k = signals[state.trace]
-  const driver = cells.find((c) => c.out === k)
-  const destinations = cells.filter((c) => c.a === k || c.b === k).map((c) => c.name)
-  const source = driver ? driver.name : k + ' pad',
-    end = destinations.length ? destinations.join(', ') : k + ' pad'
-  return (
-    title(
-      'SIGNAL ROUTING   /   ' +
-        (l.id === 'layout' || l.id === 'contact' ? 'DESIGN TARGET' : 'FINISHED CONNECTIONS'),
-      k + '  ·  ' + source + ' → ' + end,
-    ) +
-    choicesRow('trace', signals, state.trace) +
-    routes(k) +
-    explain(
-      'Trace a signal between pads and cells. Horizontal and vertical wires cross on different levels. A filled dot connects them through a via. Supply rails and pad circuits are omitted.',
-    )
-  )
-}
-function tests(view, n) {
-  const verify = view === 'Verify',
-    socket = view === 'Socket test',
-    site = socket ? picked : state.site
-  const fault = verify ? null : socket ? (state.fault ? 'CARRY' : null) : faultAt(site)
-  const rows = socket || verify ? testVectors(fault) : results[site],
-    m = rows[n.A * 2 + n.B].measured
-  const passed = rows.filter((r) => r.pass).length
-  const key = verify ? 'Netlist' : dieId(site)
-  const tag = verify
-    ? 'DESIGN CHECK   /   ALL INPUTS'
-    : socket
-      ? 'PACKAGE   /   ILLUSTRATIVE PINOUT'
-      : 'WAFER   /   SIMULATED MEASUREMENTS'
-  const lifted = view === 'Probe card' && !state.touch
-  const table = lifted
-    ? '<section><h3>Probes lifted</h3><p>The pads are disconnected. Lower the card to apply the four input pairs.</p></section>'
-    : `<section>${truth(n, rows, true)}<p class="hint">Output order &nbsp; SUM · CARRY</p></section>`
-  let left = '',
-    help = ''
-  if (verify) {
-    left = gates(n)
-    help =
-      'Select a row. The reference XOR and AND results are compared with paths through the 18 simulated transistors. Functional agreement is one check. Physical verification also checks geometry and extracted connectivity.'
-  } else if (socket) {
-    left = packageView(3, 'final')
-    help =
-      'Supply pins 6 and 3. Drive A and B on pins 1 and 2. Read SUM on 5 and CARRY on 4. A simulated stuck-low output shows how even a single wrong bit fails the screen.'
-  } else if (view === 'Probe card') {
-    left =
-      '<section>' +
-      probeCard(key, m, state.touch) +
-      choicesRow('touch', ['Lift probes', 'Touch down'], state.touch) +
-      '</section>'
-    help =
-      'The tester powers the die through VDD and GND. Select an input row to drive A and B and sample SUM and CARRY. Logic levels at the six pads are simulated.'
-  } else {
-    left = waferMap()
-    help =
-      'Choose a site. The map shows the completed test run. Each orange site has at least one mismatch. The picker takes passing D19 regardless of which die you inspect.'
-  }
-  return (
-    title(tag, key + (lifted ? '  ·  Awaiting contact' : '  ·  ' + passed + '/4 vectors pass')) +
-    (socket
-      ? choicesRow('fault', ['D19 as built', 'Try CARRY stuck low'], Number(state.fault))
-      : verify
-        ? ''
-        : `<div class="options">${[picked, 4, 12].map((i) => choice('site', i, dieId(i), site === i)).join('')}</div>`) +
-    `<div class="pair measured">${left}${table}</div>` +
-    (fault && !lifted
-      ? `<p class="fail">${fault} is stuck low. Try ${fault === 'SUM' ? '01 or 10' : '11'} to expose the fault.</p>`
-      : '') +
-    explain(help)
   )
 }
 function pinout(l) {
@@ -323,194 +191,399 @@ function pinout(l) {
     )
   )
 }
-function boardView(n) {
-  return (
-    title('D19   /   INTERACTIVE BREADBOARD', 'Add two bits') +
-    `<div class="experiment">${bit('A', n)}${bit('B', n)} <b>${n.A} + ${n.B} = ${n.CARRY}${n.SUM}₂</b></div>` +
-    `<div class="board-view">${board(n)}${['A', 'B'].map((k) => choice('bit', k, '', !!n[k], `aria-label="Board switch ${k}" title="Toggle ${k}"`)).join('')}</div>` +
-    explain(
-      'Illustrative pinout only. A six-lead adapter bridges the center gap. Switches select VDD or GND. Pins 5 and 4 each drive an LED through a current-limiting resistor. Read CARRY first, then SUM.',
-    ) +
-    `<div class="options">${vectors.map(([a, b], i) => choice('vector', i, a + ' + ' + b, n.A === a && n.B === b)).join('')}</div>`
-  )
-}
 
-export function content(l, view, width, n = simulate(state.A, state.B)) {
-  switch (view) {
-    case 'Verilog':
-      return code(n)
-    case 'Logic gates':
-      return logicView(n)
-    case 'CMOS':
-      return mos(n)
-    case 'Layout':
-      return floorplan(width)
-    case 'Routes':
-      return wiring(l)
-    case 'Reticle':
+const traceable = ['switch', 'layout', 'contact', 'cmp', 'protect']
+const trials = ['probe', 'final']
+const traceNames = ['A', 'B', 'N', 'X', 'Y', 'SUM', 'CARRY']
+const notes = (label, body) => `<details class="info"><summary>${label}</summary>${body}</details>`
+const control = (key, label, on = false) => choice('tool', key, label, on)
+const maskKeys = Object.keys(layerNames)
+const layerTimes = [0.09, 0.289, 0.502, 0.69, 0.96]
+export function instruments(l, t = 0) {
+  const id = l.id
+  if (id === 'layout')
+    return (
+      '<span>Build</span>' +
+      ['Active', 'Poly', 'Contacts', 'M1', 'M2']
+        .map((name, i) =>
+          choice('stop', i, name, i === [0.15, 0.315, 0.57, 0.69, 2].findIndex((v) => t < v)),
+        )
+        .join('') +
+      control('spread', 'Separate layers', state.spread)
+    )
+  if (id === 'mask')
+    return (
+      '<span>Reticle</span>' +
+      maskKeys.map((k) => choice('mask', k, layerNames[k], state.maskLayer === k)).join('')
+    )
+  if (id === 'scan')
+    return (
+      control('detail', state.detail ? 'Show scanner' : 'Magnify print', state.detail) +
+      '<span>Poly · 600 nm → 150 nm</span>'
+    )
+  if (id === 'switch' || id === 'system')
+    return (
+      '<span>Try an input</span>' +
+      vectors
+        .map(([a, b], i) => choice('vector', i, a + ' + ' + b, state.A === a && state.B === b))
+        .join('') +
+      '<b>' +
+      state.A +
+      ' + ' +
+      state.B +
+      ' = ' +
+      (state.A + state.B).toString(2).padStart(2, '0') +
+      '₂' +
+      '</b>'
+    )
+  if (id === 'probe')
+    return (
+      '<span>Probe</span>' +
+      [picked, 4, 12].map((i) => choice('site', i, dieId(i), i === state.site)).join('') +
+      control('touch', pressed(t) ? 'Lift probes' : 'Touch down', pressed(t))
+    )
+  if (id === 'sort')
+    return (
+      '<span>Inspect a die</span>' +
+      [picked, 4, 12].map((i) => choice('site', i, dieId(i), i === state.site)).join('') +
+      control('map', 'Full map', t >= 37 / 42)
+    )
+  if (id === 'final')
+    return (
+      '<span>Socket test</span>' +
+      control('fault', state.fault ? 'Restore D19' : 'Try CARRY stuck low', !!state.fault)
+    )
+  if (
+    [
+      'isolate',
+      'films',
+      'develop',
+      'etch',
+      'implant',
+      'contact',
+      'cmp',
+      'protect',
+      'mold',
+      'bond',
+      'dice',
+    ].includes(id)
+  )
+    return (
+      '<span>Inspect</span>' +
+      ['Before', 'During', 'After']
+        .map((name, i) => choice('inspect', i, name, Math.min(2, Math.floor(t * 3)) === i))
+        .join('') +
+      control('flat', 'Top view', state.flat) +
+      (id === 'implant' ? control('cut', state.cut ? 'Whole core' : 'Cut U1', state.cut) : '')
+    )
+  return ''
+}
+// A top view of the same geometry in the microscope readout, not a second simulation.
+function printMonitor(k, t, scan = false) {
+  const poly = byLayer[k]
+    .map(
+      ({ box: [a, b, A, B] }) =>
+        `<rect x="${a}" y="${height - B}" width="${A - a}" height="${B - b}"/>`,
+    )
+    .join('')
+  return `<div class="monitor ${scan ? 'projected' : ''}"><small>${scan ? 'PROJECTED FIELD' : 'MASK TARGET'} · ${layerNames[k]}</small>
+ <svg viewBox="-70 -300 ${width + 140} 3320" role="img" aria-label="${layerNames[k]} target from HA-01 layout"><g fill="${scan ? '#ffbe62' : '#081522'}">${poly}</g><rect id="shield" width="7820" height="3320" y="-300" x="0" fill="#ffbe62"/><rect id="slit" width="65" height="3320" y="-300" fill="#ffffff"/></svg>
+ <p>${scan ? 'Gold stays shielded. Violet shows exposed positive resist.' : 'Dark shapes show the selected design layer at ideal 4×. Only the poly layer is followed through the gate exposure.'}</p></div>`
+}
+function testSheet(id, t, n) {
+  const socket = id === 'final',
+    map = id === 'sort',
+    index = socket ? picked : state.site
+  const rows = socket ? testVectors(state.fault ? 'CARRY' : null) : results[index]
+  const ok = rows.filter((r) => r.pass).length
+  const fault = socket ? (state.fault ? 'CARRY' : null) : faultAt(index)
+  const contact = map || (id === 'probe' && pressed(t)) || (socket && t >= 0.32 && t < 0.7)
+  const reached = map ? bins(t).total > index : t >= (socket ? 0.32 : 0.31)
+  return `<div class="measured"><h3>${dieId(index)} · ${!reached ? 'Awaiting test' : ok + '/4 vectors pass'}</h3>${reached ? truth(n, rows, true) : '<p>Move the timeline forward to make contact.</p>'}<p class="hint">SUM then CARRY · Full simulated run</p>
+ ${fault && reached ? '<p class="fail">' + fault + ' is stuck low. Try ' + (fault === 'SUM' ? '01 or 10' : '11') + '.</p>' : ''}
+ ${map ? '<p>Select a site in the 3D map. Assembly always follows passing D19 at the center.</p>' : '<p>' + (contact ? 'Select a row to hold that vector.' : 'Use Play to repeat the test.') + '</p>'}</div>`
+}
+export function evidence(l, t, n) {
+  const id = l.id,
+    k = state.maskLayer
+  const links = `<div class="exports"><button data-file="gds">↓ Core GDSII</button><button data-file="rtl">↓ Verilog</button></div><p class="fine">SKY130 HD cell boundaries · Wafermind routing. Core only. Optical corrections, pad circuitry and foundry sign-off are outside this model. <a href="assets/lab/SKY130-LICENSE.txt" target="_blank" rel="noopener">License ↗</a></p>`
+  const net = traceable.includes(id)
+    ? `<div class="trace"><small>TRACE A NET</small><div class="options">${traceNames.map((key) => choice('trace', key, key, state.trace === key)).join('')}</div>${state.trace ? `<p>${connections(state.trace)}</p>` : ''}</div>`
+    : ''
+  switch (id) {
+    case 'switch':
+      return code(n) + net + notes('Inside the five cells', logicView(n) + mos(n)) + links
+    case 'layout':
       return (
-        title('ONE PATTERNING LEVEL', 'From U1 to the mask') +
-        mask(width) +
-        choicesRow('width', ['400 nm', '600 nm', '800 nm'], (width - 400) / 200) +
+        `<div class="facts"><b>7.82 × 2.72 µm</b><span>Cell row</span><b>${extracted.length} MOS</b><span>9 pMOS · 9 nMOS</span><b class="${match ? 'pass' : 'fail'}">${match ? 'Match' : 'Mismatch'}</b><span>Connectivity</span></div>` +
+        net +
         explain(
-          'Select the mask line width. Each opaque bar defines the gate of a pMOS and nMOS pair. The selected A line survives in positive resist after development. This schematic omits correction features and uses exaggerated widths.',
+          'Extraction follows physical shapes through contacts and vias, then checks all 18 devices against the five-cell netlist. A design-rule check and timing sign-off are separate steps.',
+        ) +
+        truth(n, testVectors(), true) +
+        links
+      )
+    case 'implant':
+      return explain(
+        'Choose Cut U1 to look along both active rows. You can see where B and A cross the two strips, defining four devices. The slice is virtual and the vertical scale is enlarged.',
+      )
+    case 'mask':
+      return printMonitor(k, t) + links
+    case 'scan':
+      return (
+        printMonitor('gate', t, true) +
+        explain(
+          'The tool view shows two fields. Magnify the print to see the gate lines and their contact extensions.',
         )
       )
-    case 'Probe card':
-    case 'Die map':
-    case 'Verify':
-    case 'Socket test':
-      return tests(view, n)
-    case 'Die attach':
-    case 'Wire map':
-    case 'Pinout':
-      return pinout(l)
-    case 'Breadboard':
-      return boardView(n)
-    default: {
-      const compare = view === 'Cross-section' && l.id !== 'inspect'
-      const before = compare && !state.after
-      const show = before ? route[route.indexOf(l) - 1].id : l.id
+    case 'probe':
+    case 'sort':
+    case 'final':
       return (
-        title(
-          before ? 'PROCESS INPUT   /   SCHEMATIC' : 'PROCESS OUTPUT   /   SCHEMATIC',
-          view === 'Silicon' ? 'Before the circuit' : 'U1 · A gate pair',
-        ) +
-        (compare ? choicesRow('after', ['Before', 'After'], state.after) : '') +
-        section(show, width) +
-        explain(before ? journey[l.id].input + '. ' + journey[l.id].why : journey[l.id].change) +
-        (view === 'Silicon'
-          ? ''
-          : explain(
-              'Two local cuts are shown side by side. Gate contacts are projected into view and dimensions are exaggerated. The 3D close-up follows an individual device.',
-            ))
+        testSheet(id, t, n) + (id === 'final' ? notes('Socket pin assignments', pinout(l)) : '')
       )
-    }
+    case 'bond':
+    case 'dice':
+    case 'mold':
+      return pinout(l)
+    case 'system':
+      return (
+        `<div class="readout">${n.A} + ${n.B} = <b>${n.CARRY}${n.SUM}₂</b></div>` +
+        explain(
+          'Read CARRY first, then SUM. Pin 5 drives SUM, pin 4 drives CARRY. The six-lead adapter assumes suitable I/O buffers and supply levels. Illustrative pinout only.',
+        ) +
+        truth(n, testVectors()) +
+        notes('Breadboard wiring', board(n) + pinout(l)) +
+        notes('Back to the original Verilog', code(n))
+      )
+    case 'stress':
+      return notes('Sample pin assignments', pinout(l))
+    default:
+      return net
   }
 }
-export function mountJourney({ l, tour, getWidth, show3D, signal }) {
+function connections(k) {
+  const driver = placed.find((c) => c.out === k),
+    loads = placed.filter((c) => c.a === k || c.b === k)
+  return (
+    (driver?.name || k + ' input') + ' → ' + (loads.map((c) => c.name).join(', ') || k + ' output')
+  )
+}
+function file(which) {
+  const gds = which === 'gds'
+  const url = URL.createObjectURL(
+    new Blob([gds ? stream() : verilog + '\n'], {
+      type: gds ? 'application/octet-stream' : 'text/plain',
+    }),
+  )
+  const link = document.createElement('a')
+  link.href = url
+  link.download = gds ? 'HA-01-core.gds' : 'half_adder.v'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 30000)
+}
+export function mountJourney({ l, signal, d, seek, reset, clearFocus, update }) {
+  const { id } = l
   const root = document.querySelector('.stage'),
-    viewer = root.querySelector('.viewer'),
-    work = root.querySelector('.bench'),
-    side = root.querySelector('.inspector')
-  const one = (sel) => root.querySelector(sel)
-  let active = (!tour && autoOpen.includes(l.id)) || l.id === 'system' ? choices(l)[0] : '3D'
-  state.last = l.id
-  state.fault = false
-  state.touch = 1
-  state.after = 1
-  if (!['probe', 'sort'].includes(l.id)) state.site = picked
+    one = (selector) => root.querySelector(selector)
+  Object.assign(state, {
+    last: id,
+    spread: false,
+    flat: false,
+    cut: false,
+    detail: false,
+    maskLayer: 'gate',
+    fault: false,
+    trace: '',
+  })
+  if (!['probe', 'sort'].includes(id)) state.site = picked
   save()
-  const selectPanel = (index) => {
-    side.classList.toggle('show-parts', !!index)
-    side
-      .querySelectorAll('[data-panel]')
-      .forEach((b) => b.setAttribute('aria-pressed', +b.dataset.panel === index))
-    side.scrollTop = 0
+  const controls = one('.instruments'),
+    notesPanel = one('.evidence'),
+    parts = one('.equipment')
+  const stop = (at) => {
+    clearFocus()
+    d.playing = false
+    seek(at)
   }
-  const paint = () => {
-    const n = simulate(state.A, state.B),
-      bench = active !== '3D'
-    one('.circuit-io').innerHTML = io(l, n)
-    viewer.classList.toggle('explore', bench)
-    root
-      .querySelectorAll('[data-lens]')
-      .forEach((b) => b.setAttribute('aria-pressed', b.dataset.lens === active))
-    const inset = one('.inset')
-    inset.innerHTML = ''
-    if (bench) {
-      const nextView = {
-        switch: { Verilog: 'Logic gates', 'Logic gates': 'CMOS' },
-        layout: { Layout: 'Routes', Routes: 'Verify' },
-      }[l.id]?.[active]
-      work.innerHTML = `<div class="inner">${content(l, active, getWidth(), n)}${nextView ? `<button class="resume-tour" data-open="${nextView}">${nextView==='Verify'?'Verify the logic':'Explore '+nextView} →</button>` : ''}${tour && l.id !== 'system' ? '<button class="resume-tour" data-lens="3D">Resume guided tour →</button>' : ''}</div>`
-    } else {
-      work.innerHTML = ''
-      let diagram =
-        l.s === 1 || l.s === 2
-          ? section(l.id, getWidth())
-          : l.id === 'mask'
-            ? mask(getWidth())
-            : l.s >= 4
-              ? packageView(state.pin, l.id)
-              : gates(n)
-      let caption =
-        l.s === 1 || ['clean', 'load'].includes(l.id)
-          ? 'First pass · Blank wafer'
-          : l.s === 2
-            ? 'After step · U1 section'
-            : l.s >= 4
-              ? 'Illustrative connections'
-              : l.id === 'mask'
-                ? 'Gate layer'
-                : 'Logic preview'
-      inset.innerHTML = `<button data-open="${choices(l)[0]}">${diagram}<span>${caption} ↗</span></button>`
+  let saved = ''
+  const row = (t) =>
+    id === 'probe' ? testIndex(t) : Math.min(3, Math.floor((Math.max(0.34, t) - 0.34) / 0.075))
+  const input = (t) => (trials.includes(id) && t >= 0.31 ? vectors[row(t)] : [state.A, state.B])
+  const paint = (t, force = false) => {
+    const [A, B] = input(t),
+      n = simulate(A, B)
+    const signature = [
+      A,
+      B,
+      pressed(t),
+      Math.floor(t * 3),
+      bins(t).total > state.site,
+      t >= 37 / 42,
+      t >= 0.32,
+      t >= 0.7,
+      ...[0.15, 0.315, 0.57, 0.69].map((k) => t >= k),
+    ].join(',')
+    if (force || saved !== signature) {
+      saved = signature
+      const open = Array.from(notesPanel.querySelectorAll('details'), (b) => b.open)
+      const target = document.activeElement
+      const idSelector = target?.matches('.stage button') ? Object.keys(target.dataset)[0] : null
+      const tag = idSelector ? target.dataset[idSelector] : null
+      one('.circuit-io').innerHTML = io(l, n)
+      controls.innerHTML = instruments(l, t)
+      notesPanel.innerHTML = evidence(l, t, n)
+      notesPanel.querySelectorAll('details').forEach((b, i) => (b.open = !!open[i]))
+      if (idSelector && !target.isConnected) {
+        const replacement = Array.from(root.querySelectorAll('button')).find(
+          (b) => b.dataset[idSelector] === tag,
+        )
+        replacement?.focus({ preventScroll: true })
+      }
+    }
+    if (id === 'mask' || id === 'scan') {
+      const q =
+        id === 'mask'
+          ? Math.min(1, t * 3)
+          : t <= 0.77
+            ? Math.max(0, Math.min(1, t * 3 - 1))
+            : Math.max(0, 1 - (t - 0.77) / 0.215)
+      const reverse = t > 0.77 && id === 'scan'
+      one('#shield').setAttribute('width', id === 'mask' ? 0 : width * (reverse ? q : 1 - q))
+      one('#shield').setAttribute('x', reverse ? 0 : width * q)
+      one('#slit').setAttribute('x', width * q)
     }
   }
-  function changeView(name) {
-    if (name !== '3D' && !choices(l).includes(name)) return
-    active = name
-    show3D(active === '3D')
-    paint()
-    work.scrollTop = 0
+  function bits(a, b) {
+    state.A = a
+    state.B = b
+    if (trials.includes(id))
+      stop(id === 'probe' ? vectorTime(a * 2 + b) : 0.379 + 0.075 * (a * 2 + b))
+    if (id === 'sort') stop(0.98)
+    save()
+  }
+  const action = (k, value) => {
+    let [a, b] = input(d.t)
+    switch (k) {
+      case 'bit':
+        bits(value === 'A' ? 1 - a : a, value === 'B' ? 1 - b : b)
+        break
+      case 'vector':
+        bits(...vectors[value])
+        break
+      case 'site':
+        state.site = +value
+        stop(id === 'sort' ? 0.98 : 0.858)
+        break
+      case 'pin':
+        state.pin = +value
+        state.trace = pins[value]
+        break
+      case 'openCell':
+      case 'cell':
+        state.cell = +value
+        state.trace = cells[value].out
+        break
+      case 'tool':
+        if (value === 'touch') stop(pressed(d.t) ? 0.03 : 0.4)
+        if (value === 'map') stop(0.98)
+        if (value === 'fault') {
+          state.fault = !state.fault
+          stop(0.604)
+        }
+        if (value === 'spread') {
+          state.spread = !state.spread
+          stop(0.99)
+        }
+        if (value === 'cut') {
+          const f = !state.cut
+          reset()
+          state.cut = f
+          state.flat = false
+          stop(0.999)
+          if (f) {
+            d.pitch = 0.574
+            d.yaw = 0.19
+            d.center = 0.62
+            d.size = 8.35
+          }
+        }
+        if (value === 'flat') {
+          const f = !state.flat
+          reset()
+          state.cut = false
+          state.flat = f
+          if (f) {
+            d.pitch = Math.PI / 2
+            d.yaw = 0
+          }
+        }
+        if (value === 'detail') {
+          const f = !state.detail
+          reset()
+          state.detail = f
+          clearFocus()
+          if (f) {
+            d.pitch = 1.39
+            d.yaw = 0.03
+            d.center = 0.83
+            d.size = 2.55
+            seek(0.992)
+            d.playing = false
+          }
+        }
+        break
+      case 'mask':
+        state.maskLayer = value
+        stop(0.96)
+        break
+      case 'trace':
+        state.trace = state.trace === value ? '' : value
+        if (id === 'layout' && d.t > 0.15) stop(d.t)
+        else if (id !== 'switch') stop(0.989)
+        break
+      case 'stop':
+        stop(layerTimes[value])
+        break
+      case 'inspect':
+        stop([0.001, 0.5, 0.999][value])
+        break
+      case 'file':
+        file(value)
+        return
+      default:
+        return
+    }
+    paint(d.t, true)
+    update()
   }
   root.addEventListener(
     'click',
-    (ev) => {
-      const target = ev.target.closest('button')
-      if (!target) return
-      const d = target.dataset
-      if ('panel' in d) {
-        if (+d.panel === 1 && active !== '3D') changeView('3D')
-        selectPanel(+d.panel)
-        return
+    (e) => {
+      const button = e.target.closest('button')
+      if (button) {
+        const item = Object.entries(button.dataset)[0]
+        if (item) action(...item)
       }
-      if ('lens' in d || 'open' in d) {
-        const name = d.lens || d.open
-        if (name !== '3D') selectPanel(0)
-        changeView(name)
-        if (d.open && window.innerWidth <= 850) viewer.scrollIntoView({ block: 'nearest' })
-        return
-      }
-      if ('openCell' in d) {
-        state.cell = +d.openCell
-        changeView('CMOS')
-        return
-      }
-      const field = [
-        'bit',
-        'cell',
-        'pin',
-        'trace',
-        'touch',
-        'after',
-        'layer',
-        'site',
-        'vector',
-        'fault',
-        'width',
-      ].find((key) => key in d)
-      if (!field) return
-      const value = +d[field],
-        parent = target.closest('.circuit-io') || work
-      const index = [...parent.querySelectorAll('button')].indexOf(target)
-      if (field === 'bit') state[d.bit] ^= 1
-      else if (field === 'vector') [state.A, state.B] = vectors[value]
-      else if (field === 'width') {
-        one('#width').value = 400 + 200 * value
-        one('#width').dispatchEvent(new Event('change'))
-      } else state[field === 'layer' ? 'level' : field] = value
-      save()
-      paint()
-      parent.querySelectorAll('button')[index]?.focus({ preventScroll: true })
     },
     { signal },
   )
-  one('#width')?.addEventListener('change', paint, { signal })
-  changeView(active)
+  paint(0, true)
   return {
+    state,
+    paint,
+    action,
     parts: () => {
-      if (!side.classList.contains('show-parts')) selectPanel(1)
+      if (!parts.open) {
+        parts.open = true
+        one('.inspector').scrollTop = 0
+      }
+    },
+    reset: () => {
+      state.flat = false
+      state.detail = false
+      state.cut = false
+      paint(d.t, true)
     },
   }
 }

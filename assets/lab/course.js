@@ -3,7 +3,7 @@ export const sectors = [
     'Chip design',
     'Take a half-adder from Verilog through CMOS logic, layout and reticle writing.',
     [8, 9, 10, 11, 12, 13, 30, 31, 32, 33, 34, 35, 36, 38, 39],
-    ['design', 'cmos', 'mask', 'device'],
+    ['sky', 'design', 'cmos', 'mask', 'device'],
   ],
   [
     'Wafer preparation',
@@ -37,6 +37,10 @@ export const sectors = [
   ],
 ]
 export const sources = {
+  sky: [
+    'SkyWater · SKY130 HD standard cell GDSII sources',
+    'https://github.com/google/skywater-pdk-libs-sky130_fd_sc_hd/tree/main/cells',
+  ],
   cmos: [
     'Computation Structures · CMOS technology and logic gates',
     'https://computationstructures.org/notes/cmos/notes.html',
@@ -126,26 +130,26 @@ function add(s, id, title, what, parts, steps, time = 18) {
 add(
   0,
   'switch',
-  'Transistor switch',
-  'A planar nMOS turns a gate voltage into control over current.',
-  'P-type silicon~The body is tied to the source in our switch. Holes are its majority carriers.|Source & drain~Two heavily doped n-type regions provide electrons and collect them.|Gate oxide~A thin insulator separates the gate conductor from the silicon.|Gate electrode~A positive gate voltage attracts electrons to the surface.|Inversion channel~With sufficient gate bias a conducting path forms beneath the oxide.',
-  'Off~The source is grounded. A positive drain voltage alone cannot create a conducting channel in this idealized device.|Turn on~Raise the gate voltage above threshold. Electrons gather just below the oxide, forming an inversion layer.|Conduct~Electrons move from source to drain. Conventional current points the other way. Lower the gate voltage to turn off.',
+  'Verilog to CMOS',
+  'Verify the two equations and follow their mapped cells on a 3D design grid.',
+  'Inputs A and B~Click the A and B labels on the grid to drive both bits. A raised input is logic 1.|NAND cells~U1 to U4 implement XOR. Each has two parallel pMOS pull-ups and two series nMOS pull-downs. Mint bars mark conducting devices.|Internal nets~N is shared by U2, U3 and U5. X and Y drive U4. A crossing without a junction does not join two signals.|Inverter U5~A complementary pair inverts N so that CARRY equals A AND B.|SUM and CARRY~Read CARRY first, then SUM, to form a two-bit result. The grid represents logical connections before physical placement.',
+  'Simulate the Verilog~Try 1 + 1. The XOR gives SUM = 0 and the AND gives CARRY = 1. The 3D grid shows a design model. No wafer has been made.|Map to cells~One synthesis choice uses U1 to compute N = NAND(A,B). U2 and U3 combine N with A and B. U4 combines their outputs for SUM.|Verify the implementation~U5 inverts N for CARRY. Four NAND cells and one inverter contain 18 core transistors. Try all four input pairs before placing them.',
 )
 add(
   0,
   'layout',
-  'Layout & verification',
-  'Map the switch to active silicon, a gate crossing and contact openings.',
-  'Active area~Isolation will separate this rectangle of silicon from nearby devices.|Gate layer~The width of this stripe along the current direction sets the nominal channel length.|Contact cuts~Separate openings connect the source, drain and gate to wiring.|Metal routes~These conductors carry signals to other cells or to pads.',
-  'Draw the device~The gate crosses the active area. Its ends extend beyond the active edges for alignment margin.|Route terminals~Place contact cuts on the two diffusions and on the gate extension. Connect all three separately.|Verify layout~Design-rule checks test geometry. Layout-versus-schematic checks compare connectivity. Sign-off data goes to mask preparation.',
+  'Half-adder layout',
+  'Turn four SKY130 HD NAND cells and one inverter into a routed core.',
+  'Active area~Five pairs of active regions form the core. The small end cells tie the well and substrate to the supply rails.|Polysilicon~Nine shaped lines each cross two active regions. Their 150 nm width at the channel sets the drawn gate length.|Contacts and vias~Contacts link silicon or poly to local interconnect. Further plugs reach metal 1, and vias connect metal 1 to metal 2.|Wiring~The vertical drops and rails are metal 1. Horizontal signal routes above them use metal 2. Only a via connects a crossing.',
+  'Place the five cells~Find U1 through U5 from left to right. Across the row, nine shaped poly lines cross two active bands to define 18 MOS devices. This is design data.|Connect the terminals~Square cuts land on gates and diffusion. Local conductors connect the devices within each cell. Plugs lift signals to the first metal layer.|Route and verify~Choose N under Trace a net. It links U1 to U2, U3 and U5. The extracted transistor graph is checked against the intended half-adder. Sign-off requires additional checks.',
 )
 add(
   0,
   'mask',
   'Reticle writing',
-  'Make a transmissive binary mask for the gate layer.',
-  'Mask blank~Fused silica supports an opaque absorber and a temporary electron-sensitive resist.|Electron column~A focused beam writes the pattern in resist on the mask blank.|Absorber line~The remaining dark stripe will protect a gate line from exposure on the wafer.|Inspection head~Mask inspection searches for defects that could repeat on every printed field.',
-  'Write~A deflected electron beam exposes the regions around a stripe in positive mask resist. The beam is shown in blue.|Develop and etch~Remove exposed resist, etch uncovered absorber and strip the remaining mask resist. An opaque bar stays on clear glass.|Inspect~Check the bar and the clear region. This reticle carries one layer. Other layers use their own patterns.',
+  'Inspect the ideal 4× reticle target for each selected layout layer.',
+  'Mask blank~A transparent substrate starts with an absorber and electron-sensitive resist.|Electron column~The writer exposes selected regions of mask resist. Beam travel is compressed here.|Absorber pattern~The dark gate shapes keep light off the positive wafer resist. Other layers may require different mask tones.|Inspection head~The finished plate is checked for defects and compared to target data.',
+  'Write the pattern~The gate layer is taken from the five placed cells. In this binary-mask example an electron beam writes the surrounding clear regions into positive mask resist.|Clear the field~Develop the mask resist, etch uncovered absorber and strip the remaining resist. The nine opaque poly shapes include wider extensions for contacts.|Inspect the reticle~The target is enlarged four times. Inspect other layer targets with the controls. In production, optical corrections and mask preparation alter these shapes.',
 )
 add(
   1,
@@ -175,9 +179,9 @@ add(
   2,
   'load',
   'FOUP transfer',
-  'Watch a lithography track receive a wafer from a sealed transport pod.',
-  'Overhead hoist~The rail vehicle grips the top flange, lowers the pod and releases it at the dock.|FOUP~A front-opening unified pod protects a group of wafers in separate slots.|Load port~The port seats the carrier, couples to its front door and maps occupied slots.|Transfer robot~A thin end effector reaches beneath one wafer inside a filtered enclosure.|Silicon wafer~One wafer travels on to the process tool. The pod stays on the load port.|Coat module~Lift pins receive the wafer over a spin chuck. The coat track is linked to the scanner but has separate coating, bake and development modules.',
-  'Arrive~An overhead vehicle carries a closed FOUP to a tool such as the lithography track. Each slot holds one wafer, which can contain many dies.|Dock~The hoist lowers the carrier. The port withdraws the door and checks the occupied slots before the robot reaches in.|Extract~The robot lifts one wafer clear of its supports and draws it into the tool. Here the robot presents it to a coat module. In the full tour, earlier wafer preparation comes first.',
+  'Transfer one wafer from a sealed pod to the first process module.',
+  'Overhead hoist~The rail vehicle grips the top flange, lowers the pod and releases it at the dock.|FOUP~A front-opening unified pod protects a group of wafers in separate slots.|Load port~The port seats the carrier, couples to its front door and maps occupied slots.|Transfer robot~A thin end effector reaches beneath one wafer inside a filtered enclosure.|Silicon wafer~One wafer travels on to the process tool. The pod stays on the load port.|Process module~Lift pins receive a wafer over a spin chuck. Similar handling repeats later on the coat track, where separate modules coat, bake and develop.',
+  'Arrive~An overhead vehicle carries a closed FOUP to a process tool. Each occupied slot carries one wafer. The first wafer is still blank.|Dock~The hoist lowers the carrier. The port withdraws the door and checks the occupied slots before the robot reaches in.|Extract~The robot lifts one wafer clear of its supports and draws it into the tool. The starting wafer goes to cleaning. The same motion later feeds a prepared wafer to the coater.',
   21,
 )
 add(
@@ -192,9 +196,9 @@ add(
   2,
   'isolate',
   'Device isolation',
-  'Insulating trenches bound the active silicon of the switch.',
-  'Silicon substrate~The center mesa is where the transistor will be built.|Hard mask~A patterned film protects the silicon that should stay active.|Isolation trenches~Directional etching cuts shallow recesses beside the active area.|Oxide fill~Insulating oxide fills the trenches before excess material is polished away.',
-  'Define active area~An earlier lithography step has patterned the hard mask. Exposed edges mark two isolation trenches in this section.|Etch trenches~Remove uncovered silicon directionally. A thin liner normally conditions the trench surface.|Fill and level~Deposit insulating oxide, polish excess fill and strip the hard mask. The view now zooms to the active area.',
+  'Define the active regions for all five cells and two body taps.',
+  'Silicon substrate~The exposed active regions of each cell will contain the transistors.|Hard mask~A patterned film protects the silicon that should stay active.|Isolation trenches~Directional etching cuts shallow recesses beside the active area.|Oxide fill~Insulating oxide fills the trenches before excess material is polished away.',
+  'Define active regions~Earlier alignment and lithography define the protected active regions. The two rows will host pMOS and nMOS devices.|Etch the field~Remove the unprotected surface silicon. Trenches around these islands keep neighboring devices electrically separate.|Fill and level~Fill trenches with oxide and polish the surface. A separate masked well implant prepares the pMOS bodies. Well formation is grouped here.',
 )
 add(
   2,
@@ -217,54 +221,54 @@ add(
   2,
   'scan',
   'DUV lithography',
-  'Project a single gate pattern through a dry 193 nm step-and-scan system.',
-  'DUV illuminator~An ArF laser supplies invisible 193 nm light. Illumination optics shape it into a narrow slit, shown here in violet.|Reticle / mask~The dark absorber bar blocks illumination. The surrounding fused silica transmits it.|Reticle stage~The reticle carriage scans opposite the wafer at four times its speed for this 4× reduction system.|Projection lenses~A corrected lens train forms a reduced, inverted image. The glass elements and ray envelope are schematic.|Wafer stage~Precision actuators align the wafer, maintain focus, scan one field and then step to the next.|Photoresist~Exposure generates acid in illuminated areas. The latent image becomes relief only after baking and development.',
-  'Align and focus~Align this gate layer to the existing active pattern and set focus. The drawing enlarges the field and the gap below the lens.|Scan one field~The reticle travels 4× faster than the wafer in the opposite direction. When the opaque bar crosses the violet slit, light below it stops. This prints just the gate layer.|Step and repeat~Blank the light, shift to the next field and scan again. A latent chemical image remains in each field. No silicon is removed here.',
+  'Expose the poly target for all five half-adder cells.',
+  'DUV illuminator~An ArF laser supplies invisible 193 nm light. Illumination optics shape it into a narrow slit, shown here in violet.|Reticle / mask~The absorber covers the nine intended poly shapes. The surrounding fused silica transmits it.|Reticle stage~The reticle carriage scans opposite the wafer at four times its speed for this 4× reduction system.|Projection lenses~A corrected lens train forms a reduced, inverted image. The glass elements and ray envelope are schematic.|Wafer stage~Precision actuators align the wafer, maintain focus, scan one field and then step to the next.|Photoresist~Exposure generates acid in illuminated areas. The latent image becomes relief only after baking and development.',
+  'Align the gate layer~Align the reticle with the prepared active regions. This representative 193 nm scanner shows an enlarged field. Every required mask level has a separate exposure.|Scan one field~Opposite stage motion and 4× reduction place all nine gate shapes in the resist. Each 600 nm gate line on the ideal reticle targets 150 nm at the wafer.|Step and repeat~Step to the second location and scan back. Magnify the print to compare both latent images. Exposure changes resist chemistry without removing silicon.',
   24,
 )
 add(
   2,
   'develop',
   'Bake & develop',
-  'Reveal the gate line in a magnified section through one exposure field.',
+  'Reveal the nine protected poly shapes within the exposed field.',
   'Gate stack~The continuous lavender polysilicon film sits on the thin blue gate oxide.|Exposed resist~Light generated acid here. Heat drives a reaction that makes this material soluble in developer.|Protected stripe~Under the opaque mask bar the resist stays relatively insoluble.|Developer~The developer removes soluble resist, opening windows to the film below.',
-  'Post-exposure bake~Back on the track, heating drives the acid-catalyzed reaction. The purple regions show the exposed resist beside the protected gold line.|Develop~Developer selectively dissolves the exposed material. The dark mask bar corresponds to the remaining resist stripe.|Rinse and inspect~Rinse and dry the relief pattern. Check line width and alignment before etching the exposed polysilicon.',
+  'Post-exposure bake~Back on the track, heating drives the acid-catalyzed reaction. The purple regions show the exposed resist around the nine protected gold shapes.|Develop~Developer selectively dissolves the exposed material. The sections protected by the nine opaque shapes remain as resist.|Rinse and inspect~Rinse and dry the relief pattern. Check line width and alignment before etching the exposed polysilicon.',
   21,
 )
 add(
   2,
   'etch',
   'Plasma etch & strip',
-  'Transfer the resist stripe into the polysilicon underneath it.',
+  'Transfer the nine resist shapes into polysilicon.',
   'Gate oxide & silicon~The thin oxide beneath the polysilicon provides a stopping layer with suitable etch selectivity.|Polysilicon gate~Protected material remains as the gate electrode.|Exposed polysilicon~Reactive species remove the film outside the resist stripe.|Resist mask~The temporary mask erodes slowly during etch and is stripped afterwards.|Plasma species~Directional ion bombardment assists chemical reactions. Volatile products leave the surface.',
-  'Ignite plasma~Reactive species reach the polysilicon. Ions accelerated across a sheath favor removal normal to the wafer.|Transfer~Etch the uncovered film down to the thin oxide. The protected gate survives under its resist cap.|Strip~Remove the residual resist and clean the surface. The gate is now a physical line above an insulator.',
+  'Ignite plasma~Reactive species reach the polysilicon. Ions accelerated across a sheath favor removal normal to the wafer.|Transfer~Etch the uncovered film down to the thin oxide. The protected gate survives under its resist cap.|Strip~Remove the residual resist and clean the surface. The nine poly shapes now stand on oxide. Their 18 crossings will form the channels.',
   21,
 )
 add(
   2,
   'implant',
   'Implant & anneal',
-  'Form self-aligned source and drain regions beside the gate.',
-  'Substrate~P-type silicon remains beneath the gate, where a channel can later form.|Gate stack~The patterned gate screens the channel from the implant.|Donor ions~Selected n-type dopant ions enter exposed silicon and lose energy in the lattice.|Source & drain~The two donor-rich regions become electrically useful after activation.|Anneal lamps~A short thermal cycle repairs lattice damage and activates dopants.',
-  'Implant~Direct donor ions onto the patterned wafer. The gate blocks ions from reaching the silicon beneath it.|Form junctions~Two shallow donor-rich regions appear. Their inner edges follow the gate. Real depth profiles are continuous.|Anneal~In a separate thermal tool, activate dopants and repair damage. The switch now needs contacts and wiring.',
+  'Dope source and drain regions on both sides of each gate.',
+  'Substrate and wells~nMOS uses a p-type body. pMOS sits in an n-well.|Gate stacks~Poly shields the channel while leaving adjacent silicon open to the selected implant.|Selective implants~The purple block represents a temporary mask over the opposite row. Separate passes use donors and acceptors.|Junctions~Blue n+ and pink p+ regions flank the channel. Shared diffusions join adjacent devices.|Anneal lamps~Heating activates dopants and repairs crystal damage after implantation.',
+  'Form n+ regions~Protect the pMOS row. Donor implantation creates the exposed nMOS junctions, with the poly gates shielding their channels.|Form p+ regions~Exchange the implant masks. Acceptor implantation forms p+ source and drain regions inside the n-well. Real flows include further extensions and spacers.|Activate both rows~Anneal the implanted silicon. The 18 transistors now have their junctions. Diffusion alone cannot carry signals between all five cells.',
   21,
 )
 add(
   2,
   'contact',
-  'Contacts & wiring',
-  'Connect the transistor to the first wiring level.',
-  'Transistor~The two outer contacts reach source and drain. The middle one represents a gate landing on its extension.|Dielectric~Insulating film prevents neighboring conductors from touching.|Contact plugs~A patterned etch opens the dielectric. Lined holes are filled with conductor, such as tungsten.|Copper fill~Barrier, seed and plating operations fill trenches and leave excess metal above the field.',
-  'Insulate~Cover the device with a dielectric and planarize. This cutaway projects the gate landing into view.|Make contacts~Pattern and etch openings to the three terminals. Deposit a liner and fill the openings to form separate plugs.|Wire~Pattern trenches in another dielectric. A barrier and seed precede copper plating, which also leaves a temporary overburden.',
+  'Contacts & first metal',
+  'Connect gate and diffusion landings to local wiring and metal 1.',
+  'Transistors~Use the same active areas and poly shapes that were exposed and etched.|Dielectric~Insulation keeps unrelated conductors apart. The cutaway makes it translucent.|Contact plugs~Openings to active and poly lead to local interconnect. Another set of plugs reaches metal 1.|Local and first metal~Local wiring forms the internal nodes of each cell. The rails and vertical tracks above it use metal 1.',
+  'Insulate~Deposit dielectric over the devices. Repeat the coat, expose, develop and etch sequence with a contact pattern to open selected landings.|Connect within cells~Fill the openings and form the local conductors. In each NAND, these join the two parallel pMOS devices and the nMOS stack at the output.|Reach metal 1~Pattern the next plugs and the first metal. The long edge rails distribute power and ground. Signal drops still need connections across cells.',
   21,
 )
 add(
   2,
   'cmp',
-  'Copper planarization',
-  'Polish off excess copper so the three routes are electrically separate.',
-  'Insulating film~Dielectric surrounds each trench and will be exposed between finished lines.|Embedded wiring~Copper inside the trenches survives the polish.|Copper overburden~This continuous layer would short the lines together if left in place.|Polishing pad~The pad and slurry remove the overburden. This section is flipped to show the face clearly.',
-  'Contact~The pad meets the top copper. In the usual orientation the wafer faces down against a rotating pad.|Polish~Chemistry and mechanical action remove the blanket layer and clear barrier material between lines.|Separate~Stop with distinct metal lines embedded in the dielectric. Repeat dielectric, via, wire and polish cycles for more layers.',
+  'Planarization & routing',
+  'Planarize dielectric and connect metal 1 through vias to metal 2.',
+  'Insulation~Dielectric separates metal levels. The cutaway reveals buried wiring.|Interconnects~Metal 2 crosses above metal 1. A via makes electrical contact where the design calls for a connection.|Excess dielectric~Film deposited over the first metal must be leveled before fine features can be patterned above it.|Polishing pad~Relative motion, slurry and contact remove material. The moving pad is shown from the process side.',
+  'Coat metal 1~A dielectric covers the first level. Its uneven surface would complicate the next exposure. Only the core area is enlarged.|Polish the dielectric~The rotating pad and slurry flatten the dielectric. Cleaning follows. This cycle repeats as more wiring levels are added.|Complete the nets~Open and fill vias, then pattern metal 2. Follow N from U1 to the three receiving cells. The five-cell core now implements both equations.',
 )
 add(
   2,
@@ -272,7 +276,7 @@ add(
   'Passivation',
   'Cover the final wiring while leaving bond pads accessible.',
   'Top metal~Metal routes carry signals to the pad locations.|Bond pads~These enlarged metal areas accept probe tips and later bond wires.|Protective film~A dielectric overcoat protects the final wiring from the environment.|Pad windows~Lithography and etch remove the film above each contact area.',
-  'Route to pads~The example jumps to the last wiring level. Wide metal areas terminate the electrical connections.|Seal~Deposit a protective dielectric across the finished circuitry.|Open windows~Pattern and etch the film locally above bond pads. These exposed areas let the tester touch the circuit.',
+  'Route to pads~Trace A and B from the left edge and SUM and CARRY from the right. The core is now magnified within an illustrative six-pad ring.|Seal~Deposit a protective dielectric across the finished circuitry.|Open windows~Pattern and etch the film locally above bond pads. These exposed areas let the tester touch the circuit.',
 )
 add(
   2,
@@ -280,15 +284,15 @@ add(
   'Overlay metrology',
   'Measure alignment between patterned layers during fabrication.',
   'Target grating~Two periodic patterns on different layers encode relative placement.|Optical head~Illumination strikes a dedicated target on the wafer.|Diffracted orders~Diffraction redirects light into several directions. Only two are drawn here.|Detectors~Measured intensity differences and calibration give an estimate of overlay.',
-  'Locate~The stage positions an overlay target under the head. The upper grating is offset from the lower reference.|Illuminate~Light diffracts from the two patterned layers. Sensors collect opposite orders.|Compare~Use calibrated measurements to correct future exposures. This check occurs between critical layers throughout fabrication.',
+  'Locate~The stage positions an overlay target under the head. This dedicated grating near the half-adder compares two layers without probing functional gates.|Illuminate~Light diffracts from the two patterned layers. Sensors collect opposite orders.|Compare~Use calibrated measurements to correct future exposures. This check occurs between critical layers throughout fabrication.',
 )
 add(
   3,
   'probe',
   'Wafer probing',
-  'Measure the example transistor before cutting the wafer.',
-  'Wafer chuck~The stage moves a die beneath the card, then lifts to establish contact.|Die & pads~Pads lead to gate, drain and source. The body is tied to source for this example.|Probe card~A custom interface routes tester channels to an array of fine contacts.|Probe needles~Compliant tips touch exposed pads with controlled force.|Automatic tester~Source-measure channels force terminal voltages and compare measured current with test limits.',
-  'Align~Center one die below the probe card. In this magnified view, three contact tips line up with the gate, drain and source pads.|Touch down~Raise the chuck to touch the needles. With source grounded, apply 0.1 V to the drain and sweep the gate.|Measure and lift~Example limits are below 0.05 mA at 0 V gate bias and above 2 mA at 3 V. Record the result, then lower the chuck.',
+  'Test one whole half-adder through its six accessible pads.',
+  'Wafer chuck~The stage holds the wafer beneath the aligned probe card. The view enlarges one die.|Die and six pads~The pad ring exposes A, B, SUM, CARRY, VDD and GND. The core is enlarged relative to the pads.|Probe card~Routes signals between the tester and each needle.|Probe needles~Six tips make temporary contact with the exposed metal pads.|Automatic tester~Drive A and B, sample both outputs and compare the result to the Verilog truth table.',
+  'Align six contacts~Center one die below the probe card. Match six tips to the two inputs, two outputs and two supply pads.|Drive the inputs~Lower the probes. The tester powers the die and applies 00, 01, 10 and 11. Compare SUM and CARRY with the expected response.|Record and lift~Log each comparison by wafer coordinate and lift the card. Select D05 or D13 to see which input reveals a defect.',
   21,
 )
 add(
@@ -296,7 +300,7 @@ add(
   'sort',
   'Die map & yield',
   'Sort dies by recorded electrical results on a small teaching wafer.',
-  'Wafer~This example has 37 whole test sites. Partial edge sites are excluded.|Tested sites~Mint indicates a pass. Orange indicates failure against the example limits.|Active site~The bright outline marks the current die in the test sequence.|Bin display~Measured yield is passing dies divided by tested dies. Untested sites stay gray.',
+  'Wafer~This example has 37 whole test sites. Partial edge sites are excluded.|Tested sites~Mint indicates a pass. Orange indicates failure against the example limits.|Active site~The solid cursor marks the die under test. The outline marks your selected site.|Bin display~Measured yield is passing dies divided by tested dies. Untested sites stay gray.',
   'Index~The tester visits complete dies in a serpentine order. Each result is stored with its wafer coordinate.|Bin~Pass and fail colors are data overlays. The tester does not paint the wafer.|Calculate yield~Divide passing sites by tested sites. The resulting map tells assembly which dies to pick. Passing is limited by test coverage.',
 )
 add(
@@ -312,9 +316,9 @@ add(
   4,
   'bond',
   'Wire bonding',
-  'Make one electrical connection from die to leadframe.',
+  'Bond all six pads of D19 to the matching leads.',
   'Die pad~The first bond lands on an exposed pad on top of the chip.|Capillary~A fine ceramic tool guides wire and applies force and ultrasonic energy.|Bond wire~The wire rises in a controlled loop to clear the die edge.|Lead finger~The second bond joins the wire to a lead that exits the package.',
-  'Ball bond~A free-air ball at the wire end is bonded to the die pad with force, heat and ultrasonic energy.|Draw loop~The capillary rises and travels toward the lead, paying out a controlled wire loop.|Stitch bond~Press the wire onto the lead finger and separate the tail. Repeat for the other pads.',
+  'Start with SUM~The capillary makes a ball bond at the SUM pad, rises to form a loop and stitches the wire onto lead 5. It repeats the motion for A on lead 1.|Complete the left side~Bond input B to lead 2 and ground to lead 3. Each wire must clear the die edge and neighboring wires.|Connect CARRY and power~Bond CARRY to lead 4 and VDD to lead 6. The six paths now connect the half-adder pads to the leadframe.',
 )
 add(
   4,
@@ -328,9 +332,9 @@ add(
   5,
   'final',
   'Final electrical test',
-  'A handler places the finished package in a socket for another screen.',
+  'Screen D19 again through the six package leads.',
   'Handler~A pick head seats the package and removes it after the test.|Packaged device~The encapsulated die is accessed through its external leads.|Test socket~Spring contacts join the package to the load board.|Load board & tester~The board routes tester channels. Tests include continuity, leakage and function.',
-  'Insert~Orient the package and lower it into a test socket. Contact the leads through the fixture.|Screen~Check continuity, leakage and switching response against specified limits. The example device passes.|Sort~Lift the tested device and send it to the correct output bin. A short production test cannot establish lifetime.',
+  'Seat the package~Orient the pin 1 dot and lower D19 into the matching six-contact socket. The fixture reaches the die through the leads and wires.|Replay the same four pairs~Apply A and B on pins 1 and 2. Read SUM on 5 and CARRY on 4. Try a stuck-low CARRY to see the 11 comparison fail.|Sort the package~Reject a mismatch or release a passing part. Real production screens also measure continuity, leakage and timing. A fault trial never changes the tracked D19.',
 )
 add(
   5,
@@ -343,14 +347,14 @@ add(
 add(
   5,
   'system',
-  'Switching a load',
-  'Use the packaged nMOS as a low-side switch for an LED.',
-  'Gate drive~A control signal sets the voltage relative to the grounded source.|Packaged nMOS~When on, its channel connects the load to ground through the drain and source.|Series resistor~A resistor limits the current through the LED.|LED load~The LED lights when forward current flows from the supply through the resistor and the switch.|Circuit board~Copper traces connect the supply, load, control input and return.',
-  'Gate low~The idealized nMOS is off. The load circuit has no conducting path to ground, so the LED is dark.|Gate high~Drive the gate sufficiently high. Current flows through the series resistor, LED and transistor to ground.|Switch off~Remove the drive. The channel disappears and the LED turns off. This is the same switching action introduced in chip design.',
+  'Half-adder in your hands',
+  'Operate the two switches on the board and read the two LED branches.',
+  'Input switches~Switch A drives pin 1 and B drives pin 2. Each selects a valid high or low level.|HA-01 package~D19 is mounted through a six-lead adapter. Pin numbers are illustrative. Supply pins are 6 and 3.|Series resistors~Each LED has its own current-limiting resistor.|SUM and CARRY LEDs~The model assumes suitable output drivers. SUM is on pin 5 and CARRY is on pin 4.|Board and rails~The positive supply and ground rails power the adapter and provide reference levels to the switches.',
+  'Connect the chip~Orient D19 using the dot at pin 1. Apply power to pin 6 and ground to pin 3. The board shows illustrative connections.|Try unequal inputs~Click A or B on the 3D board. With one high input, pin 5 drives the SUM LED through its resistor. CARRY stays dark.|Add 1 + 1~Set both switches high. Pin 5 goes low and pin 4 lights CARRY. Read the two outputs as binary 10, the same answer as the original Verilog.',
 )
 // Restrict component loops when a tool is present for only part of a process.
 export const moments = {
-  layout: { 2: [0.23, 1], 3: [0.45, 1], 4: [0.46, 1] },
+  layout: { 2: [0.23, 1], 3: [0.36, 1], 4: [0.46, 1] },
   pull: { 4: [0.43, 1] },
   clean: { 3: [0.09, 0.62] },
   polish: { 4: [0.18, 0.78] },
@@ -369,10 +373,10 @@ export const moments = {
   develop: { 2: [0.02, 0.58], 4: [0.33, 0.756] },
   etch: { 3: [0, 0.56], 4: [0.04, 0.84], 5: [0.054, 0.643] },
   implant: { 3: [0.02, 0.573], 4: [0.3, 1], 5: [0.65, 1] },
-  contact: { 2: [0.23, 0.93], 3: [0.49, 1], 4: [0.752, 1] },
+  contact: { 2: [0.23, 0.93], 3: [0.49, 1], 4: [0.733, 1] },
   cmp: { 3: [0.001, 0.56] },
-  protect: { 2: [0, 0.35], 3: [0.47, 0.99], 4: [0.55, 1] },
-  bond: { 3: [0.37, 1] },
+  protect: { 2: [0, 0.35], 3: [0.47, 0.99], 4: [0.722, 1] },
+  bond: { 3: [0.081, 1] },
   mold: { 4: [0.407, 1] },
-  switch: { 5: [0.349, 0.945] },
+  switch: {},
 }

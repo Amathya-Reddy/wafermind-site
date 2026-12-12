@@ -1,3 +1,4 @@
+import {setupGallery} from './atlas-gallery.js?v=voyage1';
 import { atlas } from './atlas-data.js?v=2';
 
 const $ = id => document.getElementById(id);
@@ -15,6 +16,7 @@ function index(node, parent = null, color = -1, depth = 0) {
   return item;
 }
 const root = index(atlas);
+const gallery=setupGallery(id=>select(records.get(id)));
 let selected = root, listMode = false;
 let yaw = 0, tilt = 0, goalYaw = 0, goalTilt = 0, frame = 0, gesture;
 let model = null, flight = null, motionFrame = 0;
@@ -303,6 +305,7 @@ function renderOutline(){
 }
 function renderDetails(){
   const nav=$('trail'), kids=$('children');
+  gallery.display(chain(selected));
   nav.replaceChildren(); kids.replaceChildren();
   colorNode(details,selected); details.dataset.root=String(selected===root);
   $('node-kind').textContent=selected.depth===0?'ROOT NODE':selected.depth===1?'BRANCH':selected.children.length?'SUB-BRANCH':'DETAIL';
@@ -332,10 +335,11 @@ function select(next, focus=false, historyMode='push'){
   }
   const previous=selected;
   selected=next; renderDetails(); renderMap(previous!==next?{previous,next}:null); renderOutline();
-  if(focus) title.focus({preventScroll:false});
+  if(focus) title.focus({preventScroll:true});
 
 }
 const navigateHistory=()=>{
+  if(['#gallery','#topics'].includes(location.hash))return;
   const next=fromHash();
   if(next!==selected)select(next,false,'none');
 };

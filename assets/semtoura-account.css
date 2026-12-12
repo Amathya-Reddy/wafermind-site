@@ -36,3 +36,16 @@
   .tour-account-head .top nav a{padding-inline:3px}
   .tour-account-head .top .account-link{font-size:.7rem;padding-inline:.3rem}
 }
+#ship-help,#ship-confirm{color:#a6ced8;font-size:.83rem;line-height:1.5;margin:6px 0 16px}
+#ship-confirm{color:#99f7d7}
+#ship-login::placeholder{color:#90acb6}
+#account-form small{font-weight:400;color:#95adba;margin-left:5px}
+#ship-settings{margin:22px 0 18px;padding:20px 0 0;border-block:1px solid #354d54}
+#ship-settings h2{font-size:1.27rem;margin-bottom:14px}
+.ship-fields{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+#ship-edit{flex:1 0 12rem;min-width:0;width:100%;padding:10px 12px;min-height:44px;border:1px solid #507182;color:#f5fcff;border-radius:9px;background:#07121f}
+#ship-settings label{color:#c3d5dc;font-size:.89rem}
+.account-page{background:radial-gradient(ellipse at 62% 20%,#123350,transparent 68%),#030913}
+.account-page .account-shell{padding-block:clamp(22px,4vh,52px)}
+.account-card{background:#0c1827ed;border-color:#344f68;padding:clamp(21px,4vw,44px)}
+.account-card h1{font-size:clamp(2rem,4.4vw,3.2rem)}

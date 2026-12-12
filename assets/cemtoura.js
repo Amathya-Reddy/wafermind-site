@@ -1,8 +1,9 @@
+import {defaultShip} from './semtoura-profile.mjs';
 import { locations } from './cemtoura-data.js';
 import { createTourAudio } from './cemtoura-audio.js?v=cinematic1';
-import { createFlight } from './semtoura-flight.js?v=blue1';
+import { createFlight } from './semtoura-flight.js?v=voyage1';
 import { playBadgeConvergence } from './semtoura-badge.js';
-import { createTourSync } from './semtoura-sync.js?v=required1';
+import { createTourSync } from './semtoura-sync.js?v=voyage1';
 
 const $ = id => document.getElementById(id);
 const tour = createTourSync();
@@ -29,15 +30,15 @@ function link(text,href,external=false) {
   return u;
 }
 const done = l => data.cleared.includes(l.id);
-const open = i => i===0 || done(locations[i-1]);
+
 const reviewed = (l,i) => (data.lessons[l.id]||[]).includes(i);
-const firstOpen = () => Math.min(locations.length-1,data.cleared.length);
+const firstOpen = () => Math.max(0,locations.findIndex(l=>!done(l)));
 function currentUrl(){
   const id=location.hash.slice(6);
   return location.hash.startsWith('#tour-')&&indices.has(id)?indices.get(id):null;
 }
 picked=currentUrl()??0;
-function statusOf(l,i) {return done(l)?'clear':open(i)?'active':'locked';}
+function statusOf(l) {return done(l)?'clear':'active';}
 function renderProgress() {
   const cleared=data.cleared.length, max=locations.length, finished=cleared===max;
   $('route-total').textContent=`${max} STOPS`;
@@ -62,62 +63,51 @@ function refreshRoute() {
   for(const b of $('route-list').querySelectorAll('button')){
     const i=Number(b.dataset.index),flag=statusOf(locations[i],i);
     b.dataset.state=flag;
-    b.querySelector('.state').textContent=flag==='clear'?'Cleared':flag==='active'?'Open':'Preview';
+    b.querySelector('.state').textContent=flag==='clear'?'Cleared':'Open';
     if(i===picked)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');
   }
 }
 function showDossier({opening=null,focus=false}={}) {
-  const l=locations[picked], flagged=statusOf(l,picked), unlocked=flagged!=='locked';
+  const l=locations[picked], flagged=statusOf(l);
   const dossier=$('dossier');
   dossier.style.setProperty('--accent',l.color);
   $('station-index').textContent=pad(picked+1);
   $('station-sector').textContent=l.sector;
-  $('station-state').textContent=flagged==='clear'?'CLEARED':unlocked?'LANDING PERMITTED':'PREVIEW ONLY';
+  $('station-state').textContent=flagged==='clear'?'CLEARED':'OPEN';
   $('station-title').textContent=l.name;
   $('station-brief').textContent=l.brief;
-  const lock=$('station-lock');
-  lock.hidden=unlocked;
   const outline=$('lesson-list');
   outline.replaceChildren();
-  if(!unlocked){
-    lock.textContent=`Clear ${locations[picked-1].name} first to unlock this location. You can still browse the topics in the atlas.`;
-    l.lessons.forEach((lesson,i)=>{
-      const item=make('div','lesson-preview');
-      item.append(make('b','',pad(i+1)),link(lesson.title,'atlas.html#atlas-'+lesson.atlasId));
-      outline.append(item);
+  l.lessons.forEach((lesson,i)=>{
+    const d=make('details','lesson');
+    d.open=i===opening;
+    const head=make('summary','');
+    head.append(make('span','',pad(i+1)),make('b','',lesson.title),make('span','',reviewed(l,i)?'Logged ✓':'Open +'));
+    const inner=make('div','lesson-inner');
+    inner.append(make('p','',lesson.body));
+    const actions=make('div','lesson-actions');
+    const record=make('button','button secondary',reviewed(l,i)?'Lesson logged ✓':'Log lesson');
+    record.type='button'; record.disabled=reviewed(l,i);
+    record.dataset.lesson=String(i);
+    record.addEventListener('click',()=>{
+      if(!canPlay()||locations[picked]!==l||reviewed(l,i))return;
+      inLocalAction=true;
+      tour.progress.log(l.id,i);
+      inLocalAction=false;
+      audio.cue('open'); showDossier({opening:i});renderProgress();
+      if((data.lessons[l.id]||[]).length===l.lessons.length){
+        $('quiz-title').setAttribute('tabindex','-1');
+        $('quiz-title').focus({preventScroll:false});
+      }else{
+        const next=[...outline.querySelectorAll('.lesson summary')].find((_,n)=>!reviewed(l,n));
+        next?.focus({preventScroll:true});
+      }
     });
-  }else{
-    l.lessons.forEach((lesson,i)=>{
-      const d=make('details','lesson');
-      d.open=i===opening;
-      const head=make('summary','');
-      head.append(make('span','',pad(i+1)),make('b','',lesson.title),make('span','',reviewed(l,i)?'Logged ✓':'Open +'));
-      const inner=make('div','lesson-inner');
-      inner.append(make('p','',lesson.body));
-      const actions=make('div','lesson-actions');
-      const record=make('button','button secondary',reviewed(l,i)?'Lesson logged ✓':'Log lesson');
-      record.type='button'; record.disabled=reviewed(l,i);
-      record.dataset.lesson=String(i);
-      record.addEventListener('click',()=>{
-        if(!canPlay()||!open(picked)||locations[picked]!==l||reviewed(l,i))return;
-        inLocalAction=true;
-        tour.progress.log(l.id,i);
-        inLocalAction=false;
-        audio.cue('open'); showDossier({opening:i});renderProgress();
-        if((data.lessons[l.id]||[]).length===l.lessons.length){
-          $('quiz-title').setAttribute('tabindex','-1');
-          $('quiz-title').focus({preventScroll:false});
-        }else{
-          const next=[...outline.querySelectorAll('.lesson summary')].find((_,n)=>!reviewed(l,n));
-          next?.focus({preventScroll:true});
-        }
-      });
-      actions.append(record,link('Explore in atlas ↗','atlas.html#atlas-'+lesson.atlasId));
-      if(/^https:\/\//.test(lesson.source))actions.append(link('Source ↗',lesson.source,true));
-      inner.append(actions);d.append(head,inner);outline.append(d);
-    });
-  }
-  const quiz=$('location-quiz'),ready=unlocked&&l.lessons.every((_,i)=>reviewed(l,i));
+    actions.append(record,link('Explore in atlas ↗','atlas.html#atlas-'+lesson.atlasId));
+    if(/^https:\/\//.test(lesson.source))actions.append(link('Source ↗',lesson.source,true));
+    inner.append(actions);d.append(head,inner);outline.append(d);
+  });
+  const quiz=$('location-quiz'),ready=l.lessons.every((_,i)=>reviewed(l,i));
   quiz.hidden=!ready||done(l);
   $('quiz-title').textContent=l.quiz.prompt;
   $('quiz-options').replaceChildren();
@@ -135,7 +125,7 @@ function showDossier({opening=null,focus=false}={}) {
   result.textContent=done(l)?'Checkpoint cleared. '+l.quiz.explanation:quizFeedback;
   const next=$('next-location');
   next.hidden=!done(l);
-  next.firstChild.textContent=picked===locations.length-1?'See your achievement ':'Fly to the next location ';
+  next.firstChild.textContent='Choose another location ';
   if(focus)$('station-title').focus({preventScroll:false});
 }
 function update({focus=false}={}){refreshRoute();renderProgress();showDossier({focus});}
@@ -161,17 +151,16 @@ $('start').addEventListener('click',e=>{
 });
 $('return-orbit').addEventListener('click',()=>{
   if(!canPlay())return;
-  flight.orbit();
+  flight.orbit(true,data.cleared.length===locations.length);
 });
 $('next-location').addEventListener('click',()=>{
   if(!canPlay()||!done(locations[picked]))return;
-  if(picked===locations.length-1){$('award-title').scrollIntoView({block:'center'});$('award-download').focus({preventScroll:true});return;}
-  choose(picked+1);
+  flight.orbit(true,data.cleared.length===locations.length);
 });
 $('location-quiz').addEventListener('submit',e=>{
   e.preventDefault();
   const location=locations[picked];
-  if(!canPlay()||!open(picked)||done(location)||!location.lessons.every((_,i)=>reviewed(location,i)))return;
+  if(!canPlay()||done(location)||!location.lessons.every((_,i)=>reviewed(location,i)))return;
   const raw=new FormData(e.currentTarget).get('answer');
   if(raw===null)return;
   if(Number(raw)!==location.quiz.answer){
@@ -184,21 +173,21 @@ $('location-quiz').addEventListener('submit',e=>{
   quizFeedback='';
   const finished=data.cleared.length===locations.length;
   update();
-  if(finished){
-    $('award-title').scrollIntoView({block:'center',behavior:reduced.matches?'instant':'smooth'});
-    $('award-download').focus({preventScroll:true});
-    playBadgeConvergence($('badge-particles'),{reduced:reduced.matches,onResolve:()=>audio.cue('achievement')});
-  } else {
-    audio.cue('success');
-    $('next-location').focus({preventScroll:false});
-  }
+  audio.cue(finished?'achievement':'success');
+  flight.orbit(true,finished);
+});
+$('view-badge').addEventListener('click',e=>{
+  e.preventDefault();
+  $('award-title').scrollIntoView({block:'center'});
+  $('award-download').focus({preventScroll:true});
+  playBadgeConvergence($('badge-particles'),{reduced:reduced.matches,onResolve:()=>audio.cue('achievement')});
 });
 locations.forEach((l,i)=>{
   const li=make('li',''),b=make('button','route-choice');
   b.type='button';b.dataset.index=String(i);b.style.setProperty('--accent',l.color);
   const name=make('span','station');name.append(make('strong','',l.name),make('small','',l.sector));
   b.append(make('span','level',pad(i+1)),name,make('span','state'));
-  b.addEventListener('click',()=>choose(i,{focus:true}));
+  b.addEventListener('click',()=>flight.travel(i));
   li.append(b);$('route-list').append(li);
 });
 $('sound').addEventListener('click',async()=>{
@@ -214,24 +203,32 @@ $('sound').addEventListener('click',async()=>{
 function paintAccess(){
   const {user}=tour.status(), allowed=canPlay();
   const routeUrl='account.html?next=tour&stop='+encodeURIComponent(locations[picked].id);
+  $('profile-link').textContent='Satellite settings · '+(user?.satellite||defaultShip)+' ↗';
   $('tour-account').textContent=user?'Account':'Sign in';
   $('tour-account').href=allowed?'account.html':$('stage').dataset.mode==='orbit'?'account.html?next=tour':routeUrl;
   $('start').href=allowed?'#tour-'+locations[picked].id:routeUrl;
   $('start').firstChild.textContent=allowed?
-    (open(picked)?'Study location ':'Preview topics '):(user?'Verify email to study ':'Sign in to study ');
-  $('depart').firstChild.textContent=allowed&&data.cleared.length&&picked===firstOpen()?'Resume journey ':'Explore planet ';
+    'Study location ':(user?'Verify email to study ':'Sign in to study ');
+  $('depart').firstChild.textContent=$('stage').classList.contains('choosing')?'Fly here ':'Explore planet ';
 }
 function clearRoute(){
-  if(location.hash.startsWith('#tour-') || location.hash==='#expedition'){
-    history.pushState(null,'',location.pathname+location.search);
+  if(location.hash.startsWith('#visit-') || location.hash.startsWith('#tour-') || location.hash==='#expedition'){
+    const action=location.hash.startsWith('#visit-')?'replaceState':'pushState';
+    history[action](null,'',location.pathname+location.search);
     lastHistoryHash='';
   }
 }
-const flight=createFlight({locations,audio,reduced,onSelect:selectPlace,clearRoute,canPlay});
+const satellite=()=>tour.status().user?.satellite||defaultShip;
+const flight=createFlight({locations,audio,reduced,onSelect:selectPlace,clearRoute,canPlay,
+  shipName:satellite,isDone:i=>done(locations[i]),onStudy:index=>choose(index,{focus:true})});
+function fromAtlas(){
+  return location.hash.startsWith('#visit-')?indices.get(location.hash.slice(7)):undefined;
+}
 function restoreRoute(){
   lastHistoryHash=location.hash;
   const index=currentUrl()??(location.hash==='#expedition'?firstOpen():null);
-  if(index===null)flight.orbit(false);
+  if(fromAtlas()!==undefined)flight.land(fromAtlas(),false,true);
+  else if(index===null)flight.orbit(false);
   else if(canPlay())flight.study(index,false,true);
   else flight.land(index,true);
 }
@@ -241,7 +238,8 @@ addEventListener('hashchange',()=>{if(lastHistoryHash!==location.hash)restoreRou
 function setAccess(allowed){
   playOpen=allowed;
   const section=$('expedition');
-  section.hidden=section.inert=$('dispatch').hidden=!allowed;
+  section.hidden=$('dispatch').hidden=!allowed;
+  section.inert=!allowed||$('stage').classList.contains('transferring');
   if(!allowed){
     $('lesson-list').replaceChildren();
     $('quiz-options').replaceChildren();
@@ -249,7 +247,7 @@ function setAccess(allowed){
     $('award-download').hidden=true;
     $('award-download').removeAttribute('href');
     quizFeedback='';
-    flight.orbit();
+    flight.stopTrip();clearRoute();flight.orbit(false);
     $('depart').focus({preventScroll:true});
     return;
   }
@@ -258,21 +256,23 @@ function setAccess(allowed){
   update();
 }
 tour.subscribe(()=>{
+  flight.queue();
   const next=tour.progress.state(), uid=tour.progress.uid;
   const allowed=canPlay(), switching=uid!==priorUid;
   paintAccess();
+  if(switching&&playOpen&&allowed){flight.stopTrip();clearRoute();flight.orbit(false);}
   if(allowed!==playOpen){
     data=next;priorUid=uid;setAccess(allowed);return;
   }
   if(!allowed)return;
   const changed=JSON.stringify(next)!==JSON.stringify(data);
   if(changed||switching){
-    const previousDone=done(locations[picked]), previousOpen=open(picked);
+    const previousDone=done(locations[picked]);
     const selectedBefore=data.lessons[locations[picked].id]||[];
     data=next; priorUid=uid;
     if(!inLocalAction) {
       const selectedAfter=data.lessons[locations[picked].id]||[];
-      if(switching||previousDone!==done(locations[picked])||previousOpen!==open(picked)||
+      if(switching||previousDone!==done(locations[picked])||
         JSON.stringify(selectedBefore)!==JSON.stringify(selectedAfter)){
         const panels=[...$('lesson-list').querySelectorAll('details')];
         const openPanels=switching?[]:panels.map((el,i)=>el.open?i:-1).filter(i=>i>=0);
@@ -297,4 +297,5 @@ tour.subscribe(()=>{
 });
 paintAccess();
 if(currentUrl()!==null)flight.land(currentUrl(),true);
+else if(fromAtlas()!==undefined)flight.land(fromAtlas(),false,true);
 tour.start();

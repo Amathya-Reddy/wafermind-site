@@ -15,7 +15,7 @@ export function describeProgress(flags) {
   for (const stop of locations) {
     const seen = stop.lessons.flatMap((_,i) => flags[lp(stop.id,i)] ? [i] : []);
     if (seen.length) result.lessons[stop.id] = seen;
-    if (seen.length !== stop.lessons.length || !flags[cp(stop.id)]) break;
+    if (seen.length !== stop.lessons.length || !flags[cp(stop.id)]) continue;
     result.cleared.push(stop.id);
   }
   return result;
@@ -28,7 +28,7 @@ function legacyFlags(raw) {
     const candidates = Array.isArray(input.lessons?.[stop.id]) ? input.lessons[stop.id] : [];
     stop.lessons.forEach((_,i) => { if (candidates.includes(i)) flags[lp(stop.id,i)] = true; });
     if (!stop.lessons.every((_,i) => flags[lp(stop.id,i)]) ||
-      !Array.isArray(input.cleared) || !input.cleared.includes(stop.id)) break;
+      !Array.isArray(input.cleared) || !input.cleared.includes(stop.id)) continue;
     flags[cp(stop.id)] = true;
   }
   return flags;

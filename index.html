@@ -10,10 +10,10 @@
   <link rel="preload" href="assets/geist.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="assets/cemtoura.css?v=silicon1">
   <link rel="stylesheet" href="assets/semtoura-account.css?v=audit1">
-  <link rel="stylesheet" href="assets/semtoura-vista.css?v=blue1">
+  <link rel="stylesheet" href="assets/semtoura-vista.css?v=voyage1">
   <link rel="modulepreload" href="assets/semtoura-renderer.js?v=blue1">
   <script src="assets/site-redirect.js?v=2" defer></script>
-  <script type="module" src="assets/cemtoura.js?v=blue1"></script>
+  <script type="module" src="assets/cemtoura.js?v=voyage1"></script>
   <title>Semtoura · Wafermind Semiconductor Expedition</title>
 </head>
 <body>
@@ -32,6 +32,13 @@
           <canvas id="sky" tabindex="0" aria-label="Semtoura in 3D. Drag or use arrow keys to turn the planet or the exhibit."></canvas>
           <div id="beacons"></div>
         </div>
+        <canvas id="fleet" aria-hidden="true"></canvas>
+        <div class="flight-ui" id="flight-ui" hidden>
+          <div class="ship-strip"><span id="ship-id" dir="auto"></span><span id="ship-stop"></span></div>
+          <div class="beam-status"><div><span id="ship-action" role="status"></span><div class="ship-time"><i></i></div></div>
+            <button type="button" id="skip-trip">Skip flight <svg aria-hidden="true"><use href="#arrow"/></svg></button>
+          </div>
+        </div>
         <div class="scrim"></div>
         <header class="mast">
           <a class="wordmark" href="./"><img src="assets/wafer.svg" width="35" height="35" alt="">Wafermind</a>
@@ -44,14 +51,15 @@
           </div>
         </header>
         <div class="story" id="intro">
-          <p class="kicker">Semiconductor expedition</p>
-          <h1>Semtoura</h1>
-          <p class="lede">Explore the journey from silicon crystal to finished chip across 11 locations on one planet.</p>
+          <p class="kicker" id="orbit-kicker">Semiconductor expedition</p>
+          <h1 id="orbit-title" tabindex="-1">Semtoura</h1>
+          <p class="lede" id="orbit-copy">Explore the journey from silicon crystal to finished chip across 11 locations on one planet.</p>
           <div class="actions">
             <button type="button" class="launch" id="depart">Explore planet <svg aria-hidden="true"><use href="#arrow"/></svg></button>
             <button type="button" class="plain" id="locations" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#map"/></svg>All locations</button>
           </div>
         </div>
+        <a id="view-badge" href="#award-title" hidden>View achievement ↗</a>
         <div class="story" id="arrival" inert>
           <p class="kicker" id="arrival-sector"></p>
           <h2 id="arrival-name" tabindex="-1"></h2>
@@ -92,7 +100,8 @@
           <progress id="mission-progress" max="11" value="0">0 of 11</progress>
         </div>
       </div>
-      <p class="route-note">Preview any location. To unlock the next lesson stop, log the lessons and pass the current stop’s check. The route is for learning; design, fabrication, and qualification overlap in industry.</p>
+      <p class="route-note">Study any location in any order. Log its lessons and pass its checkpoint to mark it complete. Your progress stays with you when you change locations.</p>
+      <a href="account.html" class="satellite-settings" id="profile-link">Satellite settings ↗</a>
       <div class="dispatch cinematic-dispatch" id="dispatch" hidden>
         <section class="specimen-panel" id="specimen" aria-labelledby="specimen-title">
           <div class="specimen-label"><span id="specimen-code">LANDING LAB / 01</span><span id="specimen-state">STANDBY</span></div>
@@ -112,17 +121,17 @@
           <div class="dossier-meta"><span id="station-index">01</span><span id="station-sector"></span><span id="station-state"></span></div>
           <h3 id="station-title" tabindex="-1">Wafer Lab</h3>
           <p id="station-brief"></p>
-          <p class="station-lock" id="station-lock" hidden></p>
+
           <div id="lesson-list"></div>
           <form id="location-quiz" hidden>
             <fieldset><legend id="quiz-title"></legend><div id="quiz-options"></div></fieldset>
             <button type="submit" class="button secondary" id="quiz-submit">Check answer</button>
           </form>
           <p id="quiz-result" class="feedback" role="status" hidden></p>
-          <button type="button" id="next-location" class="button primary" hidden>Fly to the next location <span aria-hidden="true">↗</span></button>
+          <button type="button" id="next-location" class="button primary" hidden>Choose another location <span aria-hidden="true">↗</span></button>
         </section>
         <section class="route" aria-labelledby="route-title">
-          <div class="section-tag"><h3 id="route-title">Flight plan</h3><span id="route-total">11 STOPS</span></div>
+          <div class="section-tag"><h3 id="route-title">All locations</h3><span id="route-total">11 STOPS</span></div>
           <ol id="route-list"></ol>
         </section>
       </div>

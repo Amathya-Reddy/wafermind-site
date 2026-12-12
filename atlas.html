@@ -10,23 +10,55 @@
 <link rel="preload" href="assets/geist.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="assets/atlas.css?v=audit1">
 <script src="assets/site-redirect.js?v=2" defer></script>
-<script type="module" src="assets/atlas.js?v=audit1"></script>
+<script type="module" src="assets/atlas.js?v=voyage1"></script>
 <title>Wafermind | Semiconductor Technology &amp; VLSI</title>
   <link rel="stylesheet" href="assets/semtoura-material.css">
+  <link rel="stylesheet" href="assets/atlas-gallery.css?v=voyage1">
 </head>
 <body class="wafer-reference">
 <a class="skip" href="#main">Skip to content</a>
 <header class="mast"><div class="shell mast-inner">
   <a class="brand" href="./"><img src="assets/wafer.svg" width="36" height="36" alt="">Wafermind</a>
-  <nav aria-label="Main navigation"><a href="./">Home</a><a href="founder.html">Founder <span aria-hidden="true">↗</span></a></nav>
+  <nav aria-label="Main navigation"><a href="./">Home</a><a href="atlas.html" aria-current="page">Atlas</a><a href="founder.html">Founder</a></nav>
 </div></header>
 <main class="shell" id="main">
-  <section class="intro" aria-labelledby="page-title">
-    <div class="eyebrow"><span></span> THE SEMICONDUCTOR ATLAS</div>
-    <h1 id="page-title">The world inside <em>a chip.</em></h1>
-    <p>Trace the semiconductor world, from materials and device physics to the tools, factories, and companies that bring chips to life.</p>
+  <section id="gallery" aria-labelledby="page-title">
+    <div class="gallery-text">
+      <h1 id="page-title" class="eyebrow"><span></span> SEMICONDUCTOR ATLAS</h1>
+      <h2 id="gallery-title" aria-live="polite">Packaging Lab</h2>
+      <p id="gallery-desc">Inspect the tiny bridges that connect two silicon chips in a shared package.</p>
+      <div class="gallery-links">
+        <a id="visit-stop" href="./#visit-stackbridge">Fly to lab <span aria-hidden="true">↗</span></a>
+        <a href="#topics" id="browse-topics">Browse topics ↓</a>
+      </div>
+    </div>
+    <div class="exhibit">
+      <div id="hardware" role="group" tabindex="0" aria-label="Hardware viewer. Use arrow keys to inspect, plus or minus to zoom.">
+        <div class="reticle" aria-hidden="true"></div>
+        <div id="model-poster"></div>
+        <canvas id="model-canvas" aria-hidden="true"></canvas>
+      </div>
+      <div class="instrument"><span id="model-kind">SPECIMEN</span><span id="model-hint">Drag to inspect</span></div>
+      <div class="scope">
+        <div class="playback" id="playback" hidden>
+          <button type="button" id="model-play" aria-label="Play process">▶</button>
+          <input type="range" id="process" min="0" max="1000" value="750" aria-label="Process timeline">
+        </div>
+        <button type="button" aria-label="Zoom out" id="zoom-out">−</button>
+        <button type="button" aria-label="Zoom in" id="zoom-in">+</button>
+        <button type="button" aria-label="Reset view" id="home-model">⟲</button>
+      </div>
+    </div>
+    <div class="gallery-foot">
+      <div class="browse-labs">
+        <button type="button" id="prev-lab" aria-label="Previous lab">←</button>
+        <button type="button" id="next-lab" aria-label="Next lab">→</button>
+        <span id="gallery-count"></span>
+      </div>
+      <div id="lab-strip" aria-label="Choose a lab"></div>
+    </div>
   </section>
-  <section class="atlas" aria-labelledby="atlas-title">
+  <section class="atlas" id="topics" aria-labelledby="atlas-title">
     <header class="atlas-head">
       <div><span class="tag"><i></i> INTERACTIVE MAP</span><h2 id="atlas-title">The semiconductor tree</h2></div>
       <div class="view-controls" hidden><button type="button" id="reset-map" title="Reset to Semiconductors"><span aria-hidden="true">⟲</span> Reset</button><button type="button" id="toggle-view" aria-pressed="false">List view</button></div>
@@ -58,6 +90,7 @@
         <div id="trail" class="trail" aria-label="Current path"></div>
         <h3 id="selection-title" tabindex="-1">Semiconductors</h3>
         <p id="selection-summary">Choose any branch to start exploring.</p>
+        <a id="inspect-stop" href="#gallery">Inspect hardware ↑</a>
         <a class="source" id="node-source" hidden target="_blank" rel="noopener noreferrer">Official source ↗</a>
         <div class="child-label" id="child-label">EXPLORE A BRANCH</div>
         <div id="children" class="child-list"></div>

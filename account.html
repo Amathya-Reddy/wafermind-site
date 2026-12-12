@@ -8,9 +8,9 @@
   <title>Expedition account · Wafermind</title>
   <link rel="icon" href="assets/wafer.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/cemtoura.css?v=audit1">
-  <link rel="stylesheet" href="assets/semtoura-account.css?v=audit1">
+  <link rel="stylesheet" href="assets/semtoura-account.css?v=voyage1">
   <script src="assets/site-redirect.js?v=2" defer></script>
-  <script src="assets/semtoura-account.js?v=audit1" type="module"></script>
+  <script src="assets/semtoura-account.js?v=voyage1" type="module"></script>
 </head>
 <body class="account-page">
   <a class="skip" href="#main">Skip to content</a>
@@ -36,12 +36,24 @@
         <input type="email" id="account-email" autocomplete="username" required maxlength="320">
         <label for="account-password">Password</label>
         <input type="password" id="account-password" autocomplete="current-password" required>
+        <label for="ship-login">Satellite name <small>Optional</small></label>
+        <input type="text" id="ship-login" autocomplete="off" spellcheck="false" maxlength="24" placeholder="Aster" aria-describedby="ship-help">
+        <p id="ship-help">Leave blank to keep your current name. New satellites start as Aster.</p>
         <p id="signup-hint" hidden>Use at least 12 characters. We’ll email you a link to verify your address.</p>
         <div class="account-actions">
           <button type="submit" class="button primary" id="account-signin" disabled>Sign in</button>
           <button type="button" class="button secondary" id="account-mode">Create an account</button>
           <button type="button" class="button secondary" id="account-reset">Reset password</button>
         </div>
+      </form>
+      <form id="ship-settings" hidden>
+        <h2>Account settings</h2>
+        <label for="ship-edit">Satellite name</label>
+        <div class="ship-fields">
+          <input type="text" id="ship-edit" required autocomplete="off" spellcheck="false" maxlength="24">
+          <button id="ship-save" class="button secondary">Save name</button>
+        </div>
+        <p id="ship-confirm" role="status"></p>
       </form>
       <section id="verify-account" class="verify-panel" aria-labelledby="verify-title" hidden>
         <h2 id="verify-title">Verify your email to play</h2>
@@ -54,7 +66,7 @@
       <div class="account-actions">
         <button type="button" class="button secondary" id="account-signout" hidden>Sign out</button>
         <button type="button" class="button secondary" id="account-retry" hidden>Retry sync</button>
-        <a class="button primary" href="./#expedition" id="account-play" hidden>Enter Semtoura</a>
+        <a class="button primary" href="./" id="account-play" hidden>Enter Semtoura</a>
       </div>
       <a class="account-home low-link" href="./">Back to Wafermind</a>
       <noscript><p>Enable JavaScript to manage progress. <a href="./">Return to Semtoura</a>.</p></noscript>

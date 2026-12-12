@@ -1,10 +1,12 @@
-import { createTourSync } from './semtoura-sync.js?v=required1';
+import {shipName} from './semtoura-profile.mjs';
+import { createTourSync } from './semtoura-sync.js?v=voyage1';
 import { locations } from './cemtoura-data.js';
 const $=id=>document.getElementById(id);
 const tour=createTourSync();
 const params=new URLSearchParams(location.search);
 const stop=params.get('stop');
-const tourHref=locations.some(l=>l.id===stop) ? './#tour-'+stop : './#expedition';
+const tourHref=locations.some(l=>l.id===stop) ? './#tour-'+stop : './';
+let owner, lastShip;
 let wantsTour=params.get('next')==='tour';
 let busy=false, feedback='', notice='', signup=false, nextResend=0, cooldown=0;
 $('account-play').href=tourHref;
@@ -15,6 +17,14 @@ const label={
 function render(){
   const state=tour.status(), user=state.user, verified=user?.emailVerified;
   const data=tour.progress.state();
+  $('ship-settings').hidden=!user;
+  $('ship-save').disabled=busy;
+  if(owner!==user?.uid||lastShip!==user?.satellite){
+    if(owner!==user?.uid)$('ship-confirm').textContent='';
+    owner=user?.uid;lastShip=user?.satellite;
+    $('ship-edit').value=lastShip||'';
+    $('ship-edit').setCustomValidity('');
+  }
   $('account-meter').hidden=!verified;
   $('account-play').hidden=!verified;
   $('account-title').textContent=verified?'Your Semtoura account.':user?'Verify your email.':signup?'Create a Semtoura account.':'Sign in to Semtoura.';
@@ -70,12 +80,23 @@ function coolOff(){
 }
 $('account-form').addEventListener('submit',e=>{
   e.preventDefault();
+  const name=shipName($('ship-login').value);
   const email=$('account-email').value.trim(), password=$('account-password').value;
   action(async()=>{
     if(signup){ await tour.signUp(email,password); notice='Verification email sent. Check your inbox or spam folder.'; coolOff(); }
     else await tour.signIn(email,password);
-    if(!signup)wantsTour=true;
     $('account-password').value='';
+    if(name){
+      try{await tour.nameSatellite(name);}
+      catch{
+        wantsTour=false;
+        feedback='Signed in, but the name could not be saved. Retry in Account settings.';
+        $('ship-edit').value=name;
+        return;
+      }
+    }
+    $('ship-login').value='';
+    if(!signup)wantsTour=true;
   });
 });
 $('account-mode').addEventListener('click',()=>{signup=!signup;feedback='';notice='';$('account-password').value='';render();$('account-email').focus();});
@@ -97,4 +118,18 @@ $('account-resend').addEventListener('click',()=>action(async()=>{
 }));
 $('account-signout').addEventListener('click',()=>action(async()=>{wantsTour=false;await tour.signOut();}));
 $('account-retry').addEventListener('click',()=>action(()=>tour.retry()));
+$('ship-edit').addEventListener('input',()=>{
+  $('ship-confirm').textContent='';
+  $('ship-edit').setCustomValidity(shipName($('ship-edit').value)?'':'Enter a satellite name.');
+});
+$('ship-settings').addEventListener('submit',e=>{
+  e.preventDefault();
+  const name=shipName($('ship-edit').value);
+  if(!name)return;
+  action(async()=>{
+    await tour.nameSatellite(name);
+    $('ship-edit').value=tour.status().user?.satellite||'';
+    $('ship-confirm').textContent='Satellite name saved.';
+  });
+});
 tour.subscribe(render);render();tour.start();

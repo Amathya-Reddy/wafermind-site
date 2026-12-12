@@ -1,4 +1,5 @@
-import { createProgress, cleanFlags } from './semtoura-progress.js?v=required1';
+import {shipName,defaultShip} from './semtoura-profile.mjs';
+import { createProgress, cleanFlags } from './semtoura-progress.js?v=voyage1';
 import { firebaseConfig } from './semtoura-firebase-config.js';
 
 export function createTourSync({win = window, config = firebaseConfig, load = defaultBackend} = {}) {
@@ -57,9 +58,13 @@ export function createTourSync({win = window, config = firebaseConfig, load = de
     emit();
   }
   function applyUser(next) {
-    if (user?.uid === next?.uid && user?.emailVerified === next?.emailVerified && phase !== 'connecting') return;
+    const satellite=shipName(next?.displayName)||defaultShip;
+    if (user?.uid === next?.uid && user?.emailVerified === next?.emailVerified && phase !== 'connecting'){
+      if(user && user.satellite!==satellite){user={...user,satellite};emit();}
+      return;
+    }
     // Store a snapshot: Firebase may mutate its User object during reload().
-    user = next ? {uid:next.uid,email:next.email,emailVerified:next.emailVerified===true} : null;
+    user = next ? {uid:next.uid,email:next.email,satellite,emailVerified:next.emailVerified===true} : null;
     phase = user ? 'signed-in' : 'signed-out'; error = '';
     // Do not display a previous account’s sync acknowledgement during a switch.
     stop?.(); stop=null; ++epoch; ready=false; pending=null; server={};
@@ -89,6 +94,13 @@ export function createTourSync({win = window, config = firebaseConfig, load = de
     async signUp(email,password) { const b = backend || await start(); if (!b) throw Error('Sign-in unavailable'); await b.signUp(email,password); },
     async reset(email) { const b = backend || await start(); if (!b) throw Error('Sign-in unavailable'); await b.reset(email); },
     async verifyEmail() { await backend.verifyEmail(); },
+    async nameSatellite(value) {
+      const name=shipName(value);
+      if(!name||!user)throw Error('Missing satellite or account');
+      const uid=user.uid;
+      const who=await backend.rename(uid,name);
+      if(user?.uid===uid && who.uid===uid)applyUser(who);
+    },
     async refreshVerification() { applyUser(await backend.refresh()); },
     async signOut() { await backend.signOut(); },
     retry() { if (user?.emailVerified) watch(); else return start(); }
@@ -104,7 +116,7 @@ async function defaultBackend(config) {
   const store = db.getFirestore(project);
   const ref = uid => db.doc(store,'semtouraProgressV1',uid);
   return {
-    onUser(next,error) { return auth.onAuthStateChanged(session,next,error); },
+    onUser(next,error) { return auth.onIdTokenChanged(session,next,error); },
     signIn(email,password) { return auth.signInWithEmailAndPassword(session,email,password); },
     async signUp(email,password) {
       const result=await auth.createUserWithEmailAndPassword(session,email,password);
@@ -114,6 +126,12 @@ async function defaultBackend(config) {
     verifyEmail() {
       if (!session.currentUser) throw Error('Not signed in');
       return auth.sendEmailVerification(session.currentUser,{url:'https://wafermind.site/account.html'});
+    },
+    async rename(uid,displayName) {
+      const who=session.currentUser;
+      if(!who || who.uid!==uid)throw Error('Account changed');
+      await auth.updateProfile(who,{displayName});
+      return who;
     },
     async refresh() {
       const who=session.currentUser;

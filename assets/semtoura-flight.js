@@ -1,3 +1,5 @@
+import { fleet } from './semtoura-craft.js?v=voyage1';
+import { transferPose, duration } from './semtoura-transfer.mjs';
 import { coordinates } from './semtoura-coordinates.mjs?v=blue1';
 import { mountSpecimenPoster } from './semtoura-specimen-posters.js';
 import { advanceCues, cuePlan } from './semtoura-flight-state.mjs';
@@ -24,7 +26,7 @@ const summaries=[
 
 // The scroll position is the source of truth in both directions. Buttons animate
 // that same native scroll range, so a wheel or touch gesture can take over.
-export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPlay}){
+export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPlay,shipName,onStudy,isDone}){
   const stage=$('stage'),track=$('journey'),canvas=$('sky'),world=$('world'),panel=$('specimen-view');
   const directory=$('directory'),beacons=$('beacons');
   const narrow=matchMedia('(max-width:740px),(max-aspect-ratio:10/11)');
@@ -33,7 +35,18 @@ export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPla
   let animation=null,turn=null,pointer=null,sample=null,engine=null;
   let frame=0,last=0,clock=0,idle=0,model=-1,lastPhase='',lastMode='',touchTime=0;
   const cues=new Set(),replayCues=new Set();
-  let lastSample=0;
+  const drawFleet=fleet($('fleet'));
+  let lastSample=0,trip=null,asking=false;
+  const original=['orbit-kicker','orbit-title','orbit-copy'].map(id=>$(id).textContent);
+  function prompt(active,award=false){
+    asking=active;
+    stage.classList.toggle('choosing',active);
+    $('view-badge').hidden=!active||!award;
+    $('orbit-kicker').textContent=active?(award?'Silicon Pathfinder earned':shipName()+' · In orbit'):original[0];
+    $('orbit-title').textContent=active?'Where should we explore next?':original[1];
+    $('orbit-copy').textContent=active?'Select a place on Semtoura or choose from all 11 locations.':original[2];
+    $('depart').firstChild.textContent=active?'Fly here ':'Explore planet ';
+  }
   const stops=coordinates(locations);
   const state={canvas,locations,stops,marks:[],draw:queue};
   const activeButton=$('orbit-hold');
@@ -102,7 +115,9 @@ export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPla
         else target.removeAttribute('aria-current');
       }
     });
-    onSelect(i);queue();
+    onSelect(i);
+    if(asking)$('depart').firstChild.textContent='Fly here ';
+    queue();
   }
   function mode(next){
     if(next===lastMode)return;
@@ -160,6 +175,7 @@ export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPla
     queue();
   }
   function cancel(){
+    if(trip)return;
     if(animation){animation=null;audio.cancelCues();}
     engaged=true;queue();
   }
@@ -171,28 +187,99 @@ export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPla
     animation={start:performance.now(),from:scrollY,to,ms,after};
     queue();
   }
-  function go(i,instant,focus){
-    const launch=()=>{
-      if(i!==index)select(i,instant);
-      move(range,Math.max(700,3500*(1-progress)),()=>{
-        if(focus)$('arrival-name').focus({preventScroll:true});
-      },instant);
-    };
-    if(!instant&&i!==index&&progress>.36&&!reduced.matches){
-      move(0,1650,launch);
-    }else launch();
+  function jump(p){
+    window.scrollTo({top:p*range,behavior:'instant'});
+    scroll(true);
   }
-  function land(i=index,instant=false){
-    if(!instant)clearRoute();
-    go(i,instant,true);
+  function stopTrip(){
+    if(!trip)return;
+    trip=null;
+    $('flight-ui').hidden=true;
+    stage.classList.remove('transferring');
+    for(const el of stage.querySelectorAll('.deck,.mast,#world'))el.inert=false;
+    $('expedition').inert=!canPlay();
+    audio.cancelCues();
+    queue();
   }
-  function orbit(reset=true){
+  function finish(skip=false){
+    if(!trip)return;
+    const {pickup,next,read,award}=trip;
+    stopTrip();
+    if(pickup){
+      jump(0);
+      if(next!=null){
+        if(!skip&&!reduced.matches){startTrip(false,next,{read});return;}
+        select(next,true);jump(1);
+      }else{
+        select(index,true);
+        prompt(true,award);
+        $('orbit-title').focus({preventScroll:true});return;
+      }
+    }else{jump(1);}
+    if(read&&canPlay())onStudy(index);
+    else $('arrival-name').focus({preventScroll:true});
+  }
+  function startTrip(pickup,i,{next=null,read=false,award=false}={}){
+    stopTrip();cancel();pointer=null;turn=null;sample=null;
+    clearRoute();prompt(false);
+    select(i,pickup||reduced.matches);
+    trip={pickup,read,next,award,time:0,wait:0,phase:'',tick:performance.now()};
+    jump(0);
+    if(reduced.matches){finish(true);return;}
+    stage.classList.add('transferring');
+    for(const el of stage.querySelectorAll('.deck,.mast,#world'))el.inert=true;
+    $('expedition').inert=true;
+    $('flight-ui').hidden=false;
+    $('ship-id').textContent=shipName();
+    $('ship-stop').textContent=locations[index].name+(pickup&&isDone(index)?' · Cleared ✓':'');
+    $('ship-action').textContent='Approaching satellite';
+    $('skip-trip').focus({preventScroll:true});
+    queue();
+  }
+  function advanceTrip(now){
+    if(!trip)return null;
+    const dt=Math.min(.15,Math.max(0,(now-trip.tick)/1000));
+    trip.tick=now;
+    if(!engine&&trip.wait<5)trip.wait+=dt;
+    else trip.time+=dt;
+    const pose=transferPose(trip.time,trip.pickup);
+    if(pose.done){finish();return null;}
+    jump(pose.progress);
+    if(trip.phase!==pose.phase){
+      trip.phase=pose.phase;
+      $('ship-action').textContent=pose.phase;
+      audio.cue(pose.beam>0||pose.phase.startsWith('Beaming')?'rim':pose.t>7?'open':pose.t<.8?'probe':'travel',
+        {direction:pose.t>5?1:-1});
+    }
+    $('flight-ui').style.setProperty('--played',pose.t/duration);
+    return pose;
+  }
+  function land(i=index,instant=false,read=asking){
+    if(instant){
+      stopTrip();prompt(false);select(i,true);move(range,0,null,true);return;
+    }
+    if(trip)return;
+    if(progress>.8&&i!==index)startTrip(true,index,{next:i,read});
+    else startTrip(false,i,{read});
+  }
+  function orbit(reset=true,award=false){
+    stopTrip();
+    if(reset&&(reader||progress>.8)){
+      startTrip(true,index,{award});return;
+    }
     if(reset)clearRoute();
+    prompt(false);
     move(0,Math.max(650,2500*progress),()=>$('depart').focus({preventScroll:true}));
+  }
+  function travel(i){
+    if(trip)return;
+    if(i===index&&reader){onStudy(i);return;}
+    if(progress>.8||reader)startTrip(true,index,{next:i,read:true});
+    else startTrip(false,i,{read:true});
   }
   function study(i,focus=false,instant=false){
     if(!canPlay())return;
-    select(i,true);
+    stopTrip();prompt(false);select(i,true);
     const y=scrollY+$('dispatch').getBoundingClientRect().top-32;
     move(y,640,()=>{
       if(focus)$('station-title').focus({preventScroll:true});
@@ -225,20 +312,22 @@ export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPla
   function draw(now){
     frame=0;
     const dt=Math.max(0,Math.min(.07,(now-(last||now))/1000));last=now;
+    const pose=advanceTrip(now);
+    if(trip&&$('ship-id').textContent!==shipName())$('ship-id').textContent=shipName();
     if(animation){
       const m=animation,u=clip((now-m.start)/m.ms);
       window.scrollTo({top:m.from+(m.to-m.from)*smooth(u),behavior:'instant'});
       scroll();
       if(u>=1){animation=null;m.after?.();}
     }
-    if(!visible&&!reader&&!animation&&scrollY>range+height)return;
+    if(!visible&&!reader&&!animation&&!trip&&scrollY>range+height)return;
     const ambient=!paused&&!reduced.matches&&!reader&&!directory.open;
     if(ambient)clock+=dt;
     if(turn){
       const t=clip((now-turn.start)/970),v=smooth(t);
       yaw=turn.yaw+v*turn.dx;pitch=turn.pitch+turn.dy*v+Math.sin(t*Math.PI)*.13;
       if(t>=1)turn=null;
-    }else if(ambient&&!pointer&&progress<.035&&!beacons.matches(':hover,:focus-within')){
+    }else if(ambient&&!trip&&!pointer&&progress<.035&&!beacons.matches(':hover,:focus-within')){
       yaw+=velocity*dt;velocity*=Math.exp(-4*dt);
       if(now-idle>2700)yaw+=dt*.042;
     }
@@ -248,7 +337,7 @@ export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPla
       lastSample=u;
       if(u===1)sample=null;
     }
-    if(engine){
+    {
       const small=narrow.matches;
       const w=reader?panel.clientWidth:width, h=reader?panel.clientHeight:height;
       const aim=smooth((progress-.04)/.38);
@@ -261,12 +350,17 @@ export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPla
         yaw:yaw+wrap(-lon-yaw)*aim,pitch:pitch+(lat-pitch)*aim,
         cx:width*(cx+(.50-cx)*aim),cy:height*(cy+(.50-cy)*aim),radius,
         motion:sample===null?clip((progress-.69)/.31):lastSample});
-      if(w&&h)engine.render(state);
+      if(w&&h){
+        engine?.render(state);
+        drawFleet(state,pose,shipName());
+      }
     }
-    if(animation||turn||sample!==null||ambient&&engine)queue();
+    if(trip||animation||turn||sample!==null||ambient&&engine)queue();
   }
 
-  $('depart').onclick=$('land').onclick=()=>land();
+  $('skip-trip').onclick=()=>finish(true);
+  $('depart').onclick=()=>land();
+  $('land').onclick=()=>move(range,Math.max(700,2700*(1-progress)),()=>{$('arrival-name').focus({preventScroll:true});});
   $('back').onclick=()=>orbit();
   $('scroll-hint').onclick=()=>progress>.84?replay():land();
   $('prev').onclick=()=>step(-1); $('next').onclick=()=>step(1);
@@ -274,7 +368,13 @@ export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPla
   for(const b of document.querySelectorAll('[data-inspect]'))b.onclick=()=>inspect(+b.dataset.inspect*.35);
   activeButton.onclick=()=>setPaused(!paused);
   $('locations').onclick=$('place').onclick=()=>{
-    cancel();directory.showModal();buttonList[index].focus();
+    cancel();
+    buttonList.forEach((button,i)=>{
+      const cleared=isDone(i);
+      button.classList.toggle('visited',cleared);
+      button.setAttribute('aria-label',locations[i].name+(cleared?', cleared':''));
+    });
+    directory.showModal();buttonList[index].focus();
   };
   $('close-map').onclick=()=>directory.close();
   directory.onclick=e=>{
@@ -315,12 +415,16 @@ export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPla
   addEventListener('wheel',cancel,{passive:true});
   addEventListener('touchstart',cancel,{passive:true});
   addEventListener('keydown',e=>{
+    if(trip){
+      if(e.key==='Escape'){e.preventDefault();finish(true);}
+      return;
+    }
     if(['PageDown','PageUp','End','Home','Escape',' '].includes(e.key))cancel();
     if(e.key==='Escape'&&!directory.open&&progress>0)orbit();
   });
   addEventListener('scroll',()=>scroll(),{passive:true});
   addEventListener('resize',()=>{measure();scroll(true);});
-  reduced.addEventListener('change',()=>{cancel();turn=null;sample=null;measure();scroll(true);});
+  reduced.addEventListener('change',()=>{if(trip)finish(true);cancel();turn=null;sample=null;measure();scroll(true);});
   document.addEventListener('visibilitychange',()=>{last=0;queue();});
   const ro=new ResizeObserver(()=>{measure();scroll(true);});ro.observe(stage);ro.observe(panel);
   new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;queue();}).observe(stage);
@@ -331,5 +435,5 @@ export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPla
     engine=await module.createScene(state);
     stage.dataset.engine=engine.kind;queue();
   }).catch(error=>console.warn('Semtoura map unavailable',error));
-  return {land,study,orbit,select,interacted:()=>engaged};
+  return {land,study,orbit,select,travel,stopTrip,queue,interacted:()=>engaged};
 }

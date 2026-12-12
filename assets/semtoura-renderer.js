@@ -94,11 +94,13 @@ function firmament(){
       ctx.globalCompositeOperation='source-over';
     }
     c.style.opacity=String(1-ease(.07,.42,p));
+    if(p<.42)c.style.transform='translate3d('+(.65*Math.sin(s.clock*.21))+'%,'+
+      (.52*Math.sin(s.clock*.31))+'%,0) scale(1.02)';
   };
 }
 
 // Two depths of wind-sheared ice crystals conceal the scale change between
-// the planet and the local relief. Camera progress controls both passes.
+// the planet and the local relief. Wind and particle travel continue at rest.
 function clouds(){
   const c=canvas(768,512),g=c.getContext('2d');
   c.className='entry-clouds';c.setAttribute('aria-hidden','true');
@@ -106,29 +108,51 @@ function clouds(){
   const n=noiseField(),rand=random(311);
   const sheet=canvas(768,512),ctx=sheet.getContext('2d');
   const data=ctx.createImageData(768,512),d=data.data;
-  for(let j=0,i=0;j<512;j++)for(let k=0;k<768;k++,i+=4){
-    const u=k/768,v=j/512;
-    const warp=n(u*4,v*4);
-    const x=u*5+.86*warp,y=v*4+1.26*n(u*4+6,v*4)+u*2;
-    let f=0;
-    for(let a=1;a<=128;a*=2)f+=Math.abs(n(x*a,y*a)-.5)/Math.pow(a,.56);
-    const w=clip((.93-f)*1.51+u*.16);
-    d[i]=28+w*w*132;d[i+1]=68+w*140;d[i+2]=101+w*132;d[i+3]=255;
+  // Precompute the noise in short batches so the first gesture does
+  // not pay for a full 768 x 512 noise field inside the scroll frame.
+  c.hidden=true;
+  let row=0;
+  function paintRows(end){
+    for(let i=row*768*4;row<end;row++)for(let k=0;k<768;k++,i+=4){
+      const u=k/768,v=row/512;
+      const warp=n(u*4,v*4);
+      const x=u*5+.86*warp,y=v*4+1.26*n(u*4+6,v*4)+u*2;
+      let f=0;
+      for(let a=1;a<=128;a*=2)f+=Math.abs(n(x*a,y*a)-.5)/Math.pow(a,.56);
+      const w=clip((.93-f)*1.51+u*.16);
+      d[i]=28+w*w*132;d[i+1]=68+w*140;d[i+2]=101+w*132;d[i+3]=255;
+    }
+    if(row===512)ctx.putImageData(data,0,0);
   }
-  ctx.putImageData(data,0,0);
+  function prepare(){
+    if(row===512)return;
+    paintRows(Math.min(512,row+32));
+    if(row<512)requestAnimationFrame(prepare);
+  }
+  requestAnimationFrame(prepare);
   const flakes=Array.from({length:620},()=>[rand()*tau,rand(),rand()]);
-  return p=>{
+  let lastP=-1,lastFrame=-1;
+  return ({progress:p,clock})=>{
     if(p<=.28||p>=.63){c.hidden=true;return;}
+    if(row<512)paintRows(512);
     c.hidden=false;
+    const frame=Math.floor(clock*30);
+    if(lastFrame===frame&&p===lastP)return;
+    lastP=p;lastFrame=frame;
     const t=(p-.28)/.35;
     c.style.opacity=ease(.28,.48,p)*(1-ease(.49,.63,p));
-    g.save();g.translate(384,256);g.rotate(t*.22);
-    const scale=1.18+t*.68;
+    // Overscan each layer to keep the edges covered as the wind shifts.
+    g.save();
+    g.translate(384+34*Math.sin(clock*.36),256+19*Math.sin(clock*.49));
+    g.rotate(t*.22+.045*Math.sin(clock*.4));
+    const scale=1.3+t*.68;
     g.scale(scale,scale);g.drawImage(sheet,-384,-256);
-    g.rotate(2.24);g.globalAlpha=.37;g.scale(1+t,1+t);g.drawImage(sheet,-384,-256);
+    g.rotate(2.24+clock*.051);g.globalAlpha=.42;
+    g.scale(1.65+t,1.65+t);
+    g.drawImage(sheet,-384+37*Math.cos(clock*.57),-256+21*Math.sin(clock*.54));
     g.restore();
     for(const [a,z,b] of flakes){
-      const depth=(z+2*t)%1;
+      const depth=(z+2*t+clock*(.115+.16*b))%1;
       const r=11+535*depth**2;
       const dx=Math.cos(a),dy=Math.sin(a);
       const len=b*r*.16;
@@ -168,12 +192,14 @@ function pins(s){
     const x=cx+r*a*scale,y=cy-r*(b*X-c*Y)*scale;
     let show=p<.15&&z>.31&&x>20&&x<w-20&&y>(small?h*.392:90)&&y<h-80;
     if(!small&&x<w*.473)show=false;
-    const flip=x>w-(small?167:205);
+    // Account for long labels such as Reliability & Qualification.
+    const label=(small?66:92)+s.locations[i].name.length*(small?6.2:7);
+    const flip=x>w-label&&x>w/2;
     if(show && boxes.some(([l,t,r,b])=>x>l&&x<r&&y>t&&y<b))show=false;
     if(pin.hidden===show)pin.hidden=!show;
     if(!show)continue;
     boxes.push([x-40,y-40,x+40,y+40]);
-    if(i===index)boxes.push([x-(flip?190:18),y-80,x+(flip?18:190),y-10]);
+    if(i===index)boxes.push([x-(flip?label:18),y-80,x+(flip?18:label),y-10]);
     pin.classList.toggle('flip',flip);
     pin.style.transform='translate3d('+(x-22).toFixed(1)+'px,'+(y-22).toFixed(1)+'px,0)';
   }
@@ -182,22 +208,22 @@ export async function createScene(state){
   const gl=state.canvas.getContext('webgl2',{antialias:true,alpha:true,powerPreference:'high-performance'});
   const texture=surface(gl);
   const sky=firmament();
-  let entry,engine;
+  let engine;
   if(gl){
-    const {buildWorld}=await import('./cemtoura-world.js?v=blue1');
+    const {buildWorld}=await import('./cemtoura-world.js?v=atlas1');
     engine=buildWorld(gl,await texture,state);
   }else{
-    const {buildMap}=await import('./semtoura-software.js?v=blue1');
+    const {buildMap}=await import('./semtoura-software.js?v=atlas1');
     const image=await texture,w=image.naturalWidth,h=image.naturalHeight;
     const tmp=canvas(w,h),ctx=tmp.getContext('2d',{willReadFrequently:true});
     ctx.drawImage(image,0,0);
     engine=buildMap({w,h,data:ctx.getImageData(0,0,w,h)},state);
     tmp.width=tmp.height=1;
   }
+  const entry=clouds();
   return {kind:engine.kind,render(s){
     sky(s);pins(s);
-    if(!entry&&s.progress>.08&&!s.reader)entry=clouds();
-    entry?.(s.progress);
+    entry(s);
     engine.render(s);
   }};
 }

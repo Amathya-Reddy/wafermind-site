@@ -1,22 +1,8 @@
-import { locations } from './cemtoura-data.js';
+import { locations } from './cemtoura-data.js?v=atlas1';
 import { mountSpecimenPoster } from './semtoura-specimen-posters.js';
 
 const $=id=>document.getElementById(id);
-const fields=['materials','devices','design','eda-ip','equipment','fabrication','packaging','test','reliability','applications','industry'];
-const descriptions=[
-  'Follow a slice of single-crystal silicon as it separates from the ingot. The polished wafer becomes the foundation for many chips.',
-  'Inspect a stack of tiny channels. The gate wraps around each one to control the flow of charge.',
-  'Look inside a processor floorplan. Logic, memory and interfaces compete for space and connect across the die.',
-  'Trace a signal through layers of metal. Vertical connections called vias let a wire cross from one layer to another.',
-  'Follow the path of light from a patterned mask through the optics to a light-sensitive wafer.',
-  'Inspect a patterned surface as exposed material is etched away. The mask protects the layers underneath.',
-  'Look between two chiplets and their substrate. The copper lines in the interposer carry signals from one chiplet to the other.',
-  'Watch the probe tips make contact with a die. The stage moves the wafer to bring the next die under the probes.',
-  'Follow a tray of packaged chips into a test chamber. Changes in temperature help reveal weaknesses in the package.',
-  'See how memory dies stack next to a processor. Short connections let data move between them over a wide interface.',
-  'Follow a tested die from the wafer through assembly and into its place on a circuit board.'
-];
-const byTopic=new Map(locations.flatMap((l,i)=>l.lessons.map(k=>[k.atlasId,i])));
+const fields=locations.map(branch=>branch.branchId);
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
 
 export function setupGallery(select){
@@ -133,15 +119,14 @@ export function setupGallery(select){
   new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;last=0;schedule();}).observe(view);
   document.addEventListener('visibilitychange',()=>{last=0;schedule();});
   return {display(path){
-    const item=path.at(-1);
-    const next=byTopic.get(item.id)??(path.length>1?fields.indexOf(path[1].id):6);
+    const next=fields.indexOf(path[1]?.id ?? 'packaging');
     if(next<0||next===i)return;
     i=next;
     const loc=locations[i];
     $('gallery-title').textContent=loc.name;
-    $('gallery-desc').textContent=descriptions[i];
+    $('gallery-desc').textContent=loc.gallery;
     $('visit-stop').href='./#visit-'+loc.id;
-    $('visit-stop').setAttribute('aria-label','Fly to '+loc.name);
+    $('visit-stop').setAttribute('aria-label','Explore '+loc.name+' on the homepage');
     $('inspect-stop').textContent='Inspect '+loc.name+' ↑';
     $('gallery-count').textContent=String(i+1).padStart(2,'0')+' / '+locations.length;
     buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));

@@ -1,4 +1,4 @@
-import {setupGallery} from './atlas-gallery.js?v=voyage1';
+import {setupGallery} from './atlas-gallery.js?v=atlas1';
 import { atlas } from './atlas-data.js?v=2';
 
 const $ = id => document.getElementById(id);

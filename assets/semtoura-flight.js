@@ -2,28 +2,13 @@ import { fleet } from './semtoura-craft.js?v=voyage1';
 import { transferPose, duration } from './semtoura-transfer.mjs';
 import { coordinates } from './semtoura-coordinates.mjs?v=blue1';
 import { mountSpecimenPoster } from './semtoura-specimen-posters.js';
-import { advanceCues, cuePlan } from './semtoura-flight-state.mjs';
+import { advanceCues, cuePlan, approachOffset } from './semtoura-flight-state.mjs?v=atlas1';
 
 const $=id=>document.getElementById(id);
 const pad=n=>String(n).padStart(2,'0');
 const clip=x=>Math.max(0,Math.min(x,1));
 const smooth=x=>{x=clip(x);return x*x*(3-2*x);};
-const TAU=Math.PI*2;
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
-const summaries=[
-  'Start with a silicon crystal. See how a thin slice becomes the polished surface for thousands of circuits.',
-  'Look inside a transistor to see how a gate controls the flow of charge through a channel.',
-  'Follow a computing task through the logic and memory blocks of a chip.',
-  'Trace a signal across metal layers and through the tiny connections between them.',
-  'Follow light through a mask and lenses to see how a pattern reaches a wafer.',
-  'See how a protective mask guides an etch to remove material in selected areas.',
-  'Separate a chip package into layers to reveal how two chiplets communicate.',
-  'Watch fine probes touch wafer pads to test each die before packaging.',
-  'Follow packaged chips into a temperature chamber to see how engineers test reliability.',
-  'Explore the short, wide connections between a processor and its stacked memory.',
-  'Follow a working die through assembly and testing to its place on a circuit board.'
-];
-
 // The scroll position is the source of truth in both directions. Buttons animate
 // that same native scroll range, so a wheel or touch gesture can take over.
 export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPlay,shipName,onStudy,isDone}){
@@ -31,9 +16,9 @@ export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPla
   const directory=$('directory'),beacons=$('beacons');
   const narrow=matchMedia('(max-width:740px),(max-aspect-ratio:10/11)');
   let index=0, progress=0, yaw=0, pitch=0, spin=0, tilt=0, velocity=0;
-  let width=1,height=1,range=1,reader=false,paused=false,engaged=false,visible=true;
+  let width=1,height=1,range=1,reader=false,paused=false,engaged=false,visible=true,panelVisible=false;
   let animation=null,turn=null,pointer=null,sample=null,engine=null;
-  let frame=0,last=0,clock=0,idle=0,model=-1,lastPhase='',lastMode='',touchTime=0;
+  let frame=0,last=0,clock=0,idle=0,model=-1,lastMode='',touchTime=0;
   const cues=new Set(),replayCues=new Set();
   const drawFleet=fleet($('fleet'));
   let lastSample=0,trip=null,asking=false;
@@ -42,14 +27,14 @@ export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPla
     asking=active;
     stage.classList.toggle('choosing',active);
     $('view-badge').hidden=!active||!award;
-    $('orbit-kicker').textContent=active?(award?'Silicon Pathfinder earned':shipName()+' · In orbit'):original[0];
-    $('orbit-title').textContent=active?'Where should we explore next?':original[1];
-    $('orbit-copy').textContent=active?'Select a place on Semtoura or choose from all 11 locations.':original[2];
-    $('depart').firstChild.textContent=active?'Fly here ':'Explore planet ';
+    $('orbit-kicker').textContent=active?(award?'Silicon Pathfinder earned':'Wafermind Atlas'):original[0];
+    $('orbit-title').textContent=active?'What would you like to study next?':original[1];
+    $('orbit-copy').textContent=active?'Choose a branch on the globe or browse the full Atlas list.':original[2];
+    $('depart').firstChild.textContent=active?'Explore branch ':'Explore in 3D ';
   }
   const stops=coordinates(locations);
   const state={canvas,locations,stops,marks:[],draw:queue};
-  const activeButton=$('orbit-hold');
+  const activeButton=$('orbit-hold'),studyButton=$('study-hold');
   const buttonList=[];
   const arrow=$('depart').querySelector('svg');
   const poster=$('specimen-diagram');
@@ -65,7 +50,7 @@ export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPla
 
     const pin=document.createElement('button'),name=document.createElement('span'),badge=document.createElement('b');
     pin.type='button';pin.className='beacon';pin.hidden=true;
-    pin.setAttribute('aria-label','Fly to '+loc.name);
+    pin.setAttribute('aria-label','Explore '+loc.name);
     badge.textContent=pad(i+1);name.append(badge,loc.name);pin.append(name);
     pin.addEventListener('click',()=>land(i));
     beacons.append(pin);state.marks.push(pin);
@@ -73,9 +58,9 @@ export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPla
   function modelReady(i,item){
     if(index!==i)return;
     model=item?i:-1;
-    $('specimen-state').textContent=item?'INSPECTION':'STILL VIEW';
+    $('specimen-state').textContent=item?'INSPECTION':'DETAIL VIEW';
     $('specimen-title').textContent=item?.title||locations[i].name;
-    $('specimen-copy').textContent=item?.caption||summaries[i];
+    $('specimen-copy').textContent=item?.caption||locations[i].summary;
     updateControls();
     queue();
   }
@@ -84,7 +69,7 @@ export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPla
     $('replay-encounter').hidden=model!==index||reduced.matches;
     $('scroll-hint').hidden=lastMode==='land'&&(reduced.matches||model!==index);
     $('hint').hidden=lastMode==='land'&&model!==index;
-    activeButton.hidden=lastMode==='land'&&model!==index;
+    activeButton.hidden=studyButton.hidden=reduced.matches;
   }
   state.modelReady=modelReady;
   function select(i,snap=false){
@@ -100,23 +85,23 @@ export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPla
       poster.dataset.station=loc.id;
       poster.replaceChildren();
       mountSpecimenPoster(poster,loc.id,loc.name);
-      $('specimen-code').textContent='LANDING LAB / '+pad(i+1);
+      $('specimen-code').textContent='MODEL / '+pad(i+1);
       modelReady(i,null);
     }
     $('destination').textContent=loc.name;
     $('counter').textContent=pad(i+1)+' / '+pad(locations.length);
     $('flight-destination').textContent=loc.name;
-    $('arrival-sector').textContent=pad(i+1)+'  /  '+loc.sector;
+    $('flight-phase').textContent=$('arrival-sector').textContent='Atlas branch '+pad(i+1)+' / '+pad(locations.length);
+    $('open-branch').href='atlas.html#atlas-'+loc.branchId;
     $('arrival-name').textContent=loc.name;
-    $('summary').textContent=summaries[i];
+    $('summary').textContent=loc.summary;
     buttonList.forEach((button,j)=>{
       for(const target of [button,state.marks[j]]){
-        if(i===j)target.setAttribute('aria-current','location');
+        if(i===j)target.setAttribute('aria-current','step');
         else target.removeAttribute('aria-current');
       }
     });
     onSelect(i);
-    if(asking)$('depart').firstChild.textContent='Fly here ';
     queue();
   }
   function mode(next){
@@ -126,7 +111,7 @@ export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPla
     $('intro').inert=beacons.inert=next!=='orbit';
     $('arrival').inert=next!=='land';
     $('transit').inert=next!=='flight';
-    $('scroll-hint').lastElementChild.textContent=next==='land'?'Replay animation':'Scroll to descend';
+    $('scroll-hint').lastElementChild.textContent=next==='land'?'Replay animation':'Scroll to explore';
     updateControls();
   }
   function setProgress(p,silent=false){
@@ -146,8 +131,6 @@ export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPla
     stage.style.setProperty('--arrival',arrival);
     stage.style.setProperty('--hud',smooth((p-.12)/.11)*(1-smooth((p-.68)/.11)));
     stage.style.setProperty('--flight',p);
-    const phase=p<.34?'Orbital approach':p<.58?'Atmospheric entry':'Surface approach';
-    if(phase!==lastPhase)$('flight-phase').textContent=lastPhase=phase;
     mode(p<.12?'orbit':p>.84?'land':'flight');
   }
   function measure(){
@@ -301,6 +284,8 @@ export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPla
     activeButton.setAttribute('aria-pressed',String(paused));
     activeButton.title=paused?'Resume animation':'Pause animation';
     activeButton.setAttribute('aria-label',activeButton.title);
+    studyButton.setAttribute('aria-pressed',String(paused));
+    studyButton.textContent=paused?'Resume motion':'Pause motion';
     queue();
   }
   function inspect(delta){
@@ -320,16 +305,18 @@ export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPla
       scroll();
       if(u>=1){animation=null;m.after?.();}
     }
-    if(!visible&&!reader&&!animation&&!trip&&scrollY>range+height)return;
-    const ambient=!paused&&!reduced.matches&&!reader&&!directory.open;
+    // Only the path through the scene follows scroll. The environment has
+    // its own clock, including while the camera is between destinations.
+    const inView=reader?panelVisible:visible;
+    const ambient=inView&&!paused&&!reduced.matches;
     if(ambient)clock+=dt;
     if(turn){
       const t=clip((now-turn.start)/970),v=smooth(t);
       yaw=turn.yaw+v*turn.dx;pitch=turn.pitch+turn.dy*v+Math.sin(t*Math.PI)*.13;
       if(t>=1)turn=null;
-    }else if(ambient&&!trip&&!pointer&&progress<.035&&!beacons.matches(':hover,:focus-within')){
+    }else if(ambient&&!trip&&!directory.open&&!pointer&&progress<.035&&!beacons.matches(':hover,:focus-within')){
       yaw+=velocity*dt;velocity*=Math.exp(-4*dt);
-      if(now-idle>2700)yaw+=dt*.042;
+      if(now-idle>650)yaw+=dt*.049*smooth((now-idle-650)/850);
     }
     if(sample!==null){
       const u=smooth((now-sample)/2100);
@@ -345,10 +332,11 @@ export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPla
       // Use the same focal point in hardware and software projections.
       const cx=small?.5:.716,cy=small?.636:.493;
       const r=small?Math.min(width*.397,height*.211):Math.min(width*.225,height*.367);
-      const radius=r*(1+.26*aim+7.8*Math.pow(aim,4));
+      const drift=approachOffset(progress,clock);
+      const radius=r*(1+.26*aim+7.8*Math.pow(aim,4))*drift.scale;
       Object.assign(state,{w,h,baseRadius:r,reader,index,small,progress,ambient,clock,spin,tilt,
         yaw:yaw+wrap(-lon-yaw)*aim,pitch:pitch+(lat-pitch)*aim,
-        cx:width*(cx+(.50-cx)*aim),cy:height*(cy+(.50-cy)*aim),radius,
+        cx:width*(cx+(.50-cx)*aim)+r*drift.x,cy:height*(cy+(.50-cy)*aim)+r*drift.y,radius,
         motion:sample===null?clip((progress-.69)/.31):lastSample});
       if(w&&h){
         engine?.render(state);
@@ -366,7 +354,7 @@ export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPla
   $('prev').onclick=()=>step(-1); $('next').onclick=()=>step(1);
   $('replay-encounter').onclick=replay;
   for(const b of document.querySelectorAll('[data-inspect]'))b.onclick=()=>inspect(+b.dataset.inspect*.35);
-  activeButton.onclick=()=>setPaused(!paused);
+  activeButton.onclick=studyButton.onclick=()=>setPaused(!paused);
   $('locations').onclick=$('place').onclick=()=>{
     cancel();
     buttonList.forEach((button,i)=>{
@@ -424,14 +412,15 @@ export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPla
   });
   addEventListener('scroll',()=>scroll(),{passive:true});
   addEventListener('resize',()=>{measure();scroll(true);});
-  reduced.addEventListener('change',()=>{if(trip)finish(true);cancel();turn=null;sample=null;measure();scroll(true);});
+  reduced.addEventListener('change',()=>{if(trip)finish(true);cancel();turn=null;sample=null;updateControls();measure();scroll(true);});
   document.addEventListener('visibilitychange',()=>{last=0;queue();});
   const ro=new ResizeObserver(()=>{measure();scroll(true);});ro.observe(stage);ro.observe(panel);
   new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;queue();}).observe(stage);
+  new IntersectionObserver(([entry])=>{panelVisible=entry.isIntersecting;queue();}).observe(panel);
 
   new MutationObserver(queue).observe(poster,{childList:true});
   measure();select(0,true);setProgress(0,true);scroll(true);
-  import('./semtoura-renderer.js?v=blue1').then(async module=>{
+  import('./semtoura-renderer.js?v=atlas1').then(async module=>{
     engine=await module.createScene(state);
     stage.dataset.engine=engine.kind;queue();
   }).catch(error=>console.warn('Semtoura map unavailable',error));

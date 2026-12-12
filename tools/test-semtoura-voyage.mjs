@@ -75,3 +75,33 @@ test('renaming updates the current account and never writes a name as a lesson',
   assert.equal(tour.status().user,null);
   assert.deepEqual(tour.progress.state().lessons,{});
 });
+
+test('the homepage and Atlas have identical branch names, IDs and order',()=>{
+  assert.deepEqual(locations.map(l=>[l.branchId,l.name]),atlas.children.map(b=>[b.id,b.name]));
+  assert.equal(new Set(locations.map(l=>l.id)).size,locations.length);
+  for(const loc of locations)assert.ok(loc.summary && loc.gallery && loc.lessons.length);
+});
+
+test('all 3D exhibits load and the scene moves independently of scroll',async()=>{
+  const {createBasin}=await import('../assets/semtoura-basin.js');
+  let ready,shot;
+  // Use real Three.js scenes and cameras without requiring a GPU in Node.
+  const basin=createBasin({render(scene,camera){
+    shot=[...camera.position.toArray(),scene.getObjectByName('ticks').rotation.y];
+  }},{locations,modelReady:(index,model)=>ready({index,model})});
+  for(const [index,branch] of locations.entries()){
+    const loaded=new Promise(resolve=>{ready=resolve;});
+    basin.prepare(index);
+    const result=await loaded;
+    assert.equal(result.index,index);
+    assert.ok(result.model?.object,branch.name);
+    const state={index,w:1280,h:720,progress:1,motion:1,spin:0,tilt:0,clock:8};
+    basin.render(state);
+    const held=shot;
+    assert.ok(held.every(Number.isFinite));
+    basin.render(state);
+    assert.deepEqual(shot,held);
+    basin.render({...state,clock:9});
+    assert.notDeepEqual(shot,held);
+  }
+});

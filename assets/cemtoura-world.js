@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js';
-import { ease, random, tau } from './semtoura-renderer.js?v=blue1';
-import { createOrbitalDust } from './semtoura-dust.js';
-import { createBasin } from './semtoura-basin.js?v=blue1';
+import { ease, random, tau } from './semtoura-renderer.js?v=atlas1';
+import { createOrbitalDust } from './semtoura-dust.js?v=atlas1';
+import { createBasin } from './semtoura-basin.js?v=atlas1';
 
 const vertex=`
 varying vec2 st;
@@ -219,9 +219,9 @@ export function buildWorld(gl,plate,state){
     approach.quaternion.setFromUnitVectors(up,focus);
     approach.visible=p>.12;
     approachLight.opacity=.86*ease(.12,.25,p)*(1-ease(.36,.47,p));
-    approach.scale.setScalar(.92+.11*Math.sin(p*38));
+    approach.scale.setScalar(.92+.11*Math.sin(p*38+clock*1.8));
     rings.step(clock);fragments.rotation.z=clock*.014+p*.59;
-    dust.update(p,{quiet:!s.ambient,orbit:yaw,tilt:pitch,clock});
+    dust.update(p,{orbit:yaw,tilt:pitch,clock});
     renderer.render(scene,camera);
   }
   return {kind:'webgl',render};

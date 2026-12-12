@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import { random, ease, tau } from './semtoura-renderer.js?v=blue1';
+import { random, ease, tau } from './semtoura-renderer.js?v=atlas1';
 import { loadEncounter } from './semtoura-encounters.js?v=audit1';
 import { specimenStudio, isSharedSpecimenTexture } from './semtoura-specimen-studio.js?v=audit1';
 
@@ -149,7 +149,7 @@ function pedestal(light){
     o.rotation.y=a;o.position.set(Math.sin(a)*2.77,.042,Math.cos(a)*2.77);
     o.scale.z=j%5?.055:.157;o.updateMatrix();ticks.setMatrixAt(j,o.matrix);
   }
-  group.add(ticks);
+  ticks.name='ticks';group.add(ticks);
   const pins=new T.InstancedMesh(new T.BoxGeometry(.05,.05,.58),light,34);
   for(let j=0;j<34;j++){
     const side=j%2?-1:1,z=2+Math.floor(j/2)*1.18;
@@ -219,7 +219,7 @@ export function createBasin(renderer,state){
   shade.rotation.x=-Math.PI/2;shade.position.set(-.08,-.014,.20);
   land.add(shade);
   land.add(dome,ridge.floor,ridge.prisms,snow.points);
-  const runway=plinth.getObjectByName("approach");
+  const runway=plinth.getObjectByName("approach"),ticks=plinth.getObjectByName("ticks");
   const rig=new T.Group();
   const sun=new T.DirectionalLight(0xd4f4ff,3.4),rim=new T.DirectionalLight(0xffd09a,2.65);
   sun.position.set(3,6,4);rim.position.set(-4,1.6,-2);
@@ -264,18 +264,24 @@ export function createBasin(renderer,state){
     renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;
     land.visible=runway.visible=!reader;
     snow.time.value=clock;
+    ticks.rotation.y=clock*.13;
+    // Moving studio reflections keep the hardware legible even when
+    // the learner has parked a process at one specific step.
+    scene.environmentRotation.y=.27*Math.sin(clock*.44);
+    sun.position.x=3+1.6*Math.sin(clock*.53);
+    rim.position.y=1.8+1.1*Math.cos(clock*.68);
     const fit=reader?Math.max(8.8,9.4*h/w):small?Math.max(8.35,9.45*h/w):Math.max(9.35,16.95*h/w);
-    const angle=dir*(.16+.32*(1-t))+.07*Math.sin(clock*.24);
+    const angle=dir*(.16+.32*(1-t))+(reader?.045:.095)*Math.sin(clock*.36);
     const distance=mix(28,fit,t);
     const look=mix(1.0,1.28,t);
-    const elevation=mix(17,fit*.285,t);
+    const elevation=mix(17,fit*.285,t)+.16*Math.sin(clock*.54);
     camera.position.set(Math.sin(angle)*distance*(.35+.65*t),look+elevation,Math.cos(angle)*distance);
     camera.lookAt(0,look,0);
     camera.rotateZ(dir*.10*Math.sin(Math.PI*t));
     camera.setViewOffset(w,h,reader?0:small?0:-w*.206*t,reader?0:small?-h*.135*t:h*.025*t,w,h);
     camera.updateProjectionMatrix();
     if(model){
-      rig.rotation.set(.04+tilt,-.075+spin+.11*Math.sin(clock*.35)-.65*(1-t),0,'YXZ');
+      rig.rotation.set(.04+tilt,-.075+spin+(reader?.06:.16)*Math.sin(clock*.41)-.65*(1-t),0,'YXZ');
       if(previous!==motion){model.update(motion);previous=motion;}
     }
     renderer.render(scene,camera);

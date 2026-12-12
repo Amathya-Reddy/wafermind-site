@@ -1,4 +1,4 @@
-import { random, ease, tau } from './semtoura-renderer.js?v=blue1';
+import { random, ease, tau } from './semtoura-renderer.js?v=atlas1';
 
 // Match the orbital camera and the key, limb and rim lights of the GL shader.
 // Store the lighting once. Only changes in latitude require new projections.
@@ -85,33 +85,52 @@ function valley(g,s,poster){
   const {w,h,small,progress:p,index}=s;
   const approach=ease(.48,1,p),rand=random(index+773);
   const accent=s.locations[index].color;
-  const x=w*(small?.5:.715),y=h*(small?.65:.49);
-  const width=(small?Math.min(w*.9,h*.46):Math.min(w*.47,h*.78))*(.16+.84*approach);
+  const time=s.clock,unit=Math.min(w,h);
+  const sweep=Math.sin(time*.38),rise=Math.sin(time*.56);
+  const x=w*(small?.5:.715)+unit*.013*sweep,y=h*(small?.65:.49)+unit*.007*rise;
+  const width=(small?Math.min(w*.9,h*.46):Math.min(w*.47,h*.78))*(.16+.84*approach)*(1+.012*Math.sin(time*.51));
   const sky=g.createLinearGradient(0,0,0,h);
-  sky.addColorStop(0,'#071b31');sky.addColorStop(.46,'#7cb5cb');sky.addColorStop(1,'#061525');
+  sky.addColorStop(0,'#071528');sky.addColorStop(.5,'#7cb5cb');sky.addColorStop(1,'#061525');
   g.fillStyle=sky;g.fillRect(0,0,w,h);
+  // Project progressively nearer ridges past the camera at different speeds.
   for(let j=0;j<5;j++){
-    const t=j/5;
-    const k=h*(.37+.55*t+.20*(1-approach));
+    const t=j/5,k=h*(.4+.55*t+.20*(1-approach)+.009*rise*t);
+    const scroll=unit*(.008+.056*t)*sweep;
     g.beginPath();g.moveTo(0,h);
-    for(let i=0;i<=64;i++){
+    for(let i=-5;i<=69;i++){
       const u=i/64;
       const v=Math.sin(u*15+j*4)*.057+Math.cos(u*26+j*8)*.038;
-      g.lineTo(w*u,k+h*(v+rand()*.075+t*Math.sin(u*9+j)*.12));
+      g.lineTo(w*u+scroll,k+h*(v+rand()*.075+t*Math.sin(u*9+j)*.12));
     }
-    g.lineTo(w,h);g.fillStyle=['#6397b0','#487a94','#275473','#194562','#15354d'][j];g.fill();
+    const shade=g.createLinearGradient(0,k-h*.12,0,k+h*.22);
+    shade.addColorStop(0,['#76afc1','#52869e','#386087','#24516a','#18334b'][j]);
+    shade.addColorStop(1,['#568aa4','#345a7b','#193d57','#0b2943','#081626'][j]);
+    g.lineTo(w,h);g.fillStyle=shade;g.fill();
   }
-  const fog=g.createRadialGradient(x,y,1,x,y,w*.55);
-  fog.addColorStop(0,accent+'8c');fog.addColorStop(1,'#09193133');
+  const fog=g.createRadialGradient(x+unit*.18*Math.sin(time*.49),y-unit*.09,1,x,y,w*.55);
+  fog.addColorStop(0,accent+'74');fog.addColorStop(1,'#09193133');
   g.fillStyle=fog;g.fillRect(0,0,w,h);
-  for(let i=0;i<400;i++){
-    const a=rand()*w,b=(rand()*h+s.clock*(i%10+1))%h;
-    g.fillStyle=i%5?'#ecffff8a':'#e1faffbb';g.fillRect(a,b,1+i%2,1+i%2);
+  for(let i=0;i<380;i++){
+    const depth=rand(),size=.5+depth*depth*2.2;
+    const a=rand()*w+unit*.035*Math.sin(time*.69+i),b=(rand()*h+time*(9+depth*29))%h;
+    g.fillStyle=i%5?'#ecffff78':'#e1faffbe';g.fillRect(a,b,size,size);
   }
-  for(const [dy,ratio,fill] of [[.213,.508,'#132335'],[.195,.508,accent],[.187,.505,'#172c40'],[.183,.492,'#365168']]){
+  for(const [dy,ratio,fill] of [[.222,.508,'#091725'],[.202,.508,'#58728a'],[.195,.508,accent],[.187,.505,'#142538'],[.183,.482,'#304c60'],[.18,.47,'#1c3244']]){
     g.beginPath();g.ellipse(x,y+width*dy,width*ratio,width*.142,0,0,tau);g.fillStyle=fill;g.fill();
   }
-  if(poster?.naturalWidth)g.drawImage(poster,x-width*.5,y-width*.34,width,width*2/3);
+  g.save();g.translate(x,y+width*.185);g.scale(1,.29);
+  g.strokeStyle=accent;g.lineWidth=width*.004;
+  for(let i=0;i<100;i++){
+    const angle=tau*i/100+time*.13,dx=Math.sin(angle)*width,dy=Math.cos(angle)*width;
+    const start=i%5?.483:.466;
+    g.beginPath();g.moveTo(start*dx,start*dy);g.lineTo(.495*dx,.495*dy);g.stroke();
+  }
+  const light=width*.48*Math.sin(time*.65);
+  const reflection=g.createRadialGradient(light,0,1,light,0,width*.34);
+  reflection.addColorStop(0,accent+'9a');reflection.addColorStop(1,accent+'00');
+  g.fillStyle=reflection;g.beginPath();g.arc(0,0,width*.49,0,tau);g.fill();
+  g.restore();
+  if(poster?.naturalWidth)g.drawImage(poster,x-width*.5,y-width*.345,width,width*2/3);
 }
 
 export function buildMap(plate,state){
@@ -120,11 +139,15 @@ export function buildMap(plate,state){
   function render(s){
     const {w,h,canvas,yaw,pitch,cx,cy,radius:r,progress:p,reader}=s;
     canvas.hidden=reader;
-    if(reader)return;
+    if(reader){
+      const diagram=document.getElementById('specimen-diagram');
+      diagram.style.transform='translateY('+(1.4*Math.sin(s.clock*.66))+'%)';
+      return;
+    }
     // Limit software animation to 24 fps, while always honoring input.
     const frame=Math.floor(s.clock*24);
     const poster=document.querySelector('#specimen-diagram img');
-    const key=[frame,p,pitch,Math.round(yaw*2000),s.index,w,h,devicePixelRatio,poster?.naturalWidth].join('/');
+    const key=[frame,p,pitch,s.ambient?null:yaw,s.index,w,h,devicePixelRatio,poster?.naturalWidth].join('/');
     if(previous===key)return;
     previous=key;
     const ratio=Math.min(Math.max(devicePixelRatio,1080/h),s.small?3:2,Math.sqrt(6000000/(w*h)));

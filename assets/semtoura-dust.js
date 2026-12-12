@@ -11,7 +11,7 @@ varying vec2 bearing;
 void main(){
   vec3 q=position;
   float layer=grain.y;
-  float passage=traverse*mix(.21,1.,layer);
+  float passage=traverse*mix(.21,1.,layer) + clockTime*mix(.08,.67,layer);
   // Particles are 3D points passing the camera along the approach corridor.
   // Both ends of the corridor are off-camera or fully dissolved.
   q.z=mod(q.z+21.+passage,23.)-21.;
@@ -98,14 +98,14 @@ export function createOrbitalDust(){
     geometry.setDrawRange(0,width<640?compactCount:total);
     uniforms.pixels.value=Math.max(1,height*dpr);uniforms.ratio.value=dpr;
   };
-  function update(p,{quiet=false,orbit=0,tilt=0,clock=0}={}){
-    const approach=quiet?0:smooth(.055,.40,p)*(1-smooth(.66,.94,p));
+  function update(p,{orbit=0,tilt=0,clock=0}={}){
+    const approach=smooth(.055,.40,p)*(1-smooth(.66,.94,p));
     uniforms.advancing.value=approach;
     uniforms.turbulence.value=.26+.74*approach;
-    uniforms.traverse.value=quiet?0:5.7*smooth(.04,.93,p);
-    uniforms.lateral.value=quiet?0:.40*clamp(orbit,-1.9,1.9)*approach;
-    uniforms.lift.value=quiet?0:.32*clamp(tilt,-1.1,1.1)*approach;
-    uniforms.clockTime.value=quiet?0:clock;
+    uniforms.traverse.value=5.7*smooth(.04,.93,p);
+    uniforms.lateral.value=.40*clamp(orbit,-1.9,1.9)*approach;
+    uniforms.lift.value=.32*clamp(tilt,-1.1,1.1)*approach;
+    uniforms.clockTime.value=clock;
   }
   return {points,configure,update};
 }

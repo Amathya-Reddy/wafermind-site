@@ -1,7 +1,7 @@
 import {defaultShip} from './semtoura-profile.mjs';
-import { locations } from './cemtoura-data.js';
+import { locations } from './cemtoura-data.js?v=atlas1';
 import { createTourAudio } from './cemtoura-audio.js?v=cinematic1';
-import { createFlight } from './semtoura-flight.js?v=voyage1';
+import { createFlight } from './semtoura-flight.js?v=atlas1';
 import { playBadgeConvergence } from './semtoura-badge.js';
 import { createTourSync } from './semtoura-sync.js?v=voyage1';
 
@@ -41,8 +41,8 @@ picked=currentUrl()??0;
 function statusOf(l) {return done(l)?'clear':'active';}
 function renderProgress() {
   const cleared=data.cleared.length, max=locations.length, finished=cleared===max;
-  $('route-total').textContent=`${max} STOPS`;
-  $('progress-label').textContent=`${cleared} of ${max} locations cleared`;
+  $('route-total').textContent=`${max} BRANCHES`;
+  $('progress-label').textContent=`${cleared} of ${max} branches completed`;
   $('mission-progress').max=max;
   $('mission-progress').value=cleared;
   $('mission-progress').textContent=`${cleared} of ${max}`;
@@ -51,11 +51,11 @@ function renderProgress() {
   $('award-title').closest('.award').dataset.earned=String(finished);
   const account = tour.status();
   $('tour-sync-label').textContent=({synced:'Progress synced',syncing:'Syncing progress…',offline:'Offline • progress on this device',error:'Sync needs attention'}[account.phase]||'Account progress');
-  $('award-copy').textContent=finished?`You cleared ${max} locations and ${allLessons} guided lessons, from the starting wafer to the finished chip ecosystem.`:'Clear every guided location to earn this badge. '+(account.phase==='synced'?'Your progress is saved to your account.':account.persistent?'Your progress will sync when connected.':'This browser cannot save progress locally.');
+  $('award-copy').textContent=finished?`You completed all ${max} Atlas branches and ${allLessons} guided lessons.`:'Complete all 11 branches to earn this badge. '+(account.phase==='synced'?'Your progress is saved to your account.':account.persistent?'Your progress will sync when connected.':'This browser cannot save progress locally.');
   const badge=$('award-download');
   badge.hidden=!finished;
   if(finished && !badge.hasAttribute('href')){
-    const art=`<svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 960 560"><defs><linearGradient id="b"><stop stop-color="#0b1420"/><stop offset="1" stop-color="#164149"/></linearGradient></defs><rect width="960" height="560" fill="url(#b)"/><rect x="24" y="24" width="912" height="512" rx="18" fill="none" stroke="#5b827f" stroke-width="2"/><path d="m480 82 79 46v92l-79 46-79-46v-92zm-38 82 38-24 38 24-38 55z" fill="none" stroke="#ffbb8a" stroke-width="3"/><g text-anchor="middle" fill="#e6f7f2"><text x="480" y="322" font-family="monospace" font-size="24" letter-spacing="6">SEMTOURA / WAFERMIND</text><text x="480" y="405" font-family="system-ui,sans-serif" font-size="65" font-weight="700">Silicon Pathfinder</text><text x="480" y="468" font-family="monospace" font-size="22" fill="#b2d0cb">${max} LOCATIONS · ${allLessons} LESSONS · EXPEDITION COMPLETE</text></g></svg>`;
+    const art=`<svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 960 560"><defs><linearGradient id="b"><stop stop-color="#0b1420"/><stop offset="1" stop-color="#164149"/></linearGradient></defs><rect width="960" height="560" fill="url(#b)"/><rect x="24" y="24" width="912" height="512" rx="18" fill="none" stroke="#5b827f" stroke-width="2"/><path d="m480 82 79 46v92l-79 46-79-46v-92zm-38 82 38-24 38 24-38 55z" fill="none" stroke="#ffbb8a" stroke-width="3"/><g text-anchor="middle" fill="#e6f7f2"><text x="480" y="322" font-family="monospace" font-size="24" letter-spacing="6">WAFERMIND ATLAS</text><text x="480" y="405" font-family="system-ui,sans-serif" font-size="65" font-weight="700">Silicon Pathfinder</text><text x="480" y="468" font-family="monospace" font-size="22" fill="#b2d0cb">${max} BRANCHES · ${allLessons} LESSONS · ATLAS COMPLETE</text></g></svg>`;
     badge.href='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(art);
   }
 }
@@ -72,7 +72,7 @@ function showDossier({opening=null,focus=false}={}) {
   const dossier=$('dossier');
   dossier.style.setProperty('--accent',l.color);
   $('station-index').textContent=pad(picked+1);
-  $('station-sector').textContent=l.sector;
+  $('station-sector').textContent='Atlas branch';
   $('station-state').textContent=flagged==='clear'?'CLEARED':'OPEN';
   $('station-title').textContent=l.name;
   $('station-brief').textContent=l.brief;
@@ -125,7 +125,7 @@ function showDossier({opening=null,focus=false}={}) {
   result.textContent=done(l)?'Checkpoint cleared. '+l.quiz.explanation:quizFeedback;
   const next=$('next-location');
   next.hidden=!done(l);
-  next.firstChild.textContent='Choose another location ';
+  next.firstChild.textContent='Choose another branch ';
   if(focus)$('station-title').focus({preventScroll:false});
 }
 function update({focus=false}={}){refreshRoute();renderProgress();showDossier({focus});}
@@ -185,7 +185,7 @@ $('view-badge').addEventListener('click',e=>{
 locations.forEach((l,i)=>{
   const li=make('li',''),b=make('button','route-choice');
   b.type='button';b.dataset.index=String(i);b.style.setProperty('--accent',l.color);
-  const name=make('span','station');name.append(make('strong','',l.name),make('small','',l.sector));
+  const name=make('span','station');name.append(make('strong','',l.name),make('small','',l.lessons.length+' lessons'));
   b.append(make('span','level',pad(i+1)),name,make('span','state'));
   b.addEventListener('click',()=>flight.travel(i));
   li.append(b);$('route-list').append(li);
@@ -208,8 +208,8 @@ function paintAccess(){
   $('tour-account').href=allowed?'account.html':$('stage').dataset.mode==='orbit'?'account.html?next=tour':routeUrl;
   $('start').href=allowed?'#tour-'+locations[picked].id:routeUrl;
   $('start').firstChild.textContent=allowed?
-    'Study location ':(user?'Verify email to study ':'Sign in to study ');
-  $('depart').firstChild.textContent=$('stage').classList.contains('choosing')?'Fly here ':'Explore planet ';
+    'Study branch ':(user?'Verify email to study ':'Sign in to study ');
+  $('depart').firstChild.textContent=$('stage').classList.contains('choosing')?'Explore branch ':'Explore in 3D ';
 }
 function clearRoute(){
   if(location.hash.startsWith('#visit-') || location.hash.startsWith('#tour-') || location.hash==='#expedition'){

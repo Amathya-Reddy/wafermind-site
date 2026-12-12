@@ -65,11 +65,11 @@ test('malformed legacy and blocked local storage do not disable the tour',()=>{
   const p=createProgress({storage:()=>{throw Error();}});
   p.log(q,0);assert.equal(p.persistent,false); assert.deepEqual(p.state().lessons[q],[0]);
 });
-test('later stop does not unlock without previous clears and complete lessons',()=>{
+test('each Atlas branch requires its own lessons and can be completed in any order',()=>{
   const p=guest(device());
   const id=locations[1].id;
   p.merge({[id+'_l0']:true,[id+'_l1']:true,[id+'_clear']:true,[q+'_clear']:true,invalid:true});
-  assert.deepEqual(p.state(),{lessons:{},cleared:[]});
+  assert.deepEqual(p.state(),{lessons:{[id]:[0,1]},cleared:[id]});
   assert.equal(Object.hasOwn(p.flags(),'invalid'),false);
   p.merge(first);
   assert.deepEqual(p.state().cleared,[q,id]);

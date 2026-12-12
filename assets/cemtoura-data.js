@@ -1,10 +1,13 @@
-/* CEMTOURA guided semiconductor tour. The room order is educational, not a universal production sequence. */
-export const locations = [
+import { atlas } from './atlas-data.js?v=2';
+
+// IDs also identify saved progress, existing links and model assets.
+// Keep those stable while the Atlas owns the public names and numbering.
+const lessonsByBranch = [
   {
     "id": "quartzreach",
-    "name": "Wafer Lab",
-    "short": "Wafers",
-    "sector": "Materials & Wafers",
+    "branchId": "materials",
+    "summary": "Why start with a single crystal? See how a silicon ingot becomes the polished wafer that holds thousands of circuits.",
+    "gallery": "Follow a slice of single-crystal silicon as it separates from the ingot. The polished wafer becomes the foundation for many chips.",
     "brief": "Your journey starts before the circuit exists, with a polished single-crystal wafer. Explore how its material sets the starting conditions for the chip.",
     "color": "#5ee9cd",
     "lessons": [
@@ -34,9 +37,9 @@ export const locations = [
   },
   {
     "id": "junction-mesa",
-    "name": "Transistor Lab",
-    "short": "Transistors",
-    "sector": "Devices & Physics",
+    "branchId": "devices",
+    "summary": "How can a voltage switch a current on and off? Look inside a transistor to see how the gate controls its channel.",
+    "gallery": "Inspect a stack of tiny channels. The gate wraps around each one to control the flow of charge.",
     "brief": "Zoom into the structures a wafer can hold. Learn why controlling a tiny current path makes both digital logic and other device families possible.",
     "color": "#55d9ff",
     "lessons": [
@@ -66,9 +69,9 @@ export const locations = [
   },
   {
     "id": "circuit-harbor",
-    "name": "Chip Design Studio",
-    "short": "Chip Design",
-    "sector": "Chip Design",
+    "branchId": "design",
+    "summary": "How do you turn a task into a circuit? See how logic, memory and connections share space on a chip.",
+    "gallery": "Look inside a processor floorplan. Logic, memory and interfaces compete for space and connect across the die.",
     "brief": "Turn a use case into a hardware architecture. Compare the organizations that design processors, accelerators and signal-chain chips.",
     "color": "#89a4ff",
     "lessons": [
@@ -98,9 +101,9 @@ export const locations = [
   },
   {
     "id": "layout-citadel",
-    "name": "Layout Studio",
-    "short": "Chip Layout",
-    "sector": "EDA & IP",
+    "branchId": "eda-ip",
+    "summary": "How does a circuit become a layout? See how design tools route signals between blocks and check the wiring.",
+    "gallery": "Trace a signal through layers of metal. Vertical connections called vias let a wire cross from one layer to another.",
     "brief": "Move from a description of behavior to shapes the foundry can build. The handoff depends on agreeing what the design does and checking how it is drawn.",
     "color": "#bb91ff",
     "lessons": [
@@ -130,9 +133,9 @@ export const locations = [
   },
   {
     "id": "lensspire",
-    "name": "Lithography Bay",
-    "short": "Lithography",
-    "sector": "Equipment & Metrology",
+    "branchId": "equipment",
+    "summary": "How do tiny patterns reach a wafer? Follow light through a mask and lenses, then see how engineers check the result.",
+    "gallery": "Follow the path of light from a patterned mask through the optics to a light-sensitive wafer.",
     "brief": "Meet the equipment that shapes the wafer and checks what actually happened. Patterning, measurement and defect inspection do distinct jobs.",
     "color": "#f29aea",
     "lessons": [
@@ -162,9 +165,9 @@ export const locations = [
   },
   {
     "id": "waferworks",
-    "name": "Fabrication Bay",
-    "short": "Fabrication",
-    "sector": "Fabrication",
+    "branchId": "fabrication",
+    "summary": "How do you carve a pattern into a wafer? See how a mask protects one area while an etch removes material from another.",
+    "gallery": "Inspect a patterned surface as exposed material is etched away. The mask protects the layers underneath.",
     "brief": "Build devices and their wiring through repeated wafer processes. Finish at the wafer-probe handoff before the good dice are packaged.",
     "color": "#ffbd75",
     "lessons": [
@@ -194,9 +197,9 @@ export const locations = [
   },
   {
     "id": "stackbridge",
-    "name": "Packaging Lab",
-    "short": "Packaging",
-    "sector": "Packaging & Chiplets",
+    "branchId": "packaging",
+    "summary": "How do two chiplets share data? Look between the layers of a package to find the copper connections.",
+    "gallery": "Look between two chiplets and their substrate. The copper lines in the interposer carry signals from one chiplet to the other.",
     "brief": "Turn bare silicon into something that can connect, cool and survive. Then see how one package can contain several different dice.",
     "color": "#ff9c85",
     "lessons": [
@@ -226,9 +229,9 @@ export const locations = [
   },
   {
     "id": "signal-range",
-    "name": "Probe Test Floor",
-    "short": "Wafer Test",
-    "sector": "Production Testing",
+    "branchId": "test",
+    "summary": "How do you spot a faulty chip before packaging? See how probes make electrical contact with each die on a wafer.",
+    "gallery": "Watch the probe tips make contact with a die. The stage moves the wafer to bring the next die under the probes.",
     "brief": "Return to the wafer-sort handoff, then follow the packaged part through test. Learn how an automated tester decides what ships.",
     "color": "#f3dd77",
     "lessons": [
@@ -258,9 +261,9 @@ export const locations = [
   },
   {
     "id": "stressforge",
-    "name": "Reliability Lab",
-    "short": "Reliability",
-    "sector": "Reliability & Qualification",
+    "branchId": "reliability",
+    "summary": "Will a chip still work years from now? See why engineers expose samples to extreme temperatures.",
+    "gallery": "Follow a tray of packaged chips into a test chamber. Changes in temperature help reveal weaknesses in the package.",
     "brief": "Passing a test today does not answer how a device behaves over time. Compare routine production screening with separate qualification work on samples.",
     "color": "#f79db6",
     "lessons": [
@@ -290,9 +293,9 @@ export const locations = [
   },
   {
     "id": "memory-delta",
-    "name": "Memory Lab",
-    "short": "Memory",
-    "sector": "Applications & Memory",
+    "branchId": "applications",
+    "summary": "Why stack memory beside a processor? See how short, wide connections help move more data at once.",
+    "gallery": "See how memory dies stack next to a processor. Short connections let data move between them over a wide interface.",
     "brief": "See what completed devices do inside real products. Memory, analog circuits and power chips help a system do much more than compute.",
     "color": "#87e58b",
     "lessons": [
@@ -322,9 +325,9 @@ export const locations = [
   },
   {
     "id": "port-silicon",
-    "name": "Supply Chain Hub",
-    "short": "Supply Chain",
-    "sector": "Industry & Supply Chain",
+    "branchId": "industry",
+    "summary": "Who makes a chip? Follow a die from the wafer to a circuit board and see where different suppliers take over.",
+    "gallery": "Follow a tested die from the wafer through assembly and into its place on a circuit board.",
     "brief": "Trace a finished part back through the people and suppliers that made it possible. Learn how specialization and yield shape what reaches a customer.",
     "color": "#66bbea",
     "lessons": [
@@ -353,3 +356,9 @@ export const locations = [
     }
   }
 ];
+
+export const locations = atlas.children.map(({id,name})=>{
+  const branch=lessonsByBranch.find(item=>item.branchId===id);
+  if(!branch)throw new Error('Missing guided lessons for Atlas branch '+id);
+  return {...branch,name};
+});

@@ -1,14 +1,20 @@
 # Semtoura account storage
 
-Wafermind remains on GitHub Pages. Firebase Spark (no billing account) provides verified email sign-in and stores one progress document per account and one document per Founder message. The landing page and atlas can be browsed publicly, but playing the expedition requires a verified Semtoura email account. No analytics, phone SMS, paid Firebase functions, or secret server credentials are required.
+Wafermind remains on GitHub Pages. Firebase Spark (no billing account) provides Google and verified email sign-in and stores one progress document per account and one document per Founder message. The landing page and atlas can be browsed publicly, but playing the expedition requires a verified sign-in. No analytics, phone SMS, paid Firebase functions, or secret server credentials are required.
 
 ## Provision the owner’s project before release
 
 1. Use a Google account the site owner controls long term, and create a Firebase Spark project for Wafermind. Leave Analytics and billing off.
 2. Register a Firebase Web app (not Hosting). Put the SDK's **public Web configuration**, not any credentials from Service Accounts, into `assets/semtoura-firebase-config.js`. Keep its default Firebase `authDomain` for Firebase-hosted email actions.
-3. In Authentication, enable Email/Password without the separate passwordless email-link provider and authorize `wafermind.site` (also authorize `www.wafermind.site` only if served rather than redirected).
+3. In Authentication, enable Google and Email/Password. Configure the public name Wafermind and the approved Google support address. Keep one account per email and authorize `wafermind.site` (also authorize `www.wafermind.site` only if served rather than redirected).
 4. Create a Firestore Standard default database in the chosen supported region, in production mode. Publish `firestore.rules` in the Rules tab or using the signed-in owner's Firebase CLI with `firebase deploy --only firestore:rules --project PROJECT_ID`. Do not use test-mode rules on the live project.
 5. Check that progress access and inbox reads are denied before sign-in and that the deployed rules load and pass ownership checks. After deploying to Pages verify registration, email verification, sign-in and reset, the signed-out and unverified access gates, sync across two separate browser contexts with one authorized test account, sign-out, and account separation. Use synthetic progress for live testing; remove test records you own after verification.
+
+## Sign-in
+
+The first button starts the Firebase Google popup directly from a click. It needs no prior Wafermind registration, password, or satellite name. Only the default Google sign-in scopes are used. The email option supports password login, registration, verification and password recovery. Both entry points use the same Firebase session, verified identity checks, UID-specific progress and inbox rules. Google profile names are ignored when determining the default satellite name.
+
+Before release, confirm Google is enabled in Firebase Authentication and that the live site opens the Google chooser. Check cancellation, return to a selected Atlas branch, a second login with the same test account, satellite renaming, sign-out, and access to the private inbox. New users should never have to use the email registration form to sign in with Google.
 
 ## Progress format and recovery
 

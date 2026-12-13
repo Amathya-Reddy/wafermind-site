@@ -26,8 +26,8 @@
 @media(max-width:380px){.account-page .top,.tour-account-head .top{column-gap:.35rem}.tour-account-tools .sound{padding-inline:.35rem}}
 
 #account-form label{display:block;font-size:.88rem;color:#c3d5dc;font-weight:650;margin:.75rem 0 .35rem}
-#account-form input{font:inherit;color:#e7f2f2;background:#0b131d;border:1px solid #537176;border-radius:.55rem;padding:.68rem .78rem;min-height:44px;width:100%;max-width:460px;box-sizing:border-box}
-#account-form input:focus-visible{outline:2px solid #76d0c2;outline-offset:2px}
+#account-form input,#ship-login{font:inherit;color:#e7f2f2;background:#0b131d;border:1px solid #537176;border-radius:.55rem;padding:.68rem .78rem;min-height:44px;width:100%;max-width:460px;box-sizing:border-box}
+#account-form input:focus-visible,#ship-login:focus-visible{outline:2px solid #76d0c2;outline-offset:2px}
 #signup-hint,#account-notice{font-size:.9rem;color:#b6e5d9}
 @media(max-width:440px){.tour-account-head .sound span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}
 @media(max-width:360px){
@@ -49,3 +49,63 @@
 .account-page .account-shell{padding-block:clamp(22px,4vh,52px)}
 .account-card{background:#0c1827ed;border-color:#344f68;padding:clamp(21px,4vw,44px)}
 .account-card h1{font-size:clamp(2rem,4.4vw,3.2rem)}
+
+/* Keep the expedition artwork on the sign-in view, away from account data. */
+.account-horizon{display:none}
+.account-card.signing-in{
+  --pad:clamp(21px,4vw,42px);
+  max-width:490px;padding:0 var(--pad) 1.65rem;overflow:hidden;
+  background:#0b1726;border-color:#28435c;text-align:center
+}
+.signing-in .account-horizon{
+  display:block;position:relative;isolation:isolate;overflow:hidden;
+  margin:0 calc(-1 * var(--pad)) 0;height:clamp(105px,18vh,161px);
+  background:radial-gradient(ellipse at 50% 100%,#2165a6 0%,#0e2d50 49%,transparent 70%),
+    radial-gradient(1px 1px at 16px 13px,#b5e3ff,transparent) 0 0 / 103px 83px,
+    radial-gradient(1.1px 1.1px at 72px 29px,#c7ecff,transparent) 0 0 / 127px 51px,
+    radial-gradient(1.2px 1.2px at 38px 15px,#699ac6,transparent) 0 0 / 67px 67px,#050e1c
+}
+.account-horizon::before,.account-horizon::after{content:"";position:absolute}
+.account-horizon::before{
+  left:-13%;top:27%;width:126%;aspect-ratio:1;border-radius:50%;
+  background:#125fb3 url(semtoura-orbit.webp) center/cover no-repeat;
+  box-shadow:0 -1px 2px 1px #97ebff,0 -7px 35px #248aff88
+}
+.account-horizon::after{inset:0;background:linear-gradient(transparent 26%,#0b17265e 50%,#0b1726 100%)}
+.signing-in .eyebrow{justify-content:center;color:#88dddb;letter-spacing:.16em;font-size:.68rem;margin:.45rem 0 .72rem}
+.signing-in h1{width:100%;text-wrap:balance;font-size:clamp(1.75rem,5vw,2.3rem);font-weight:600;margin:.45rem 0 .8rem;line-height:1.1}
+.signing-in .account-intro{font-size:.94rem;color:#b6c8d6;margin:0 auto 1.7rem;max-width:34ch;text-wrap:balance}
+#google-signin,#email-option summary{
+  width:100%;min-height:48px;display:flex;align-items:center;justify-content:center;
+  border-radius:100px;gap:12px;padding:10px 14px;font-size:.96rem;
+  font-weight:550;cursor:pointer;transition:background-color .15s ease,border-color .15s ease
+}
+#google-signin{background:white;color:#1f1f1f;font-family:Roboto,Arial,sans-serif;font-weight:500;letter-spacing:.15px;border:1px solid #747775}
+#google-signin:hover:enabled{background:#edf4ff}
+#google-signin:disabled{cursor:progress}
+.google-logo{flex:none;width:20px;height:20px;background:url(google-signin.png) no-repeat center/40px 40px}
+#signin-options summary{list-style:none;cursor:pointer}
+#signin-options summary::-webkit-details-marker{display:none}
+#email-option{margin-top:12px}
+#email-option summary{color:#e2ecf7;background:#102134;border:1px solid #426079}
+#email-option summary:hover,#email-option[open] summary{background:#172d44;border-color:#85aec9}
+#email-option form,#satellite-option[open]{text-align:left}
+#email-option form{padding:6px 0}
+#email-option .account-actions{gap:8px 12px}
+#email-option .button.primary{width:100%;margin:.1rem 0 .3rem}
+#email-option .button.secondary{border:none;background:none;color:#a6eddd;font-size:.83rem;min-height:36px;padding:0}
+#email-option .button.secondary:hover{text-decoration:underline}
+#account-reset{margin-left:auto}
+#satellite-option{margin-top:1.25rem;border-top:1px solid #23384b;padding-top:1rem}
+#satellite-option summary{display:flex;align-items:center;justify-content:center;gap:8px;color:#c4d8e9;font-size:.89rem;min-height:36px}
+#satellite-option summary::after{content:'';width:6px;height:6px;border:solid #90b0cc;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg);margin-left:4px}
+#satellite-option[open] summary::after{transform:translateY(2px) rotate(225deg)}
+#satellite-option small{font-size:.76rem;color:#95adba}
+#ship-login{margin-top:.5rem}
+.signing-in .account-home{font-size:.82rem;margin-top:.8rem}
+@media(max-width:370px){
+  .account-card.signing-in{--pad:16px}
+  #satellite-option summary{gap:4px;font-size:.82rem}
+  #email-option .account-actions{justify-content:space-between}
+  #account-reset{margin-left:0}
+}

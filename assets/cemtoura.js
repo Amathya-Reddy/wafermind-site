@@ -3,7 +3,7 @@ import { locations } from './cemtoura-data.js?v=atlas1';
 import { createTourAudio } from './cemtoura-audio.js?v=cinematic1';
 import { createFlight } from './semtoura-flight.js?v=atlas1';
 import { playBadgeConvergence } from './semtoura-badge.js';
-import { createTourSync } from './semtoura-sync.js?v=mail1';
+import { createTourSync } from './semtoura-sync.js?v=google1';
 
 const $ = id => document.getElementById(id);
 const tour = createTourSync();

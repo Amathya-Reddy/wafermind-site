@@ -1,6 +1,6 @@
 import {createInbox} from './wafermind-inbox.js?v=mail1';
 import {shipName} from './semtoura-profile.mjs';
-import { createTourSync } from './semtoura-sync.js?v=mail1';
+import { createTourSync } from './semtoura-sync.js?v=google1';
 import { locations } from './cemtoura-data.js';
 const $=id=>document.getElementById(id);
 const tour=createTourSync();
@@ -10,7 +10,7 @@ const stop=params.get('stop');
 const tourHref=locations.some(l=>l.id===stop) ? './#tour-'+stop : './';
 let owner, lastShip;
 let wantsTour=params.get('next')==='tour';
-let busy=false, feedback='', notice='', signup=false, nextResend=0, cooldown=0;
+let busy=false, googlePending=false, feedback='', notice='', signup=false, nextResend=0, cooldown=0;
 $('account-play').href=tourHref;
 const label={
   connecting:'Checking account…', unconfigured:'Sign-in unavailable',
@@ -21,7 +21,8 @@ function render(){
   const data=tour.progress.state();
   inbox.sync();
   $('inbox-link').hidden=!state.primary;
-  $('account-intro').textContent=state.primary?'Primary administrator · Full access to Semtoura, Atlas, Lab and the Founder inbox.':'Your account saves your progress across devices.';
+  $('account-title').closest('.account-card').classList.toggle('signing-in',!user);
+  $('account-intro').textContent=state.primary?'Primary administrator · Full access to Semtoura, Atlas, Lab and the Founder inbox.':user?'Your account saves your progress across devices.':'Save your progress and pick up where you left off.';
   $('ship-settings').hidden=!user;
   $('ship-save').disabled=busy;
   if(owner!==user?.uid||lastShip!==user?.satellite){
@@ -32,7 +33,7 @@ function render(){
   }
   $('account-meter').hidden=!verified;
   $('account-play').hidden=!verified;
-  $('account-title').textContent=state.primary?'Administrator':verified?'Your Semtoura account.':user?'Verify your email.':signup?'Create a Semtoura account.':'Sign in to Semtoura.';
+  $('account-title').textContent=state.primary?'Administrator':verified?'Your Semtoura account.':user?'Verify your email.':'Sign in to Wafermind';
   $('account-count').textContent=`${data.cleared.length} of ${locations.length} branches completed`;
   $('sync-state').textContent=label[state.phase]||'';
   $('sync-state').dataset.ok=String(state.phase==='synced');
@@ -43,7 +44,10 @@ function render(){
     location.hash==='#inbox'&&verified&&!state.primary&&!state.checking?'This inbox is only available to the primary administrator.':'';
   $('account-error').textContent=feedback||state.error||roleWarning||warning;
   $('account-error').hidden=!$('account-error').textContent;
-  $('account-form').hidden=!!user||!state.configured;
+  $('signin-options').hidden=!!user||!state.configured;
+  $('google-signin').disabled=busy||state.phase!=='signed-out';
+  $('google-caption').textContent=googlePending?'Waiting for Google…':'Sign in with Google';
+  $('ship-login').disabled=busy;
   $('verify-account').hidden=!user||verified;
   $('account-resend').disabled=busy||Date.now()<nextResend;
   $('account-checked').disabled=busy;
@@ -57,7 +61,7 @@ function render(){
   $('account-password').minLength=signup?12:0;
   $('account-notice').textContent=notice;
   $('account-notice').hidden=!notice;
-  $('account-signin').disabled=busy||state.phase==='connecting';
+  $('account-signin').disabled=busy||state.phase!=='signed-out';
   $('account-signout').hidden=!user;
   $('account-signout').disabled=busy;
   $('account-retry').hidden=!state.roleError&&!['error','unavailable'].includes(state.phase);
@@ -78,21 +82,37 @@ async function action(fn){
       'auth/email-already-in-use':'This address may already have an account. Try signing in or resetting the password.',
       'auth/too-many-requests':'Too many attempts. Wait a little before trying again.',
       'auth/weak-password':'Choose a longer password.',
+      'auth/popup-closed-by-user':'Google sign-in was cancelled. You can try again.',
+      'auth/cancelled-popup-request':'Google sign-in was cancelled. You can try again.',
+      'auth/popup-blocked':'Allow pop-ups for Wafermind, then try Google again.',
+      'auth/unauthorized-domain':'Open wafermind.site to sign in with Google.',
+      'auth/operation-not-allowed':'Google sign-in is unavailable right now. Please use email.',
+      'auth/operation-not-supported-in-this-environment':'Open Wafermind in a browser to sign in with Google.',
+      'auth/web-storage-unsupported':'Allow site storage in your browser to sign in.',
+      'auth/account-exists-with-different-credential':'Use your original email sign-in to keep your saved progress.',
       'auth/network-request-failed':'Could not reach sign-in. Check your connection and try again.'
     })[e?.code]||'That did not complete. Please try again.';
-  } finally { busy=false; render(); }
+  } finally { googlePending=false; busy=false; render(); }
 }
 function coolOff(){
   nextResend=Date.now()+60000; clearTimeout(cooldown); cooldown=setTimeout(render,60000);
 }
-$('account-form').addEventListener('submit',e=>{
-  e.preventDefault();
+function login(method){
+  if(busy)return;
+  const google=method==='google',creating=!google&&signup;
+  googlePending=google;
   const name=shipName($('ship-login').value);
-  const email=$('account-email').value.trim(), password=$('account-password').value;
   action(async()=>{
-    if(signup){ await tour.signUp(email,password); notice='Verification email sent. Check your inbox or spam folder.'; coolOff(); }
-    else await tour.signIn(email,password);
-    $('account-password').value='';
+    if(google)await tour.signInWithGoogle();
+    else {
+      const email=$('account-email').value.trim(),password=$('account-password').value;
+      if(creating){ await tour.signUp(email,password); notice='Verification email sent. Check your inbox or spam folder.'; coolOff(); }
+      else await tour.signIn(email,password);
+    }
+    $('account-form').reset();
+    $('email-option').open=$('satellite-option').open=false;
+    $('ship-login').value='';
+    signup=false;
     if(name){
       try{await tour.nameSatellite(name);}
       catch{
@@ -102,9 +122,13 @@ $('account-form').addEventListener('submit',e=>{
         return;
       }
     }
-    $('ship-login').value='';
-    if(!signup)wantsTour=true;
+    if(!creating)wantsTour=true;
   });
+}
+$('google-signin').addEventListener('click',()=>login('google'));
+$('account-form').addEventListener('submit',e=>{
+  e.preventDefault();
+  login('email');
 });
 $('account-mode').addEventListener('click',()=>{signup=!signup;feedback='';notice='';$('account-password').value='';render();$('account-email').focus();});
 $('account-reset').addEventListener('click',()=>{

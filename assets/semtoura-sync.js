@@ -75,7 +75,11 @@ export function createTourSync({win = window, config = firebaseConfig, load = de
     emit();
   }
   function applyUser(next) {
-    const satellite=shipName(next?.displayName)||defaultShip;
+    // A first Google sign-in can populate displayName with a real name. Only use
+    // names chosen in Wafermind for the satellite, including legacy email users.
+    const googleProfile=next?.providerData?.find(p=>p.providerId==='google.com');
+    const satellite=googleProfile && next.displayName===googleProfile.displayName
+      ? defaultShip : shipName(next?.displayName)||defaultShip;
     if (user?.uid === next?.uid && user?.emailVerified === next?.emailVerified && user?.email === next?.email && phase !== 'connecting'){
       if(user && user.satellite!==satellite){user={...user,satellite};emit();}
       if(roleError){checkRole();emit();}
@@ -110,6 +114,12 @@ export function createTourSync({win = window, config = firebaseConfig, load = de
     getInbox: () => primary && user?.emailVerified ? backend.mail : null,
     status: () => ({phase:currentPhase(),user,primary,checking,roleError,error,configured:!!config,persistent:!storageProblem && progress.persistent}),
     subscribe(fn) { listeners.add(fn); return ()=>listeners.delete(fn); },
+    async signInWithGoogle() {
+      // The account page enables this action only after Firebase is ready.
+      // Open the popup during the click, before any asynchronous work.
+      if (!backend) throw Error('Sign-in unavailable');
+      await backend.signInWithGoogle();
+    },
     async signIn(email,password) { const b = backend || await start(); if (!b) throw Error('Sign-in unavailable'); await b.signIn(email,password); },
     async signUp(email,password) { const b = backend || await start(); if (!b) throw Error('Sign-in unavailable'); await b.signUp(email,password); },
     async reset(email) { const b = backend || await start(); if (!b) throw Error('Sign-in unavailable'); await b.reset(email); },
@@ -138,6 +148,9 @@ async function defaultBackend(config) {
   return {
     mail:mailbox(db,store),
     onUser(next,error) { return auth.onIdTokenChanged(session,next,error); },
+    signInWithGoogle() {
+      return auth.signInWithPopup(session,new auth.GoogleAuthProvider());
+    },
     signIn(email,password) { return auth.signInWithEmailAndPassword(session,email,password); },
     async signUp(email,password) {
       const result=await auth.createUserWithEmailAndPassword(session,email,password);

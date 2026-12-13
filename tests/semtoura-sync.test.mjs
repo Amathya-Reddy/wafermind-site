@@ -168,3 +168,48 @@ test('a delayed administrator lookup cannot promote the next account',async()=>{
   assert.equal(tour.getInbox(),null);
   assert.equal(tour.status().primary,false);
 });
+
+test('Google opens from the click and resumes the verified UID without a separate signup',async()=>{
+  let notify,popups=0;
+  const profile={uid:'existing',email:'learner@example.test',emailVerified:true,
+    displayName:'Private Name',providerData:[{providerId:'google.com',displayName:'Private Name'}]};
+  const w=device();
+  const tour=createTourSync({win:w,config:{},load:async()=>({
+    onUser(fn){notify=fn;fn(null);},
+    async signInWithGoogle(){popups++;notify(profile);},
+    async rename(uid,name){assert.equal(uid,profile.uid);return {...profile,displayName:name};},
+    async signOut(){notify(null);},
+    watch(uid,fn){assert.equal(uid,'existing');fn(first,true);return ()=>{};}
+  })});
+  await tour.start();
+  const pending=tour.signInWithGoogle();
+  assert.equal(popups,1);
+  await pending;
+  assert.equal(tour.progress.uid,'existing');
+  assert.deepEqual(tour.progress.state().cleared,[q]);
+  assert.equal(tour.status().user.satellite,'Aster');
+  assert.equal(tour.getInbox(),null);
+  await tour.nameSatellite('Aurora');
+  assert.equal(tour.status().user.satellite,'Aurora');
+  await tour.signOut();
+  assert.equal(tour.progress.uid,null);
+  assert.equal(tour.status().user,null);
+});
+
+test('cancelling Google leaves email login available and preserves a custom satellite',async()=>{
+  let notify;
+  const tour=createTourSync({win:device(),config:{},load:async()=>({
+    onUser(fn){notify=fn;fn(null);},
+    async signInWithGoogle(){throw Object.assign(new Error(),{code:'auth/popup-closed-by-user'});},
+    async signIn(){notify({uid:'returning',emailVerified:true,displayName:'Voyager',
+      providerData:[{providerId:'google.com',displayName:'Private Name'},{providerId:'password'}]});},
+    watch(_uid,fn){fn({},true);return ()=>{};}
+  })});
+  await tour.start();
+  await assert.rejects(tour.signInWithGoogle(),{code:'auth/popup-closed-by-user'});
+  assert.equal(tour.status().phase,'signed-out');
+  assert.equal(tour.progress.uid,null);
+  await tour.signIn();
+  assert.equal(tour.status().user.satellite,'Voyager');
+  assert.equal(tour.progress.uid,'returning');
+});

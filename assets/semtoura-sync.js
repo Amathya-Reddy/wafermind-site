@@ -1,3 +1,4 @@
+import {mailbox} from './wafermind-mail.js?v=mail1';
 import {shipName,defaultShip} from './semtoura-profile.mjs';
 import { createProgress, cleanFlags } from './semtoura-progress.js?v=voyage1';
 import { firebaseConfig } from './semtoura-firebase-config.js';
@@ -6,6 +7,22 @@ export function createTourSync({win = window, config = firebaseConfig, load = de
   const listeners = new Set();
   let backend, user = null, stop = null, server = {}, ready = false, pending = null, epoch = 0;
   let storageProblem = false;
+  let primary=false, checking=false, roleError=false, roleVersion=0;
+  function checkRole(){
+    const version=++roleVersion;
+    primary=false;roleError=false;
+    checking=!!(user?.emailVerified && backend?.mail);
+    if(!checking)return;
+    backend.mail.authorize().then(granted=>{
+      if(version!==roleVersion)return;
+      checking=false;
+      primary=granted===true;
+      emit();
+    }).catch(()=>{
+      if(version!==roleVersion)return;
+      checking=false;roleError=true;emit();
+    });
+  }
   let error = '', phase = config ? 'connecting' : 'unconfigured';
   const emit = () => { for (const fn of listeners) fn(); };
   const progress = createProgress({storage:()=>win.localStorage,events:win,allowGuest:false,onChange: () => {
@@ -59,13 +76,15 @@ export function createTourSync({win = window, config = firebaseConfig, load = de
   }
   function applyUser(next) {
     const satellite=shipName(next?.displayName)||defaultShip;
-    if (user?.uid === next?.uid && user?.emailVerified === next?.emailVerified && phase !== 'connecting'){
+    if (user?.uid === next?.uid && user?.emailVerified === next?.emailVerified && user?.email === next?.email && phase !== 'connecting'){
       if(user && user.satellite!==satellite){user={...user,satellite};emit();}
+      if(roleError){checkRole();emit();}
       return;
     }
     // Store a snapshot: Firebase may mutate its User object during reload().
     user = next ? {uid:next.uid,email:next.email,satellite,emailVerified:next.emailVerified===true} : null;
     phase = user ? 'signed-in' : 'signed-out'; error = '';
+    checkRole();
     // Do not display a previous account’s sync acknowledgement during a switch.
     stop?.(); stop=null; ++epoch; ready=false; pending=null; server={};
     progress.switchUser(user?.emailVerified ? user.uid : null);
@@ -76,7 +95,7 @@ export function createTourSync({win = window, config = firebaseConfig, load = de
     if (!initPromise) {
       initPromise = load(config).then(b => {
         backend = b;
-        b.onUser(applyUser,() => { phase = 'unavailable'; error = 'Could not check your sign-in. Please try again.'; emit(); });
+        b.onUser(applyUser,() => { applyUser(null);phase = 'unavailable'; error = 'Could not check your sign-in. Please try again.'; emit(); });
         return b;
       }).catch(() => {
         initPromise = null; phase = 'unavailable'; error = 'Sign-in could not load. Check your connection and try again.'; emit(); return null;
@@ -84,11 +103,12 @@ export function createTourSync({win = window, config = firebaseConfig, load = de
     }
     return initPromise;
   }
-  const online = () => { if (error && user?.emailVerified) watch(); else { emit(); send(); } };
+  const online = () => { if(roleError)checkRole(); if (error && user?.emailVerified) watch(); else { emit(); send(); } };
   win.addEventListener('online',online); win.addEventListener('offline',emit);
   return {
     start, progress,
-    status: () => ({phase:currentPhase(),user,error,configured:!!config,persistent:!storageProblem && progress.persistent}),
+    getInbox: () => primary && user?.emailVerified ? backend.mail : null,
+    status: () => ({phase:currentPhase(),user,primary,checking,roleError,error,configured:!!config,persistent:!storageProblem && progress.persistent}),
     subscribe(fn) { listeners.add(fn); return ()=>listeners.delete(fn); },
     async signIn(email,password) { const b = backend || await start(); if (!b) throw Error('Sign-in unavailable'); await b.signIn(email,password); },
     async signUp(email,password) { const b = backend || await start(); if (!b) throw Error('Sign-in unavailable'); await b.signUp(email,password); },
@@ -103,7 +123,7 @@ export function createTourSync({win = window, config = firebaseConfig, load = de
     },
     async refreshVerification() { applyUser(await backend.refresh()); },
     async signOut() { await backend.signOut(); },
-    retry() { if (user?.emailVerified) watch(); else return start(); }
+    retry() { if(roleError)checkRole(); if (user?.emailVerified) watch(); else return start(); }
   };
 }
 async function defaultBackend(config) {
@@ -116,6 +136,7 @@ async function defaultBackend(config) {
   const store = db.getFirestore(project);
   const ref = uid => db.doc(store,'semtouraProgressV1',uid);
   return {
+    mail:mailbox(db,store),
     onUser(next,error) { return auth.onIdTokenChanged(session,next,error); },
     signIn(email,password) { return auth.signInWithEmailAndPassword(session,email,password); },
     async signUp(email,password) {

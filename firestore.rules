@@ -1,6 +1,38 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Match the verified sign-in address without publishing it in site files.
+    function primaryAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && hashing.sha256(request.auth.token.email.lower()).toHexString().lower()
+          == "a979f74b405d47ea8d566176aaf889b9b1e5b8253d29d800d2c5a74504cab231";
+    }
+
+    // Permission check only. No role document or client-writable flag is needed.
+    match /wafermindAccess/primary {
+      allow get: if primaryAdmin();
+    }
+    match /founderMessagesV1/{id} {
+      function validMessage() {
+        let m = request.resource.data;
+        return id.matches('[a-zA-Z0-9]{20}')
+          && m.keys().hasOnly(['name', 'message', 'sentAt', 'unreadAt', 'readAt'])
+          && m.name is string && m.name.size() <= 80 && m.name.trim().size() > 0
+          && !m.name.matches('(?s).*[\\r\\n].*')
+          && m.message is string && m.message.size() <= 4000 && m.message.trim().size() > 0
+          && m.sentAt == request.time && m.unreadAt == request.time && m.readAt == null;
+      }
+      // Public drop box. Submission does not grant a receipt lookup or read access.
+      allow create: if validMessage();
+      allow read: if primaryAdmin();
+      allow update: if primaryAdmin()
+        && resource.data.readAt == null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['unreadAt','readAt'])
+        && request.resource.data.unreadAt == null && request.resource.data.readAt == request.time;
+    }
+
     match /semtouraProgressV1/{uid} {
       function ownAccount() {
         return request.auth != null && request.auth.uid == uid && request.auth.token.email_verified == true;

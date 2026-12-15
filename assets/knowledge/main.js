@@ -1,12 +1,11 @@
 import { domains, resolve, search, tree, domainOf, exhibits } from './catalog.js'
-import { escape, icon, modelURL, url } from './ui.js'
+import { escape, icon, url } from './ui.js'
 import { DomainPage, TopicPage, TopicIndex } from './pages.js'
-import { SemiconductorWheel } from './wheel.js'
+import { SemiconductorWheel } from './wheel.js?v=particles1'
 
 const main = document.querySelector('main')
 const wheel = document.querySelector('#wheel-link')
 const index = document.querySelector('#index-link')
-const models = document.querySelector('#models-link')
 const finder = document.querySelector('#finder')
 const field = finder.querySelector('input')
 const matches = finder.querySelector('#matches')
@@ -14,7 +13,6 @@ const openSearch = document.querySelector('#help')
 for (const [button, name] of [
   [wheel, 'Orbit'],
   [index, 'ListTree'],
-  [models, 'Box'],
   [openSearch, 'Search'],
 ]) {
   button.insertAdjacentHTML('afterbegin', icon(name, 17))
@@ -65,17 +63,19 @@ document.addEventListener('keydown', (e) => {
   }
 })
 
+let leaveWheel
 function render() {
   if (finder.open) finder.close()
   const hash = location.hash
   if (hash === '#main' && main.querySelector('h1')) return main.focus()
+  leaveWheel?.()
+  leaveWheel = undefined
   if (hash === '#gallery') return location.replace('atlas-models.html')
   const key = hash.startsWith('#domain/') ? hash.slice(8) : hash.startsWith('#atlas-') ? hash.slice(7) : ''
   const item = resolve(key)
   const domain = item && domainOf(item)
   const back = domain || resolve(history.state?.domain)
   wheel.href = back ? '#wheel/' + back.id : '#wheel'
-  models.href = item && item !== tree ? modelURL(exhibits.has(key) ? key : item.id) : 'atlas-models.html'
   wheel.removeAttribute('aria-current')
   index.removeAttribute('aria-current')
   if (hash === '#topics') {
@@ -87,7 +87,7 @@ function render() {
   } else {
     wheel.setAttribute('aria-current', 'page')
     const initial = hash.startsWith('#wheel/') ? resolve(hash.slice(7)) : resolve(history.state?.domain)
-    SemiconductorWheel(main, domains, initial)
+    leaveWheel = SemiconductorWheel(main, domains, initial)
   }
   document.title = main.querySelector('h1').textContent + ' · Wafermind'
   window.scrollTo(0, 0)

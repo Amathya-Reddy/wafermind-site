@@ -29,6 +29,7 @@ async function open(touch = false) {
   await p.goto(base)
   await p.waitForSelector('.segment')
   assert.equal(await p.locator('.segment').count(), 8)
+  assert.equal(await p.locator('header a[href*="atlas-models"]').count(), 0)
   assert.equal(await p.locator('.hub text').textContent(), 'SEMICONDUCTOR PIE')
   return p
 }
@@ -72,7 +73,89 @@ async function wheel(p, touch) {
   console.log(touch ? 'Touch' : 'Desktop', 'passed all eight sectors, domain pages, topics and breadcrumbs')
 }
 
+async function particles() {
+  const p = await open()
+  const toggle = p.locator('#motion-toggle')
+  await toggle.waitFor()
+  assert.equal(await toggle.getAttribute('aria-label'), 'Play motion')
+  assert.equal(await p.locator('canvas').count(), 0)
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await p.waitForSelector('.has-particles.has-specimen')
+  const shot = () => p.locator('.hub').screenshot()
+  const first = await shot()
+  await p.waitForTimeout(500)
+  assert.ok(!first.equals(await shot()), 'The chip should animate without pointer input')
+  for (const [i, d] of domains.entries()) {
+    await p.mouse.move(...(await point(p, i)))
+    await p.waitForSelector('.particle-stage[data-model="' + d.model + '"]')
+    assert.equal(await p.locator('.preview h2').textContent(), d.name)
+  }
+  await p.setViewportSize({ width: 1100, height: 530 })
+  await p.mouse.wheel(0, 140)
+  await p.waitForFunction(() => scrollY > 0)
+  await p.waitForTimeout(450)
+  const scrolled = await shot()
+  await p.waitForTimeout(450)
+  assert.ok(!scrolled.equals(await shot()), 'Motion should continue after scrolling stops')
+  await p.setViewportSize({ width: 1366, height: 768 })
+  await p.keyboard.press('/')
+  await p.waitForSelector('#finder[open]')
+  await p.keyboard.press('Escape')
+  await p.waitForSelector('#finder', { state: 'hidden' })
+  await p.waitForSelector('.has-particles.has-specimen')
+  await toggle.click()
+  assert.equal(await toggle.getAttribute('aria-label'), 'Play motion')
+  assert.equal(await p.locator('canvas').count(), 0)
+  assert.ok(await p.locator('.chip-poster').isVisible())
+  await p.reload()
+  await toggle.waitFor()
+  assert.equal(await toggle.getAttribute('aria-label'), 'Play motion')
+  await toggle.click()
+  await p.waitForSelector('.has-particles.has-specimen')
+  await p.locator('#index-link').click()
+  await p.waitForSelector('.directory')
+  assert.equal(await p.locator('canvas').count(), 0)
+  await p.locator('#wheel-link').click()
+  await p.waitForSelector('.has-particles.has-specimen')
+  assert.equal(await p.locator('canvas').count(), 1)
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await p.waitForSelector('canvas', { state: 'detached' })
+  await p.close()
+  const phone = await open(true)
+  await phone.emulateMedia({ reducedMotion: 'no-preference' })
+  await phone.waitForSelector('.has-particles')
+  assert.equal(await phone.locator('.preview .specimen').isVisible(), false)
+  for (const [i, d] of domains.entries()) {
+    await phone.touchscreen.tap(...(await point(phone, i)))
+    await phone.waitForSelector('.particle-stage[data-model="' + d.model + '"]')
+    assert.equal(await phone.locator('.preview h2').textContent(), d.name)
+  }
+  await phone.locator('#explore').tap()
+  await atPage(phone, domains.at(-1).name)
+  assert.equal(await phone.locator('canvas').count(), 0)
+  await phone.close()
+  const fallback = await open()
+  await fallback.addInitScript(() => {
+    const context = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+      return type.startsWith('webgl') ? null : context.call(this, type, ...args)
+    }
+  })
+  await fallback.reload()
+  await fallback.locator('#motion-toggle').click()
+  await fallback.waitForSelector('.particle-stage')
+  assert.ok(await fallback.locator('.chip-poster').isVisible())
+  assert.ok(await fallback.locator('.preview img').isVisible())
+  await fallback.mouse.click(...(await point(fallback, 1)))
+  await atPage(fallback, domains[1].name)
+  await fallback.close()
+  console.log(
+    'Idle motion, eight 3D previews on desktop and phone, pause, reduced motion, fallback and cleanup passed',
+  )
+}
+
 try {
+  await particles()
   const p = await open()
   await p.mouse.move(...(await point(p, 4)))
   await p.mouse.move(5, 5)

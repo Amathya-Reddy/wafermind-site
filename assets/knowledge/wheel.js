@@ -55,7 +55,7 @@ function hub() {
   return `<g class="hub" role="img" aria-label="SEMICONDUCTOR PIE">
     <circle r="143" fill="#0b1c29" stroke="#357470" stroke-width="1.5"/>
     <circle r="135" fill="url(#core)" stroke="#428c88" stroke-dasharray="1 6"/>
-    <g transform="translate(0 -24)">
+    <g class="chip-poster" transform="translate(0 -24)">
       <g transform="matrix(.84 .44 -.84 .44 0 7)">
         <path d="${pins}" stroke="#80dacf" stroke-width="4"/>
         <rect x="-51" y="-51" width="102" height="102" rx="6" fill="#152e3a" stroke="#59c7b9" stroke-width="2"/>
@@ -87,7 +87,9 @@ export function SemiconductorWheel(main, domains, initial) {
     <div class="hero"><div><h1>Semiconductor Pie</h1>
       <p class="desktop-hint">Choose a domain to explore how chips work.</p>
       <p class="touch-hint">Tap to preview. Tap again to explore.</p>
-    </div></div>
+    </div>
+    <button id="motion-toggle" type="button" hidden></button>
+    </div>
     <div class="wheel-layout">
       <div class="dial">
         <svg viewBox="-400 -400 800 800" role="group" aria-label="Eight semiconductor domains. Use arrow keys to preview, Space to select and Enter to open.">
@@ -101,6 +103,8 @@ export function SemiconductorWheel(main, domains, initial) {
       ${DomainInformationPanel()}
     </div>
   </section>`
+  const page = main.querySelector('.wheel-page')
+  let scene
   const segments = [...main.querySelectorAll('.segment')]
   const panel = main.querySelector('.preview')
   const action = panel.querySelector('#explore')
@@ -117,12 +121,14 @@ export function SemiconductorWheel(main, domains, initial) {
       <div class="specimen"><img src="${d.image}" alt=""></div>
       <h2>${escape(d.name)}</h2><p>${escape(d.summary)}</p>
       <div class="stats">${icon('ListTree', 16)} <span>${d.children.length} subdomains</span><i></i><span>${d.count} topics</span></div>`
+    scene?.select(i, pinned >= 0)
     action.href = url(d)
     action.setAttribute('aria-label', 'Explore domain ' + d.name)
   }
   const select = (i) => {
     pinned = i
-    show(i)
+    if (active === i) scene?.select(i, true)
+    else show(i)
     history.replaceState({ domain: domains[i].id }, '', '#wheel/' + domains[i].id)
   }
   const restore = () => show(Math.max(0, pinned))
@@ -166,4 +172,13 @@ export function SemiconductorWheel(main, domains, initial) {
   })
   action.onclick = () => history.replaceState({ domain: domains[active].id }, '')
   restore()
+  // The wheel works immediately, including on first visits and without WebGL.
+  import('./motion.js')
+    .then(({ mountMotion }) => {
+      if (page.isConnected) scene = mountMotion(page, domains, active, pinned >= 0)
+    })
+    .catch(() => {
+      /* Keep the SVG and Lab illustrations if the enhancement is unavailable. */
+    })
+  return () => scene?.dispose()
 }

@@ -14,7 +14,7 @@
   background: radial-gradient(ellipse at 36% 51%, #112637, #0a1420 54%, var(--bg) 88%);
 }
 .wheel-page:before {
-  opacity: 0.36;
+  opacity: 0.22;
 }
 .wheel-page .hero {
   padding-top: clamp(20px, 3.3vh, 42px);
@@ -55,7 +55,7 @@
   pointer-events: none;
 }
 .slice {
-  fill: #101e2e;
+  fill: #0d1d2c;
   stroke: #32465b;
   stroke-width: 1.35;
   transition: fill 0.16s;
@@ -96,7 +96,7 @@
   display: none;
 }
 .segment.active .slice {
-  fill: #103838;
+  fill: #0c393b;
   stroke: var(--accent);
   stroke-width: 2;
 }
@@ -129,7 +129,7 @@
   pointer-events: none;
 }
 .preview {
-  border: 1px solid #2b3c4f;
+  border: 1px solid #2a4456;
   border-radius: 15px;
   background: #0e1926;
   box-shadow: 0 12px 44px #03071138;
@@ -389,9 +389,7 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .wheel-layout,
-  .reading,
-  .panel-content img {
+  .reading {
     animation: appear 0.19s ease-out;
   }
   @keyframes appear {
@@ -912,5 +910,53 @@
   .preview .primary {
     padding: 0 12px;
     font-size: 13px;
+  }
+}
+
+/* The particle canvas covers only the wheel route. Reading pages stay still. */
+.particle-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+}
+.has-particles .chip-poster,
+.has-specimen .panel-content .specimen img {
+  visibility: hidden;
+}
+#motion-toggle:not([hidden]) {
+  min-height: 40px;
+  padding: 0 13px;
+  font-size: 13px;
+  color: #b7ccdd;
+  border: 1px solid #304354;
+  border-radius: 7px;
+  background: #0e1926;
+}
+#motion-toggle svg {
+  color: var(--bright);
+}
+#motion-toggle:hover {
+  color: white;
+  border-color: #4bc6b3;
+}
+.wheel-page .specimen {
+  background: radial-gradient(ellipse, #15424c9e, transparent 72%);
+}
+
+@media (max-width: 720px) {
+  .wheel-page .hero {
+    flex-direction: row;
+    align-items: center;
+    gap: 5px;
+  }
+  #motion-toggle:not([hidden]) {
+    min-width: 38px;
+    padding: 0 9px;
+  }
+  #motion-toggle span {
+    display: none;
   }
 }

@@ -16,6 +16,12 @@ The homepage owns the wheel, index and article routes. The previous Atlas entry 
 
 On desktop, hover previews a sector, click or Enter opens it, arrow keys move focus and Space pins a selection. On touch, tap once to select and tap again or choose Explore domain. The panel arrows and HTML topic index provide alternatives to selecting an SVG path. The slash key opens search. Reduced motion is respected.
 
+## Motion on the wheel
+
+The WebGL scene draws a rotating processor, flowing particle fields and a point cloud for the selected domain. On small phones the first selection replaces the processor with the domain model inside the ring. A module worker samples the existing 3D exhibits on demand. The canvas ignores pointer input so links and keyboard focus stay on the SVG.
+
+Pause motion saves the preference on this device. Reduced motion starts with static artwork. Search, background tabs and navigation away from the wheel suspend rendering. Browsers without WebGL keep the illustrations with a simpler 2D particle field. The hardware gallery remains linked from domains and topics.
+
 ## Migration audit
 
 The original tree in `assets/atlas-data.js` remains the source for the 231 existing IDs, descriptions and citations. Its root is available in the 3D tree. The 11 former branch IDs open the relevant domain and show the original overview, model and direct links to former children, including those moved to another domain. Each row counts the original branch itself and its descendants, including aliases.
@@ -50,4 +56,4 @@ The tour keeps its eleven model identifiers, 22 lessons, completion flags, accou
 
 From the repository root, serve the site with `python3 -m http.server 8000 --bind 127.0.0.1`. With Playwright available, run `node tools/test-semiconductor-pie.mjs http://127.0.0.1:8000/`. Set CHROMIUM_PATH only when using a system Chromium executable.
 
-Run `node --test tests/knowledge.test.mjs` for the catalog audit. The complete suite uses `node --test --test-concurrency=1 tests/*.test.mjs tools/test-semtoura-voyage.mjs` with the local emulator and test packages described in SEMTOURA_SYNC.md. The browser checks cover pointer, touch, keyboard, history, search, links, responsive widths, hardware models, the Lab and console errors.
+Run `node --test tests/knowledge.test.mjs tests/pie-motion.test.mjs` for catalog and particle geometry checks. The complete suite uses `node --test --test-concurrency=1 tests/*.test.mjs tools/test-semtoura-voyage.mjs` with the local emulator and test packages described in SEMTOURA_SYNC.md. The browser checks cover pointer, touch, keyboard, history, search, links, responsive widths, hardware models, the Lab and console errors.

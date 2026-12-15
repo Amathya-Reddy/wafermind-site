@@ -9,8 +9,8 @@
   <link rel="canonical" href="https://wafermind.site/build.html">
   <link rel="icon" href="assets/wafermind-icon.svg" type="image/svg+xml">
   <link rel="preload" href="assets/geist.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="assets/build/build.css?v=2">
-  <script type="module" src="assets/build/build.js?v=2"></script>
+  <link rel="stylesheet" href="assets/build/build.css?v=3">
+  <script type="module" src="assets/build/build.js?v=3"></script>
 </head>
 <body>
   <a class="skip" href="#editor">Skip to the editor</a>
@@ -65,17 +65,18 @@
         </section>
         <section class="panel console" aria-label="Run results">
           <div class="tabstrip"><div class="row" id="views">
+            <button data-view="output" aria-pressed="false"><i data-icon="play"></i>Output</button>
             <button data-view="log" aria-pressed="true"><i data-icon="terminal"></i>Logs</button>
             <button data-view="files"><i data-icon="folder"></i>Artifacts <span id="count"></span></button>
             <button data-view="visual"><i data-icon="wave"></i>Viewer</button>
-            <button data-view="stats"><i data-icon="chart"></i>Run details</button>
+            <button data-view="stats"><i data-icon="chart"></i><span>Details</span></button>
           </div><button id="download" class="bare" data-icon="download" title="Download project ZIP" aria-label="Download project ZIP" disabled></button></div>
           <div id="filters" hidden><input id="search" type="search" placeholder="Search logs" aria-label="Search logs"><select id="stagefilter" aria-label="Filter stage"></select><select id="severity" aria-label="Log severity"><option value="">All levels</option><option value="warning">Warnings</option><option value="error">Errors</option></select><button id="raw">Raw</button><button id="saveLog" aria-label="Download complete log" title="Download complete log" data-icon="download"></button></div>
           <div id="results" tabindex="0"></div>
         </section>
       </div>
       <aside class="panel pipeline">
-        <div class="panelhead"><h2>Design flow</h2><span class="tag" id="progress">Ready</span></div>
+        <div class="panelhead"><h2>Design flow</h2><span class="tag" id="progress" role="status">Ready</span></div>
         <div class="target"><label>Run through<select id="target"></select></label><progress value="0" max="10" hidden></progress></div>
         <div id="steps"></div>
         <div id="stageinfo"></div>

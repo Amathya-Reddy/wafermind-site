@@ -2,9 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {highlight,esc} from '../assets/build/views.js'
+import {liveOutput,displayOutput,diagnostics,runWarnings,sourceKind,sameSources,pastedPair} from '../assets/build/output.js'
 import {example} from '../assets/build/example.js'
 const read=path=>readFile(new URL('../'+path,import.meta.url),'utf8')
-for(const name of ['index','atlas','lab','build','founder','account']){
+for(const name of ['index','atlas','atlas-models','tour','lab','build','founder','account']){
  test(name+' places Build directly after Lab',async()=>{
   const src=await read(name+'.html'),nav=src.match(/<nav aria-label="Main navigation">([\s\S]*?)<\/nav>/)[1]
   assert.match(nav,/>Lab<\/a>\s*<a href="build\.html"(?: aria-current="page")?>Build<\/a>/)
@@ -23,7 +24,49 @@ test('counter includes an independent testbench and reset check',()=>{
  assert.equal(example.target,'simulate')
 })
 test('public workspace carries no billing data or administrator email',async()=>{
- for(const f of ['build.html','assets/build/build.js','assets/build/example.js','assets/build/views.js']){
+ for(const f of ['build.html','assets/build/build.js','assets/build/example.js','assets/build/views.js','assets/build/output.js']){
   assert.doesNotMatch(await read(f),/estimatedUSD|LIMIT_USD|CPU_RATE|MEM_RATE|STORAGE_KEY|@gmail\.com|\bcredits?\b|\bbudget\b/i)
  }
+})
+
+
+test('Output shows multiline simulator text without compiler or VCD setup messages',()=>{
+ const rows=['value =   1','value =   2','value =   2','<b>held</b>']
+ const text=['VCD info: dumpfile trace.vcd opened for output.',...rows,'/tmp/design/source/demo_tb.sv:48: $finish called at 82000 (1ps)',''].join('\r\n')
+ assert.equal(displayOutput(text),rows.join('\n'))
+ assert.equal(displayOutput('VCD info: dumpfile trace.vcd opened for output.\n'), '')
+ assert.equal(displayOutput('answer=5\nb=6'),'answer=5\nb=6')
+ assert.equal(esc(displayOutput('<svg onload="foo">')), '&lt;svg onload=&quot;foo&quot;&gt;')
+})
+test('live output starts with vvp and does not mix in other stages',()=>{
+ const e=(message,type='raw',stage='simulate')=>({message,type,stage})
+ const events=[e('compile message'),e('Starting vvp · simulation.log','status'),e('first'),e('second'),e('synth output','raw','synth'),e('completed','status')]
+ assert.equal(liveOutput(events),'first\nsecond')
+ assert.equal(liveOutput(events.slice(2)),'')
+ assert.equal(runWarnings({simulate:{warnings:2},synth:{warnings:3},place:{}}),5)
+})
+test('failed simulations surface compiler diagnostics with their source line',()=>{
+ const events=[{type:'raw',severity:'info',message:'/tmp/design/source/logic.sv:5: syntax error'},{type:'status',severity:'error',message:'worker stopped'}]
+ assert.equal(diagnostics([...events,...events]),'logic.sv:5: syntax error')
+})
+test('import distinguishes testbenches and keeps an edited starter intact',()=>{
+ assert.equal(sourceKind('main.v','module main; // $finish\nendmodule'),'rtl')
+ assert.equal(sourceKind('vectors.sv','module check_tb; endmodule'),'tb')
+ assert.equal(sourceKind('stimulus.v','module checks; initial $monitor("A"); endmodule'),'tb')
+ assert.equal(sourceKind('tb_chip.sv','module suite; endmodule'),'tb')
+ const files=structuredClone(example.files)
+ files[0].text=files[0].text.replaceAll('\n','\r\n')
+ assert.ok(sameSources(files,example.files))
+ files[1].text+='// a change\n'
+ assert.ok(!sameSources(files,example.files))
+})
+
+
+test('pasted design and testbench can be imported together with formatting removed',()=>{
+ const input='\\\nmodule alu;\\\nendmodule\\\nAND TB \\\n\\\x60timescale 1ns/1ps\\\nmodule checks;\\\n&#x20; initial \\#2 $finish;\\\nendmodule\\'
+ const pair=pastedPair(input)
+ assert.deepEqual(pair.map(f=>[f.name,f.kind]),[['alu.v','rtl'],['checks.v','tb']])
+ assert.equal(pair[1].text,'\x60timescale 1ns/1ps\nmodule checks;\n  initial #2 $finish;\nendmodule\n')
+ assert.equal(pastedPair('module alu;\n// AND TB\nendmodule'),null)
+ assert.equal(pastedPair('module alu; endmodule\nAND TB\nbroken'),null)
 })

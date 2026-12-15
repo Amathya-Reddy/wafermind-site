@@ -1,0 +1,48 @@
+// The saved simulator transcript is authoritative, including on reused stages.
+// During a live run only use raw messages from the simulator, never compiler chatter.
+export function liveOutput(events){
+ const start=events.findLastIndex(e=>e.stage==='simulate'&&e.type==='status'&&/^Starting vvp\b/.test(e.message))
+ if(start<0)return ''
+ return events.slice(start+1).filter(e=>e.stage==='simulate'&&e.type==='raw').map(e=>e.message).join('\n')
+}
+export function displayOutput(text){
+ return text.replace(/\r\n?/g,'\n').split('\n').filter(line=>
+  !/^VCD info: dumpfile .* opened for output\.$/.test(line)&&
+  !/^.*\.s?v:\d+: \$finish called at \d+(?: \([^)]+\))?$/.test(line)
+ ).join('\n').replace(/\n+$/,'')
+}
+export function diagnostics(events){
+ const raw=events.filter(e=>e.type==='raw')
+ const errors=raw.filter(e=>e.severity==='error'||/\b(?:syntax error|error|fatal|invalid module item)\b/i.test(e.message))
+ return [...new Set(errors.map(e=>e.message.replaceAll('/tmp/design/source/','')))].slice(0,6).join('\n')
+}
+export function runWarnings(stages){
+ return Object.values(stages||{}).reduce((n,s)=>n+(s.warnings||0),0)
+}
+export function sourceKind(name,text){
+ const source=text.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"/g,' ')
+ return /(?:_tb\b|^tb[_.]|testbench)/i.test(name)||/\bmodule\s+(?:\w+_tb|tb_\w+|tb|testbench)\b/i.test(source)||/\$(?:finish|dumpvars|dumpfile|monitor|stop)\b/.test(source)?'tb':'rtl'
+}
+export function sameSources(files,template){
+ return files.length===template.length&&files.every((f,i)=>f.name===template[i].name&&
+  f.kind===template[i].kind&&f.text.replaceAll('\r\n','\n')===template[i].text)
+}
+
+
+// A chat export can contain escaped newlines and a separate "AND TB" line.
+// Only offer an import for a complete pair. Never rewrite valid Verilog on input.
+export function pastedPair(input){
+ if(!/^[ \t]*AND TB[ \t]*\\?\r?$/im.test(input))return null
+ let text=input.replaceAll('\r\n','\n')
+ if(/^(?:[ \t]*&#(?:x20|32);)|^\\\x60timescale\b/im.test(text)||(text.match(/\\$/gm)||[]).length>=3){
+  text=text.replace(/\\$/gm,'').replace(/^(?:&#(?:x20|32);)+/gim,s=>s.replace(/&#(?:x20|32);/gi,' ')).replace(/\\([#~\x60])/g,'$1')
+ }
+ const parts=text.split(/^[ \t]*AND TB[ \t]*$/im)
+ if(parts.length!==2)return null
+ const files=parts.map((part,i)=>{
+  const body=part.trim(),name=body.match(/^\s*module\s+([a-zA-Z_]\w{0,62})\b/m)?.[1]
+  if(!name||!/\bendmodule\s*$/.test(body))return null
+  return {name:name+'.v',kind:i?'tb':'rtl',text:body+'\n'}
+ })
+ return files.every(Boolean)&&files[0].name.toLowerCase()!==files[1].name.toLowerCase()?files:null
+}

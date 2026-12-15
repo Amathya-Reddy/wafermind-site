@@ -1,4 +1,5 @@
 import {$,esc,bytes,icon,modal,highlight,waveform,layout} from './views.js?v=1'
+import {liveOutput,displayOutput,diagnostics,runWarnings,sourceKind,sameSources,pastedPair} from './output.js?v=1'
 import {example} from './example.js?v=1'
 import {firebaseConfig} from '../semtoura-firebase-config.js'
 const api='https://wafermind-api.whitecoast-4c11959e.eastasia.azurecontainerapps.io'
@@ -25,6 +26,8 @@ const guestKey='wm-build-session-v1'
 let guest=localStorage.getItem(guestKey)
 if(!guest){guest=uuid().replaceAll('-','')+uuid().replaceAll('-','');localStorage.setItem(guestKey,guest)}
 let user=null,scope='guest',projects=[],p,file,state,view='log',selected,raw=false,stream,allEvents=[],artifactStage='',generation=0,editTimer
+let transcript=null,outputError=false,manualView=false
+const blank=[{kind:'rtl',name:'top.v',text:'module top (input wire clk);\n\nendmodule\n'}]
 const local=()=> 'wm-build-drafts-v1:'+scope
 const notice=msg=>{$('notice').textContent=msg||'';$('notice').hidden=!msg}
 const handle=fn=>async (...args)=>{try{await fn(...args)}catch(e){notice(e.message);if($('modal').open){const el=document.createElement('p');el.className='error';el.textContent=e.message;$('modalbody').append(el)}}}
@@ -49,7 +52,7 @@ function loadDrafts(){
  choose(projects.find(x=>x.project===saved?.current)||projects[0])
 }
 function choose(item){
- generation++;stream?.abort();clearTimeout(editTimer);p=item;state=null;allEvents=[];artifactStage='';selected=p.target;file=p.files[0]
+ generation++;stream?.abort();clearTimeout(editTimer);editTimer=null;p=item;state=null;allEvents=[];artifactStage='';selected=p.target;file=p.files[0]
  $('title').textContent=p.name
  for(const key of ['platform','bench','clock','period','top','target'])$(key).value=p[key]
  notice('');save();renderFiles();showFile(file);flow();switchView('log')
@@ -99,11 +102,11 @@ function cursor(){
  const a=$('editor').value.slice(0,$('editor').selectionStart).split('\n')
  $('cursor').textContent='Ln '+a.length+'   Col '+(a.at(-1).length+1)
 }
-function checkName(n,old){
- if(!/^[a-zA-Z_][\w.-]{0,70}\.s?v$/.test(n)||n.includes('..')||p.files.some(f=>f!==old&&f.name.toLowerCase()===n.toLowerCase()))throw Error('Choose a unique .v or .sv filename without spaces or paths.')
+function checkName(n,old,files=p.files){
+ if(!/^[a-zA-Z_][\w.-]{0,70}\.s?v$/.test(n)||n.includes('..')||files.some(f=>f!==old&&f.name.toLowerCase()===n.toLowerCase()))throw Error('Choose a unique .v or .sv filename without spaces or paths.')
 }
 function dirty(){
- if(state)p.changed=true
+ if(state&&!p.changed){p.changed=true;if(view==='output')render()}
  $('saved').textContent=p.changed?'Edited since run':'Saved in this browser'
  save();if(p.changed)$('saved').textContent='Edited since run'
 }
@@ -114,8 +117,9 @@ function editFile(old,generated){
   const name=$('filename').value.trim();checkName(name,old)
   const f=old||{text:generated?.text||''}
   if(!old&&p.files.length>=16)throw Error('The project already contains 16 files.')
+  if($('role').value==='tb'&&!p.files.some(f=>f.kind==='tb')&&p.target==='validate')selected=p.target=$('target').value='simulate'
   Object.assign(f,{name,kind:$('role').value});if(!old)p.files.push(f)
-  close();showFile(f);detect();dirty();flow()
+  close();showFile(f);detect();dirty();flow();render()
  })
  if(old){
   button('remove',()=>{if(p.files.length===1)throw Error('Keep at least one file.');if(!confirm('Remove '+old.name+' from this draft?'))return
@@ -130,7 +134,7 @@ function nameProject(existing){
   if(!/^[\w .()-]{1,64}$/.test(name))throw Error('Use letters, numbers, spaces, parentheses, hyphens or underscores.')
   if(existing){p.name=name;$('title').textContent=name;save();close();return}
   const item={...structuredClone(example),name,project:uuid()}
-  if($('starter').value==='empty')Object.assign(item,{top:'top',bench:'',target:'validate',files:[{kind:'rtl',name:'top.v',text:'module top (input wire clk);\n\nendmodule\n'}]})
+  if($('starter').value==='empty')Object.assign(item,{top:'top',bench:'',target:'validate',files:structuredClone(blank)})
   projects.push(item);close();choose(item)
  })
 }
@@ -140,20 +144,56 @@ button('projects',()=>{
  button('create',()=>nameProject(false));button('rename2',()=>nameProject(true))
 })
 button('rename',()=>nameProject(true));button('newfile',()=>editFile());button('upload',()=>$('picker').click())
+function openSources(next){
+ const rtl=next.find(f=>f.kind==='rtl'),hasBench=next.some(f=>f.kind==='tb')
+ const name=rtl.name.replace(/\.s?v$/,'').slice(0,64)
+ const target=hasBench?(p.target==='validate'?'simulate':p.target):p.target==='simulate'?'validate':p.target
+ const item={name,project:uuid(),top:'',bench:'',clock:/\bclk\b/.test(rtl.text)?'clk':'',period:p.period,platform:p.platform,target,files:next}
+ projects.push(item);choose(item);showFile(rtl);detect(true);save()
+}
+function offerPair(files){
+ modal('Import design and testbench','<p>Open these two files in a new project? Your current draft will stay in Projects. Review the cleaned Verilog before running.</p>'+
+  files.map(f=>'<details><summary>'+esc(f.name)+'</summary><pre class="preview">'+esc(f.text)+'</pre></details>').join('')+
+  '<div class="row"><button id="splitPair" class="primary">Open both files</button><button id="cancelPair">Cancel</button></div>',true)
+ button('splitPair',()=>{close();openSources(files)});button('cancelPair',close)
+}
+$('editor').onpaste=e=>{
+ const files=pastedPair(e.clipboardData?.getData('text/plain')||'')
+ if(files){e.preventDefault();offerPair(files)}
+}
 $('picker').onchange=handle(async()=>{
- const picked=[...$('picker').files];$('picker').value=''
- if(picked.length+p.files.length>16)throw Error('Up to 16 files per project.')
+ const draft=p,picked=[...$('picker').files];$('picker').value=''
+ if(!picked.length)return
+ if(picked.length>16)throw Error('Up to 16 files per project.')
  const next=[]
  for(const item of picked){
-  checkName(item.name)
-  if(item.size>262144||next.some(f=>f.name.toLowerCase()===item.name.toLowerCase()))throw Error('Duplicate filename or file too large.')
+  checkName(item.name,null,next)
+  if(item.size>262144)throw Error('Each file must be at most 256 KiB.')
   const text=await item.text()
-  next.push({name:item.name,text,kind:/(_tb|^tb[_.]|testbench)/i.test(item.name)||/\$(finish|dumpvars)\b/.test(text)?'tb':'rtl'})
+  next.push({name:item.name,text,kind:sourceKind(item.name,text)})
  }
- if(next.length){
-  if(p.files.length===1&&p.files[0].text==='module top (input wire clk);\n\nendmodule\n'&&next.some(f=>f.kind==='rtl'))p.files=[]
-  p.files.push(...next);showFile(next[0]);detect(true);dirty();flow();notice('')
+ if(draft!==p)return
+ const rtl=next.find(f=>f.kind==='rtl'),hasBench=next.some(f=>f.kind==='tb')
+ const collision=next.some(n=>p.files.some(f=>f.name.toLowerCase()===n.name.toLowerCase()))
+ const newDraft=()=>openSources(next)
+ const add=(replace=false)=>{
+  const before=p.files.some(f=>f.kind==='tb')
+  const current=replace?p.files.filter(f=>!next.some(n=>n.name.toLowerCase()===f.name.toLowerCase())):p.files
+  if(current.length+next.length>16)throw Error('Up to 16 files per project.')
+  p.files=[...current,...next]
+  if(hasBench&&!before&&p.target==='validate')selected=p.target=$('target').value='simulate'
+  showFile(rtl||next[0]);detect();dirty();flow();render();notice('')
  }
+ if(rtl&&sameSources(p.files,example.files)){newDraft();return}
+ if(rtl&&sameSources(p.files,blank)&&!p.last){
+  p.files=[];add();return
+ }
+ if(collision||rtl&&hasBench){
+  modal('Import files','<p>'+esc(next.map(f=>f.name).join(', '))+'</p><p>'+(collision?'Some names already exist in this draft. Replacing them will overwrite their current contents.':'Choose where to open this design and testbench.')+'</p><div class="row">'+(rtl?'<button id="importNew" class="primary">New project</button>':'')+'<button id="importHere">'+(collision?'Replace matching files':'Add to current project')+'</button><button id="cancelImport">Cancel</button></div>')
+  if(rtl)button('importNew',()=>{close();newDraft()})
+  button('importHere',()=>{add(collision);close()});button('cancelImport',close);return
+ }
+ add()
 })
 button('testgen',()=>{
  const top=p.top,clk=p.clock
@@ -161,7 +201,7 @@ button('testgen',()=>{
  const t=top+'_tb',half=Number(p.period)/2
  editFile(null,{name:t+'.v',kind:'tb',text:String.fromCharCode(96)+'timescale 1ns/1ps\nmodule '+t+';\n  reg '+clk+' = 0;\n  always #'+half+' '+clk+' = ~'+clk+';\n  '+top+' dut (.'+clk+'('+clk+'));\n  // Connect other ports and add self-checking assertions.\n  initial begin\n    repeat (20) @(posedge '+clk+');\n    $finish;\n  end\nendmodule\n'})
 })
-$('editor').oninput=()=>{file.text=$('editor').value;styleCode();clearTimeout(editTimer);editTimer=setTimeout(()=>{detect();dirty()},220)}
+$('editor').oninput=()=>{file.text=$('editor').value;styleCode();clearTimeout(editTimer);editTimer=setTimeout(()=>{editTimer=null;detect();dirty()},220)}
 $('editor').onscroll=syncScroll
 document.addEventListener('selectionchange',cursor)
 $('editor').onkeydown=e=>{if(e.key==='Tab'&&!e.shiftKey){e.preventDefault();document.execCommand('insertText',false,'  ')}}
@@ -182,7 +222,7 @@ function flow(){
  $('run').hidden=pending;$('stop').hidden=!pending;$('stop').disabled=state?.status==='stopping'
  $('download').disabled=!state?.artifacts?.length||pending
  $('saveLog').disabled=$('download').disabled
- $('progress').textContent=state?state.status==='completed'?(Object.values(state.stages||{}).some(s=>s.status==='warning')?'Warnings':'Complete'):state.status:'Ready'
+ $('progress').textContent=state?state.status==='completed'?'Complete':state.status:'Ready'
  const progress=document.querySelector('progress')
  progress.hidden=!state;progress.max=plan.length||1;progress.value=Object.values(state?.stages||{}).filter(s=>['completed','warning'].includes(s.status)).length
  $('steps').innerHTML=stages.map(([key,title],i)=>{
@@ -192,7 +232,7 @@ function flow(){
  }).join('')
  $all('[data-step]').forEach(b=>b.onclick=()=>{
    selected=b.dataset.step;flow()
-   if(state){$('stagefilter').value=selected;switchView('log')}
+   if(state){selected==='simulate'&&state.stages?.simulate?switchView('output'):inspectLogs(selected)}
  })
  const [k,name,tool,desc]=stages[keys.indexOf(selected)]||stages[0],item=state?.stages?.[k]
  const limited=k==='verify'&&p.platform!=='sky130hd'
@@ -215,13 +255,74 @@ function stageDetail(k){
  '<details><summary>Inputs and prior results</summary><pre class="preview">'+esc(sources.map(a=>a.path).join('\n'))+'</pre></details><details open><summary>Stage files ('+outputs.length+')</summary>'+outputs.map(a=>row(a)).join('')+'</details><div class="row"><button id="stageLog">Open filtered logs</button></div>',true)
  bindFiles();button('stageLog',()=>{close();$('stagefilter').value=k;switchView('log')})
 }
-function switchView(k){
- view=k;$all('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===view));render()
+function switchView(k,manual=true){
+ manualView=manual;view=k;$all('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===view));render()
  if(view!=='log')$('results').scrollTop=0
+ else if($('stagefilter').value||$('severity').value)$('results').scrollTop=0
 }
 $all('[data-view]').forEach(b=>b.onclick=()=>switchView(b.dataset.view))
 function empty(heading,text,key='terminal'){
  return '<div class="empty">'+icon(key)+'<div><strong>'+esc(heading)+'</strong>'+esc(text)+'</div></div>'
+}
+function renderOutput(box,files,finished,intro){
+ const events=allEvents.length?allEvents:state.events||[]
+ const log=files.find(a=>a.path==='transcript/simulation.log')
+ const text=displayOutput(transcript??liveOutput(events))
+ const warningCount=runWarnings(state.stages)
+ const failed=state.status==='failed'
+ const failedStage=Object.keys(state.stages||{}).find(k=>state.stages[k].status==='failed')
+ const title=failed?label(failedStage||state.stage||state.target)+' failed':state.status==='completed'?label(state.target)+' complete':state.status==='cancelled'?'Run cancelled':label(state.stage||state.target)+' · '+state.status
+ const action=(pattern,name)=>{
+  const i=files.findIndex(a=>pattern.test(a.path))
+  if(i<0||!finished)return ''
+  const large=files[i].size>=5000000
+  return '<button data-'+(large?'download':'preview')+'="'+i+'">'+(large?'Download ':'')+name+'</button>'
+ }
+ const errors=failed?diagnostics(events):''
+ const timing=state.stages?.timing
+ const transcriptAction=log&&finished?'<button data-download="'+files.indexOf(log)+'" title="Download simulator transcript" aria-label="Download simulator transcript">'+icon('download')+'</button>':''
+ const summary='<div class="outhead"><strong class="'+(failed?'error':finished&&state.status==='completed'?'done':'')+'">'+esc(title)+'</strong>'+
+  (warningCount?'<button class="warnlink" id="showWarnings">'+warningCount+' warning'+(warningCount===1?'':'s')+'</button>':'')+
+  (failed?'<button id="showFailure">Inspect logs</button>':'')+
+  action(/\.vcd$/,'Waveform')+action(/\/1_2_yosys\.v$/,'Netlist')+action(/\/synth_stat\.txt$/,'Synthesis report')+action(/^layout\.json$/,'Layout')+
+  (text?'<button id="expandOutput" title="Expand testbench output" aria-label="Expand testbench output">'+icon('expand')+'</button>':'')+transcriptAction+'</div>'
+ let message=''
+ if(!text){
+  if(log&&transcript===null&&!outputError)message='Loading testbench output…'
+  else if(!finished)message='The run is in progress. Open Logs for live tool messages.'
+  else if(log&&!outputError)message='The testbench printed no text. Add $display or $monitor to print values.'+(files.some(a=>a.path.endsWith('.vcd'))?' Open Waveform to inspect signals.':'')
+  else if(!failed&&state.status==='completed'&&!state.plan?.includes('simulate'))message=state.target==='validate'?'Validation checks the RTL only. Choose Simulation and run with a testbench to see signal values.':'This run skipped simulation. Add a testbench to see signal values.'
+  else if(failed&&!errors&&!intro)message='Open Logs to see where the run stopped.'
+ }
+ box.innerHTML=summary+(p.changed?'<div class="meta">The draft has changed since this run.</div>':'')+intro+
+  (timing?.timing?'<div class="'+(timing.timing==='reported paths met'?'meta':'warning')+'">Timing · '+esc(timing.timing)+'</div>':'')+
+  (errors?'<pre class="outtext error">'+esc(errors)+'</pre>':'')+
+  (outputError?'<div class="warning">Could not load the saved transcript. <button class="link" id="retryOutput">Retry</button></div>':'')+
+  (message?'<div class="meta">'+esc(message)+'</div>':'')+
+  (text?'<pre class="outtext" aria-label="Testbench output">'+esc(text.slice(0,400000))+'</pre>':'')+
+  (text.length>400000?'<div class="meta">Showing the first 400,000 characters. Download the simulator transcript for the full output.</div>':'')
+ if($('showWarnings'))button('showWarnings',()=>inspectLogs('','warning'))
+ if($('showFailure'))button('showFailure',()=>inspectLogs(failedStage||'','',true))
+ if($('expandOutput'))button('expandOutput',()=>modal('Testbench output','<pre class="preview">'+esc(text.slice(0,400000))+'</pre>'+(text.length>400000?'<p>Preview truncated. Download the simulator transcript for the full output.</p>':''),true))
+ if($('retryOutput'))button('retryOutput',()=>loadOutput(state.id,generation))
+ bindFiles()
+}
+function inspectLogs(stage='',severity='',showRaw=false){
+ $('search').value='';$('stagefilter').value=stage;$('severity').value=severity
+ raw=showRaw;$('raw').setAttribute('aria-pressed',raw);switchView('log')
+}
+async function loadOutput(id,token){
+ outputError=false
+ if(view==='output')render()
+ try{
+  const text=await (await getFile('transcript/simulation.log',id)).text()
+  if(token!==generation)return
+  transcript=text
+ }catch{
+  if(token!==generation)return
+  outputError=true
+ }
+ if(view==='output')render()
 }
 function render(){
  const box=$('results'),files=state?.artifacts||[],finished=state&&!active(state)
@@ -231,10 +332,11 @@ function render(){
  }
  const problems=Object.entries(state.stages?.verify?.checks||{}).filter(([,v])=>!v.startsWith('passed'))
  const intro=(state.error?'<div class="error">'+esc(state.error)+'</div>':'')+(problems.length?'<div class="warning">'+problems.map(([k,v])=>esc(k.toUpperCase()+' · '+v)).join(' / ')+'</div>':'')
+ if(view==='output')return renderOutput(box,files,finished,intro)
  if(view==='log'){
   const keyword=$('search').value.toLowerCase(),filter=$('stagefilter').value,level=$('severity').value
   const source=allEvents.length?allEvents:state.events||[]
-  const list=source.filter(e=>(!keyword||[e.message,e.tool,e.stage].join(' ').toLowerCase().includes(keyword))&&(!filter||e.stage===filter)&&(!level||level===e.severity)&&(raw||e.type!=='raw'||e.severity!=='info')&&(raw||e.type!=='artifact'))
+  const list=source.filter(e=>(!keyword||[e.message,e.tool,e.stage].join(' ').toLowerCase().includes(keyword))&&(!filter||e.stage===filter)&&(!level||level===e.severity)&&(raw||keyword||e.stage==='simulate'||e.type!=='raw'||e.severity!=='info')&&(raw||e.type!=='artifact'))
   const text=list.slice(-1000).map(e=>'<div class="entry '+(e.severity==='info'?(e.type==='raw'?'raw':''):e.severity)+'"><time>'+new Date(e.time).toLocaleTimeString('en-GB')+'</time><span title="'+esc(e.tool)+'">'+esc(e.message)+'</span></div>').join('')
   const waiting=!finished&&!source.length
   box.innerHTML=intro+(waiting?empty(state.status==='queued'?'Waiting for a worker':'Starting the worker','Azure may take a few minutes to load the tools. This page reconnects automatically.'):text||empty('No matching events',finished?'Change filters or enable Raw to inspect tool output.':'Waiting for the next event.'))
@@ -294,8 +396,8 @@ function bindFiles(){
 }
 button('download',async()=>{const data=await call('/jobs/'+state.id+'/bundle');const a=document.createElement('a');a.href=data.url;a.rel='noreferrer';a.click()})
 button('saveLog',async()=>download(await getFile('events.jsonl'),'events.jsonl'))
-button('raw',()=>{raw=!raw;$('raw').setAttribute('aria-pressed',raw);render()})
-for(const id of ['search','stagefilter','severity'])$(id).oninput=render
+button('raw',()=>{manualView=true;raw=!raw;$('raw').setAttribute('aria-pressed',raw);render()})
+for(const id of ['search','stagefilter','severity'])$(id).oninput=()=>{manualView=true;render()}
 
 
 async function watch(id){
@@ -303,7 +405,8 @@ async function watch(id){
  stream?.abort();stream=new AbortController()
  const signal=stream.signal
  $('stagefilter').value=$('severity').value=$('search').value=''
- allEvents=[];state={id,status:'queued',target:p.target,platform:p.platform};flow();switchView('log')
+ allEvents=[];transcript=null;outputError=false;raw=false;$('raw').setAttribute('aria-pressed',false)
+ state={id,status:'queued',target:p.target,platform:p.platform};flow();switchView('log',false)
  let failures=0
  while(token===generation){
   try{
@@ -324,11 +427,13 @@ async function watch(id){
      state=next;failures=0;flow();render()
      if(!active(state)){
       reader.cancel().catch(()=>{})
+      if(!manualView)switchView('output',false)
+      if(state.artifacts?.some(a=>a.path==='transcript/simulation.log'))loadOutput(id,token)
       if(state.artifacts?.length){
        const log=await (await getFile('events.jsonl',id)).text()
        if(token!==generation)return
        allEvents=log.trim().split('\n').filter(Boolean).map(s=>JSON.parse(s))
-       if(view==='log')render()
+       if(view==='log'||view==='output'&&(state.status==='failed'||transcript===null))render()
       }
       return
      }
@@ -344,16 +449,22 @@ async function watch(id){
 }
 button('run',async()=>{
  notice('')
+ if(editTimer){clearTimeout(editTimer);editTimer=null;detect();dirty()}
+ const pair=pastedPair(file.text)
+ if(pair)return offerPair(pair)
+ if(p.files.some(f=>/^\s*AND TB\s*\\?\s*$/im.test(f.text)))throw Error('Put the design and testbench in separate files. Remove the line “AND TB” and select Testbench for the second file.')
+ if(p.files.some(f=>/^(?:\s*&#(?:x20|32);)|^\s*\\\x60timescale\b/im.test(f.text)))throw Error('The pasted text contains HTML or Markdown formatting. Paste plain Verilog with spaces, without HTML entities or extra backslashes.')
  if(p.target==='simulate'&&!p.files.some(f=>f.kind==='tb'))throw Error('Add a testbench or choose RTL validation.')
  if(p.files.some(f=>!f.text.trim()))throw Error('Complete or remove empty source files.')
  if(!p.top)throw Error('Select the top module in Configuration.')
+ if(p.files.some(f=>f.kind==='tb')&&!p.bench)throw Error('Select the testbench module in Configuration.')
  if(p.files.reduce((n,f)=>n+new TextEncoder().encode(f.text).length,0)>262144)throw Error('The project exceeds the 256 KiB source limit.')
  const current=p
  $('run').disabled=true
  try{
   const {id}=await call('/jobs',p)
   current.last=id;current.changed=false;save()
-  if(current===p)watch(id)
+  if(current===p){watch(id);if(matchMedia('(max-width: 930px)').matches)document.querySelector('.console').scrollIntoView({block:'center'})}
  }finally{$('run').disabled=false}
 })
 button('stop',async()=>{
@@ -375,7 +486,7 @@ button('history',async()=>{
   else{item.last=j.id;projects.push(item);close();choose(item)}
  })
 })
-button('guide',()=>modal('Build guide','<h3>Start with the counter</h3><p>Run Simulation to check reset and 16 increments. Open Viewer for its waveform. Select Final GDSII for a SKY130 layout and read each verification result in Run details.</p><h3>Bring your own design</h3><p>Open the project menu to create a draft. Upload up to 16 self-contained .v or .sv files, 256 KiB total. Use the menu beside a file to mark a testbench. Check the detected top module, clock and period. Leave the clock blank for a virtual clock. Input and output delays default to 10% of the period.</p><h3>Run and resume</h3><p>Use Run through to choose the last stage. Simulation is skipped without a testbench. Compatible successful runs are reused when you extend a target. Changed source, timing settings, platform or tool release starts a fresh flow. A snapshot in History retains your earlier inputs.</p><h3>Scope and retention</h3><p>Anyone can build. Guests access their runs from this browser only. Each run has a 15 minute worker limit. Projects and reports go to Azure East Asia. Downloads are available for up to 7 days. Keep a copy of important results. Do not upload proprietary or restricted designs.</p><p>Partial SystemVerilog support. External includes, file I/O and system commands are restricted. GF180MCU supports layout generation. This integration has no DRC or LVS decks for it and skips static IR drop because via resistance data are invalid. ASAP7 is predictive and has no LVS deck in this flow. Its counter produced DRC markers. SKY130 verification uses the included open decks. Results are experimental and require independent engineering review.</p>'))
+button('guide',()=>modal('Build guide','<h3>Start with the counter</h3><p>Run Simulation to check reset and 16 increments. Output shows testbench messages when a run finishes. Open Waveform to inspect signals. Use Logs to inspect warnings. Select Final GDSII for a SKY130 layout and read each verification result in Details.</p><h3>Bring your own design</h3><p>Upload your RTL and testbench together to open a new project from the starter. You can also create a blank project. Choose up to 16 self-contained .v or .sv files, 256 KiB total. Use the menu beside a file to mark a testbench. Check the detected top module, clock and period. Leave the clock blank for a virtual clock. Input and output delays default to 10% of the period.</p><h3>Run and resume</h3><p>Use Run through to choose the last stage. Simulation is skipped without a testbench. Compatible successful runs are reused when you extend a target. Changed source, timing settings, platform or tool release starts a fresh flow. A snapshot in History retains your earlier inputs.</p><h3>Scope and retention</h3><p>Anyone can build. Guests access their runs from this browser only. Each run has a 15 minute worker limit. Projects and reports go to Azure East Asia. Downloads are available for up to 7 days. Keep a copy of important results. Do not upload proprietary or restricted designs.</p><p>Partial SystemVerilog support. External includes, file I/O and system commands are restricted. GF180MCU supports layout generation. This integration has no DRC or LVS decks for it and skips static IR drop because via resistance data are invalid. ASAP7 is predictive and has no LVS deck in this flow. Its counter produced DRC markers. SKY130 verification uses the included open decks. Results are experimental and require independent engineering review.</p>'))
 button('admin',async()=>{
  const data=await call('/admin')
  const cells=(xs,tag)=>'<tr>'+xs.map(v=>'<'+tag+'>'+esc(v)+'</'+tag+'>').join('')+'</tr>'

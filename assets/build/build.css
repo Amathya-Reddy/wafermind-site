@@ -51,3 +51,30 @@ table{border-collapse:collapse;width:100%;font-size:12px}td,th{padding:7px 10px;
  .pipeline:has(#getGds) #stageinfo{padding-block:10px}
 }
 #stageinfo #getGds{display:flex;font-weight:620}
+
+
+/* Keep simulator output and the most useful design files together. */
+.console{container-type:inline-size}
+.tabstrip #views button{padding:0 10px;gap:6px;white-space:nowrap}
+.outhead{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:11px}
+.outhead strong{font-size:13px;font-weight:580;margin-right:4px}
+.outhead strong.done{color:var(--aqua)}
+.outhead button{min-height:26px;padding:4px 8px;font:500 11.5px Geist,Arial,sans-serif;border-radius:6px}
+.outhead .warnlink{color:var(--warn);background:#28231e;border-color:#58402b}
+.outhead button svg{width:14px;height:14px}
+.outtext{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0 8px;font:12.5px/1.65 var(--mono);font-variant-numeric:tabular-nums;tab-size:4}
+#results>.warning,#results>div.error{font-size:12.5px;line-height:1.6;overflow-wrap:anywhere;margin-bottom:6px}
+@container (max-width:550px){
+ .tabstrip #views button i{display:none}
+ .tabstrip #views button{padding:0 8px;gap:4px}
+}
+@container (max-width:380px){
+ .tabstrip #views button{padding:0 6px;font-size:11px}
+ .tabstrip #count{display:none}
+ .outhead{gap:5px}
+ .outhead button{font-size:11px;padding:3px 6px}
+ .outtext{font-size:11.5px}
+}
+@container (max-width:310px){
+ .tabstrip #views button{padding:0 4px;font-size:10.5px}
+}

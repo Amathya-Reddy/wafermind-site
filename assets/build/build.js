@@ -217,6 +217,7 @@ function stageDetail(k){
 }
 function switchView(k){
  view=k;$all('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===view));render()
+ if(view!=='log')$('results').scrollTop=0
 }
 $all('[data-view]').forEach(b=>b.onclick=()=>switchView(b.dataset.view))
 function empty(heading,text,key='terminal'){

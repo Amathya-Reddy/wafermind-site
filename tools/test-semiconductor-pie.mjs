@@ -1,7 +1,7 @@
 // Run against a local server with Playwright installed. No live account needed.
 import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
-import { domains, legacy, resolve, records, tree } from '../assets/knowledge/catalog.js'
+import { domains, sourceNodes, resolve, records, tree } from '../assets/knowledge/catalog.js?v=pie2'
 import { url } from '../assets/knowledge/ui.js'
 const { chromium } = createRequire(import.meta.url)('playwright')
 const base = process.argv[2] || 'http://127.0.0.1:8000/'
@@ -190,16 +190,18 @@ try {
   await wheel(phone, true)
   for (const width of [320, 360, 390, 430, 600, 768, 900, 980, 1024, 1280, 1440, 1920]) {
     await phone.setViewportSize({ width, height: width > 980 ? 820 : 850 })
-    for (const hash of ['#wheel', '#topics', '#domain/fabrication-manufacturing', '#atlas-reram']) {
+    for (const hash of ['#wheel', '#tree', '#topics', '#domain/fabrication-manufacturing', '#atlas-reram']) {
       await phone.goto(base + hash)
       await phone.waitForSelector(
         hash === '#wheel'
           ? '.dial'
-          : hash === '#topics'
-            ? '.directory'
-            : hash.startsWith('#domain')
-              ? '.subdomain'
-              : '.context-box',
+          : hash === '#tree'
+            ? '.tree-layout'
+            : hash === '#topics'
+              ? '.directory'
+              : hash.startsWith('#domain')
+                ? '.subdomain'
+                : '.context-box',
       )
       assert.ok(
         await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
@@ -210,10 +212,32 @@ try {
   console.log('Responsive layout passed at 12 widths')
   await phone.close()
 
-  await p.goto(base + 'atlas.html?ref=lesson#atlas-reram')
+  await p.goto(base + '#topics')
+  await p.locator('a[href="#tree"]').click()
+  await p.waitForSelector('.tree-layout')
+  assert.equal(await p.locator('.map .is-overview').count(), 8)
+  await p.locator('.map [data-node="devices-memory"]').click()
+  assert.equal(await p.locator('#selection-title').textContent(), 'Devices & Memory')
+  await p.locator('#topic-search').fill('rram')
+  await p.locator('#topic-search').press('Enter')
+  assert.equal(await p.locator('#selection-title').textContent(), 'ReRAM')
+  assert.ok(p.url().endsWith('#tree/reram'))
+  await p.locator('#toggle-view').click()
+  assert.ok(await p.locator('.outline').isVisible())
+  await p.locator('#read-topic').click()
   await atPage(p, 'ReRAM')
-  assert.equal(p.url(), base + '?ref=lesson#atlas-reram')
-  const links = new Set([...legacy.keys(), ...records.keys()])
+  await p.locator('a[href="#tree/reram"]').click()
+  await p.locator('#reset-map').click()
+  assert.equal(await p.locator('#selection-title').textContent(), 'Semiconductors')
+  for (const hash of ['#gallery', '#expedition', '#visit-example', '#tour-example', '#award-title']) {
+    await p.goto(base + hash)
+    await p.waitForSelector('.dial')
+    assert.equal(p.url(), base + hash)
+  }
+  console.log('Tree selection, search, list, direct reading and retirement of redirects passed')
+  await p.goto(base + '#topics')
+  await p.waitForSelector('.directory')
+  const links = new Set([...sourceNodes.keys(), ...records.keys()])
   await p.evaluate(
     async (tests) => {
       for (const [key, title] of tests) {
@@ -226,20 +250,7 @@ try {
     },
     [...links].map((key) => [key, resolve(key) === tree ? 'Semiconductor Pie' : resolve(key).name]),
   )
-  console.log('Verified all', links.size, 'current and legacy records in the browser')
-  await p.goto(base + 'atlas-models.html#atlas-reram')
-  await p.waitForSelector('#lab-strip button')
-  assert.equal(await p.locator('#lab-strip button').count(), 11)
-  const visited = new Set()
-  for (let i = 0; i < 11; i++) {
-    visited.add(await p.locator('#gallery-title').textContent())
-    await p.locator('#next-lab').click()
-  }
-  assert.equal(visited.size, 11)
-  await p.locator('#toggle-view').click()
-  assert.ok(await p.locator('.outline').isVisible())
-  await p.locator('#read-topic').click()
-  await p.waitForSelector('.reading')
+  console.log('Verified all', links.size, 'current and source tree records in the browser')
   await p.goto(base + 'lab.html')
   await p.waitForSelector('.sector')
   assert.equal(await p.locator('.sector').count(), 6)
@@ -247,7 +258,7 @@ try {
   await p.waitForSelector('.journey-track')
   assert.equal(await p.locator('.journey-track a[aria-current="step"]').count(), 1)
   assert.deepEqual(errors, [])
-  console.log('Hardware viewer, original Lab and browser console passed')
+  console.log('Lab and browser console passed')
 } finally {
   if (errors.length) console.error(errors)
   await browser.close()

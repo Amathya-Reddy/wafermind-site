@@ -1,4 +1,4 @@
-import { processor } from './silicon.js'
+import { processor } from './silicon.js?v=pie2'
 import { fieldVertex, fieldFragment, solidVertex, solidFragment } from './particle-shaders.js'
 
 // Seed the ribbons, loose charge carriers, orbit and eight signal paths once.

@@ -8,7 +8,6 @@ export const escape = (value) =>
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
 export const url = (node) => (node.kind === 'domain' ? '#domain/' + node.id : '#atlas-' + node.id)
-export const modelURL = (key) => 'atlas-models.html#atlas-' + key
 export const linkOut = (href, text) =>
   `<a href="${escape(href)}" target="_blank" rel="noopener noreferrer">${escape(text)} ${icon('ArrowUpRight', 16)}</a>`
 

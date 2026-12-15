@@ -1,4 +1,4 @@
-// Stable domain IDs are separate from the original tour and topic IDs.
+// Each domain has a stable ID shared by the wheel, tree and particle preview.
 export const domains = [
   {
     id: 'materials-physics',
@@ -50,7 +50,7 @@ export const domains = [
     short: 'Devices',
     accent: '#64e9ce',
     symbol: 'chip',
-    image: 'assets/specimens/junction-mesa.webp',
+    image: 'assets/knowledge/device.svg',
     branches: ['devices'],
     summary:
       'See how junctions and transistors switch current, and how memory cells store a bit as charge, magnetism or resistance.',
@@ -177,7 +177,7 @@ export const domains = [
     short: 'EDA',
     accent: '#61ded6',
     symbol: 'eda',
-    image: 'assets/specimens/layout-citadel.webp',
+    image: 'assets/knowledge/routing.svg',
     branches: ['eda-ip'],
     summary:
       'Learn how design software simulates a circuit, checks its behavior and turns logic into a manufacturable layout.',

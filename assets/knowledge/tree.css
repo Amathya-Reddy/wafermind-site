@@ -1,0 +1,579 @@
+/* The tree is mounted only within the Topic index. */
+.tree-page {
+  --line: #2a4054;
+  --low: #9aafc6;
+  --mint: var(--bright);
+  --accent: var(--bright);
+  --muted: #b7c8d7;
+  .tree-panel {
+    margin-top: 20px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .tree-tag,
+  .tree-foot,
+  .child-label,
+  #node-index {
+    font:
+      500 11px/1.45 Plex,
+      monospace;
+    letter-spacing: 0.06em;
+  }
+  .tree-suffix {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .map-node {
+    display: block;
+  }
+  .source {
+    align-self: flex-start;
+    min-height: 32px;
+  }
+  .source + .child-label {
+    margin-top: 14px;
+  }
+  .details h2 {
+    font-size: 23px;
+  }
+  .tree-layout [hidden] {
+    display: none;
+  }
+  .tree-tag {
+    color: var(--accent, var(--bright));
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .tree-tag i,
+  .tree-foot i {
+    width: 6px;
+    height: 6px;
+    display: inline-block;
+    border-radius: 50%;
+    background: var(--accent, var(--bright));
+    box-shadow: 0 0 10px var(--accent, var(--bright));
+  }
+  .view-controls {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-shrink: 0;
+  }
+  .view-controls button,
+  .back {
+    border: 1px solid #334965;
+    border-radius: 8px;
+    background: #101e31;
+    padding: 7px 10px;
+    font-size: 0.78rem;
+    cursor: pointer;
+    min-height: 36px;
+  }
+  .view-controls button:hover,
+  .back:hover {
+    border-color: var(--mint);
+    color: var(--mint);
+  }
+  .view-controls span,
+  .back span {
+    padding-right: 3px;
+    color: var(--mint);
+  }
+  .tree-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(256px, 27%);
+  }
+  .map {
+    position: relative;
+    min-height: 530px;
+    overflow: hidden;
+    isolation: isolate;
+    background:
+      radial-gradient(ellipse at 49% 85%, #122c414f, transparent 54%),
+      radial-gradient(ellipse at 48% 20%, #25336160, transparent 70%), #080e1b;
+    cursor: grab;
+  }
+  .map {
+    touch-action: pan-y;
+  }
+  .map:active {
+    cursor: grabbing;
+  }
+  .map::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      linear-gradient(#6286bb10 1px, transparent 1px), linear-gradient(90deg, #6286bb10 1px, transparent 1px);
+    background-size: 35px 35px;
+    mask-image: radial-gradient(ellipse, #000 30%, transparent 85%);
+  }
+  .map-stage {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+  .tree,
+  #map-nodes {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  #map-nodes {
+    pointer-events: none;
+  }
+  .map-hint {
+    position: absolute;
+    pointer-events: none;
+    color: var(--low);
+  }
+  .map-hint {
+    bottom: 11px;
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    font-size: 0.73rem;
+    background: #091420dc;
+    border: 1px solid #243952;
+    border-radius: 99px;
+    padding: 5px 12px;
+    z-index: 3;
+  }
+  .map-hint span {
+    color: var(--mint);
+    margin-right: 4px;
+  }
+  .map-hint b {
+    padding: 0 4px;
+  }
+  .map-node {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    pointer-events: auto;
+    cursor: pointer;
+    z-index: 1;
+    white-space: normal;
+    text-wrap: balance;
+    border: 1px solid color-mix(in srgb, var(--accent, var(--bright)), transparent 56%);
+    border-radius: 8px;
+    background: #0a1424ed;
+    color: #edf7ff;
+    padding: 6px 8px;
+    max-width: 18%;
+    font-size: clamp(0.65rem, 1.17vw, 0.88rem);
+    font-weight: 650;
+    line-height: 1.19;
+    box-shadow: 0 0 17px color-mix(in srgb, var(--accent, var(--bright)), transparent 85%);
+  }
+  .map-node:hover,
+  .map-node:focus-visible,
+  .map-node[aria-current] {
+    z-index: 2;
+    background: #132c3f;
+    border-color: var(--accent, var(--bright));
+    box-shadow: 0 0 22px color-mix(in srgb, var(--accent, var(--bright)), transparent 66%);
+  }
+  .map-node.is-root,
+  .map-node.is-branch {
+    border-color: color-mix(in srgb, var(--accent, var(--bright)), transparent 33%);
+    font-weight: 740;
+    padding: 9px 10px;
+    color: var(--accent, var(--bright));
+    max-width: 40%;
+  }
+  .map-node.is-root {
+    border-radius: 22px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+  }
+  .map-node.is-context {
+    opacity: 0.78;
+  }
+  .tree-path {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .light-dash {
+    stroke-dasharray: 2 11;
+    animation: tree-signal 15s linear infinite;
+  }
+  .details {
+    background: linear-gradient(170deg, #162134, #0a1422 64%);
+    border-left: 1px solid var(--line);
+    padding: 19px 17px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .details-meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    align-items: center;
+  }
+  #node-index {
+    color: var(--low);
+  }
+  .trail {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 12px;
+    color: var(--low);
+    font-size: 0.74rem;
+    min-height: 12px;
+  }
+  .trail button {
+    border: 0;
+    background: transparent;
+    color: #bbd3ed;
+    cursor: pointer;
+    padding: 3px 2px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .trail:empty {
+    margin-top: 0;
+    min-height: 0;
+  }
+  .details h2 {
+    margin: 13px 0 5px;
+    font-size: clamp(1.2rem, 2.2vw, 1.64rem);
+    line-height: 1.12;
+    letter-spacing: -0.04em;
+  }
+  .details p {
+    color: var(--muted);
+    font-size: 0.93rem;
+    line-height: 1.52;
+    margin: 6px 0 15px;
+  }
+  .source {
+    color: var(--accent, var(--bright));
+    font-size: 0.81rem;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    align-self: flex-start;
+    margin: 0 0 15px;
+  }
+  .child-label {
+    color: #96aac5;
+    margin: 6px 0 9px;
+  }
+  .child-list {
+    display: grid;
+    gap: 6px;
+  }
+  .child-list button,
+  .outline button {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    text-align: left;
+    gap: 9px;
+    border: 1px solid #273c57;
+    border-radius: 8px;
+    background: #101c2e;
+    padding: 8px 9px;
+    cursor: pointer;
+    font-size: 0.83rem;
+    font-weight: 610;
+    min-height: 39px;
+  }
+  .child-list button:hover,
+  .outline button:hover {
+    border-color: var(--accent, var(--bright));
+    background: #16263b;
+  }
+  .child-list b,
+  .outline b {
+    color: var(--accent, var(--bright));
+    font:
+      700 0.62rem ui-monospace,
+      monospace;
+  }
+  .child-list small {
+    color: #a1b5ce;
+  }
+  .back {
+    align-self: flex-start;
+    margin-top: 14px;
+  }
+  .tree-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    border-top: 1px solid var(--line);
+    padding: 11px 19px;
+    background: #0b1523;
+  }
+  .outline {
+    padding: 18px;
+    color: var(--muted);
+  }
+  .outline {
+    display: grid;
+    gap: 8px;
+    align-content: start;
+  }
+  .outline details {
+    background: #0a1423;
+    border-radius: 9px;
+    border: 1px solid #293c58;
+    padding: 7px 9px;
+  }
+  .outline details + details {
+    margin-top: 5px;
+  }
+  .outline summary {
+    cursor: pointer;
+    color: var(--accent, var(--bright));
+    font-size: 0.88rem;
+    padding: 5px;
+  }
+  .outline ul {
+    padding-left: 12px;
+    list-style: none;
+    display: grid;
+    gap: 4px;
+  }
+  .outline button {
+    width: 100%;
+  }
+  .outline .outline-group {
+    margin: 8px 0;
+  }
+  .outline [aria-current] {
+    border-color: var(--accent, var(--bright));
+  }
+  @media (max-width: 950px) {
+    .details {
+      padding: 15px 13px;
+    }
+  }
+  @media (max-width: 740px) {
+    .tree-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .map {
+      min-height: 390px;
+    }
+    .details {
+      border-left: 0;
+      border-top: 1px solid var(--line);
+      padding: 16px;
+    }
+    .map-node {
+      max-width: 24%;
+    }
+  }
+  @media (max-width: 400px) {
+    .map-node {
+      font-size: 0.63rem;
+      padding: 5px;
+    }
+    .map-node.is-branch {
+      padding: 7px 6px;
+    }
+    .view-controls {
+      gap: 4px;
+    }
+    .view-controls button {
+      font-size: 0.7rem;
+      padding-inline: 6px;
+    }
+    .tree-foot > span {
+      font-size: 10px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .light-dash {
+      animation: none;
+    }
+  }
+  /* Expanded map: labels stay in a readable front plane while limbs occupy depth. */
+  .map {
+    min-height: 590px;
+  }
+  .map-node.is-overview {
+    width: min(15%, 138px);
+    font-size: clamp(0.68rem, 1.16vw, 0.88rem);
+    font-weight: 680;
+    padding: 7px 5px;
+    text-wrap: balance;
+  }
+  .map-node.is-leaf {
+    width: min(21%, 150px);
+    max-width: 21%;
+  }
+  .map-node.is-branch {
+    max-width: 52%;
+    text-transform: none;
+  }
+  .map-node i {
+    display: block;
+    margin-bottom: 2px;
+    font:
+      700 0.56rem ui-monospace,
+      monospace;
+    letter-spacing: 0.08em;
+    color: var(--accent, var(--bright));
+    font-style: normal;
+  }
+  .map-node.is-context {
+    max-width: 35%;
+    padding: 5px 8px;
+  }
+  .graph-labels,
+  .graph-ghost {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .graph-ghost .map-node {
+    pointer-events: none;
+  }
+  .map.is-flying .map-hint {
+    opacity: 0.45;
+  }
+  .map-legend b {
+    color: var(--mint);
+    margin: 0 3px;
+  }
+  .tree-layout .details {
+    min-height: 0;
+  }
+  .child-list {
+    max-height: 360px;
+    overflow: auto;
+    scrollbar-color: #36516d #101827;
+    padding: 3px 4px 3px 3px;
+    margin: -3px -4px -3px -3px;
+  }
+  .details[data-root='true'] .child-list {
+    max-height: 370px;
+  }
+  .outline {
+    max-height: 660px;
+    overflow: auto;
+  }
+  @media (max-width: 950px) {
+    .map {
+      min-height: 525px;
+    }
+    .map-node.is-overview {
+      width: 24%;
+      max-width: 24%;
+    }
+  }
+  @media (max-width: 740px) {
+    .map {
+      min-height: 470px;
+    }
+    .child-list,
+    .details[data-root='true'] .child-list {
+      max-height: none;
+    }
+    .map-node.is-overview {
+      width: min(25%, 125px);
+      max-width: 25%;
+    }
+    .map-node.is-leaf {
+      width: 27%;
+      max-width: 27%;
+    }
+  }
+  @media (max-width: 400px) {
+    .map {
+      min-height: 470px;
+    }
+    .map-node.is-overview {
+      font-size: 0.65rem;
+    }
+    .map-node.is-leaf {
+      font-size: 0.65rem;
+    }
+    .map-legend {
+      display: none;
+    }
+  }
+  .tree-search {
+    margin-bottom: 17px;
+    padding-bottom: 13px;
+    border-bottom: 1px solid var(--line);
+  }
+  .tree-search label {
+    display: block;
+    margin-bottom: 6px;
+    font-weight: 650;
+    font-size: 0.75rem;
+    color: #c2d6eb;
+  }
+  .tree-search input {
+    position: static;
+    height: auto;
+    cursor: text;
+    width: 100%;
+    min-height: 36px;
+    border: 1px solid #334965;
+    border-radius: 8px;
+    background: #091425;
+    color: inherit;
+    font: inherit;
+    font-size: 0.82rem;
+    padding: 7px 9px;
+  }
+  .tree-search input:focus-visible {
+    outline: 2px solid var(--mint);
+    outline-offset: 2px;
+  }
+  #search-status {
+    margin: 7px 0;
+    font-size: 0.75rem;
+  }
+  #tree-results {
+    max-height: 175px;
+  }
+  @media (max-width: 740px) {
+    .tree-search input {
+      font-size: 16px;
+    }
+  }
+  .map:not(.is-narrow) .map-node.is-overview {
+    width: min(12.5%, 130px);
+    max-width: 12.5%;
+  }
+  .map.is-narrow .map-node.is-overview {
+    width: min(24%, 125px);
+    max-width: 24%;
+  }
+  /* Dedicated rows for phone tap targets; the tree still pivots beneath them. */
+  .map.is-narrow {
+    min-height: var(--map-mobile-height, 470px);
+  }
+  .map.is-narrow .map-node.is-leaf {
+    width: 38%;
+    max-width: 38%;
+    min-height: 40px;
+    overflow-wrap: anywhere;
+  }
+}
+@keyframes tree-signal {
+  to {
+    stroke-dashoffset: -130;
+  }
+}

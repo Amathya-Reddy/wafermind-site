@@ -1,4 +1,4 @@
-import { sampleModel } from './silicon.js'
+import { sampleModel } from './silicon.js?v=pie2'
 
 self.onmessage = async ({ data: branch }) => {
   try {

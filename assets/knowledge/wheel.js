@@ -1,4 +1,4 @@
-import { number, escape, icon, url } from './ui.js'
+import { number, escape, icon, url } from './ui.js?v=pie2'
 
 // Each symbol uses a 32-unit square and stays upright as the sectors turn.
 const symbols = {
@@ -173,7 +173,7 @@ export function SemiconductorWheel(main, domains, initial) {
   action.onclick = () => history.replaceState({ domain: domains[active].id }, '')
   restore()
   // The wheel works immediately, including on first visits and without WebGL.
-  import('./motion.js')
+  import('./motion.js?v=pie2')
     .then(({ mountMotion }) => {
       if (page.isConnected) scene = mountMotion(page, domains, active, pinned >= 0)
     })

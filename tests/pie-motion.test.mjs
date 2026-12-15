@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { domains } from '../assets/knowledge/catalog.js'
+import { domains } from '../assets/knowledge/catalog.js?v=pie2'
 import { processor, sampleModel } from '../assets/knowledge/silicon.js'
 
 function inspect(points) {
@@ -27,7 +27,7 @@ test('the hub processor has four layers and valid point normals', () => {
   assert.deepEqual(new Set(points.filter((_, i) => i % 10 === 9)), new Set([0, 1, 2, 3]))
 })
 
-test('each domain produces a distinct point cloud from its original 3D model', async () => {
+test('each domain produces a distinct point cloud without a gallery or scene loader', async () => {
   const hashes = new Set()
   for (const domain of domains) {
     const points = await sampleModel(domain.model)

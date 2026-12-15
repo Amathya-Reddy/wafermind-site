@@ -1,14 +1,13 @@
 import { atlas as original } from '../atlas-data.js?v=2'
-import { domains as definitions } from './domains.js'
+import { domains as definitions } from './domains.js?v=pie2'
 import { groups, additions } from './concepts.js'
 import { connections, direct } from './links.js'
 
-// The journey, its badge and its synced flags still use the eleven exhibit IDs.
-// The learning hierarchy is a projection, never a rewrite of the tour data.
-export const legacy = new Map()
-function collect(item, branch) {
-  legacy.set(item.id, { ...item, branch })
-  item.children?.forEach((child) => collect(child, branch || child.id))
+// Retain the complete source tree, including citations and cross-listed suppliers.
+export const sourceNodes = new Map()
+function collect(item) {
+  sourceNodes.set(item.id, item)
+  item.children?.forEach(collect)
 }
 collect(original)
 
@@ -62,8 +61,8 @@ export const domains = definitions.map((d) => ({
 }))
 export const tree = { ...original, kind: 'root', children: domains }
 export const records = new Map([[tree.id, tree]])
-export const exhibits = new Map()
-export const resolve = (id) => records.get(aliases[id] || id) || exhibits.get(id)
+export const branches = new Map()
+export const resolve = (id) => records.get(aliases[id] || id) || branches.get(id)
 export const domainOf = (item) => records.get(item.domain)
 export function trail(item) {
   const path = []
@@ -82,8 +81,8 @@ for (const [parent, children] of Object.entries(additions)) {
 }
 
 function attach(id, parent, domain, group) {
-  const source = legacy.get(id) || extra.get(id) || { id, name: groups[id][0], summary: groups[id][1] }
-  if (records.has(id)) throw new Error('Duplicate Atlas topic ' + id)
+  const source = sourceNodes.get(id) || extra.get(id) || { id, name: groups[id][0], summary: groups[id][1] }
+  if (records.has(id)) throw new Error('Duplicate topic ' + id)
   const item = {
     ...source,
     parent: parent.id,
@@ -94,7 +93,6 @@ function attach(id, parent, domain, group) {
     references: [],
     terms: terms[id] || '',
     facets: [],
-    model: source.branch || domain.branches[0],
   }
   records.set(id, item)
   parent.children.push(item)
@@ -112,8 +110,8 @@ function attach(id, parent, domain, group) {
 
 for (const domain of domains) {
   records.set(domain.id, domain)
-  domain.model = domain.branches[0]
-  for (const key of domain.branches) exhibits.set(key, domain)
+  domain.model = domain.id
+  for (const key of domain.branches) branches.set(key, domain)
   for (const group of domain.groups) attach(group, domain, domain, group)
 }
 
@@ -121,7 +119,7 @@ for (const domain of domains) {
 // together, while the source categories keep a navigable reference.
 for (const item of records.values()) {
   for (const key of item.references || []) {
-    resolve(key).facets.push({ ...legacy.get(key), context: item.id })
+    resolve(key).facets.push({ ...sourceNodes.get(key), context: item.id })
   }
 }
 for (const item of records.values()) {

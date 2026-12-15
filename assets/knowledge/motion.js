@@ -1,5 +1,5 @@
-import { icon } from './ui.js'
-import { renderer } from './particle-renderer.js'
+import { icon } from './ui.js?v=pie2'
+import { renderer } from './particle-renderer.js?v=pie2'
 
 const preference = 'wafermind.pie.motion'
 const tau = Math.PI * 2
@@ -162,7 +162,7 @@ export function mountMotion(page, domains, initial, pinned) {
     loadTimer = setTimeout(() => {
       try {
         if (!worker) {
-          worker = new Worker(new URL('./specimen-worker.js', import.meta.url), { type: 'module' })
+          worker = new Worker(new URL('./specimen-worker.js?v=pie2', import.meta.url), { type: 'module' })
           worker.onmessage = receive
           worker.onerror = () => {
             worker.terminate()

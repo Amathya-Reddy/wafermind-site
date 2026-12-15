@@ -2,17 +2,16 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { route } from '../assets/lab/course.js'
-import { locations } from '../assets/cemtoura-data.js'
 import {
   domains,
   records,
-  legacy,
+  sourceNodes,
   tree,
   resolve,
   domainOf,
   search,
   trail,
-} from '../assets/knowledge/catalog.js'
+} from '../assets/knowledge/catalog.js?v=pie2'
 import { DomainPage, TopicPage, TopicIndex } from '../assets/knowledge/pages.js'
 import { connections, direct } from '../assets/knowledge/links.js'
 import { examples } from '../assets/knowledge/examples.js'
@@ -44,14 +43,13 @@ test('one 8-domain hierarchy owns every topic once and derives its displayed cou
 })
 
 test('all 231 source records keep their exact description, source and destination', () => {
-  assert.equal(legacy.size, 231)
-  assert.equal(locations.length, 11)
-  for (const [id, old] of legacy) {
+  assert.equal(sourceNodes.size, 231)
+  for (const [id, old] of sourceNodes) {
     const item = resolve(id)
     assert.ok(item, id)
     const entry =
       item.kind === 'domain'
-        ? legacy.get(item.branches.find((b) => b === id))
+        ? sourceNodes.get(item.branches.find((b) => b === id))
         : item.id === id
           ? item
           : item.facets.find((f) => f.id === id)
@@ -62,13 +60,9 @@ test('all 231 source records keep their exact description, source and destinatio
       for (const c of old.children) assert.ok(page.includes('#atlas-' + resolve(c.id).id))
     }
   }
-  for (const l of locations) {
-    assert.ok(resolve(l.branchId))
-    for (const lesson of l.lessons) assert.ok(resolve(lesson.atlasId))
-  }
 })
 
-test('every topic has a trail, exhibit, context and working cross-domain relationships', () => {
+test('every topic has a trail, context and working cross-domain relationships', () => {
   for (const [id, list] of [...Object.entries(connections), ...Object.entries(direct)]) {
     assert.ok(resolve(id), id)
     for (const key of list) assert.ok(resolve(key), key)
@@ -78,7 +72,6 @@ test('every topic has a trail, exhibit, context and working cross-domain relatio
     assert.ok(item.related.length, item.id)
     assert.ok(item.related.every((k) => resolve(k).domain !== item.domain))
     assert.equal(trail(item)[0], domainOf(item))
-    assert.ok(locations.some((l) => l.branchId === item.model))
     if (item.kind === 'domain') continue
     assert.ok(examples[item.group], item.group)
     assert.ok(TopicPage(item).includes('Related topics'))
@@ -116,8 +109,8 @@ test('all local route targets and learning resources exist', () => {
       if (link.startsWith('https://')) continue
       const [file, hash] = link.split('#')
       if (file) assert.ok(existsSync(file), file)
-      if (!hash || hash === 'wheel' || file === 'lab.html') continue
-      assert.ok(resolve(hash.replace(/^(domain\/|wheel\/|atlas-)/, '')), link)
+      if (!hash || hash === 'tree' || hash === 'wheel' || file === 'lab.html') continue
+      assert.ok(resolve(hash.replace(/^(domain\/|wheel\/|tree\/|atlas-)/, '')), link)
     }
   }
 })

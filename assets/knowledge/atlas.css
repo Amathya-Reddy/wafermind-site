@@ -528,7 +528,6 @@
 }
 .topic-card,
 .subdomain,
-.exhibit-card,
 .context-box,
 .directory section {
   background: #0e1926;
@@ -569,7 +568,6 @@
 }
 .topic-card p,
 .subdomain p,
-.exhibit-card p,
 .experiment-note p,
 .selected-branch p {
   font-size: 14px;
@@ -661,8 +659,16 @@
 .context-box .inline-links {
   margin-top: 10px;
 }
-.exhibit-card {
-  padding: 20px;
+.index-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+@media (max-width: 400px) {
+  .index-tools .secondary {
+    font-size: 13px;
+    padding: 0 10px;
+  }
 }
 .page-end {
   margin-top: 42px;

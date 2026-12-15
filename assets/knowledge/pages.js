@@ -1,7 +1,7 @@
 import { books } from '../lab/books.js'
 import { courses, references, researchLinks } from './resources.js'
-import { domains, records, resolve, legacy, domainOf, trail } from './catalog.js'
-import { url, icon, escape, number, linkOut, modelURL } from './ui.js'
+import { domains, records, resolve, sourceNodes, domainOf, trail } from './catalog.js?v=pie2'
+import { url, icon, escape, number, linkOut } from './ui.js?v=pie2'
 import { examples } from './examples.js'
 
 function DomainBreadcrumbs(item) {
@@ -82,21 +82,8 @@ function Engineering(d) {
   </section>`
 }
 
-function Exhibits(d) {
-  const models = d.branches.map((id) => legacy.get(id))
-  return `<section class="section-block"><div class="section-heading"><h2>3D models &amp; guided lessons</h2><a href="tour.html">Open 3D tour ${icon('ArrowRight', 16)}</a></div>
-    <div class="topic-grid">${models
-      .map(
-        (m) => `<article class="exhibit-card">
-      <h3>${escape(m.name)}</h3><p>${escape(m.summary)}</p>
-      <div class="inline-links"><a href="${modelURL(m.id)}">${icon('Box')} Inspect model</a>
-      ${linkOut(m.source, 'Source')}</div></article>`,
-      )
-      .join('')}</div></section>`
-}
-
 function BranchContext(key) {
-  const branch = legacy.get(key)
+  const branch = sourceNodes.get(key)
   if (!branch || !branch.children) return ''
   return `<section class="section-block selected-branch"><h2>${escape(branch.name)}</h2>
     <p>${escape(branch.summary)}</p><div class="inline-links">
@@ -104,7 +91,7 @@ function BranchContext(key) {
     </div></section>`
 }
 
-export function DomainPage(d, exhibit) {
+export function DomainPage(d, branch) {
   const i = domains.indexOf(d)
   const next = domains[(i + 1) % domains.length]
   return `<article class="reading">${DomainBreadcrumbs(d)}
@@ -112,12 +99,12 @@ export function DomainPage(d, exhibit) {
       <div><small>DOMAIN ${d.number} / ${number(domains.length)}</small>
         <h1>${escape(d.name)}</h1><p>${escape(d.intro)}</p>
         <div class="inline-links"><a href="lab.html#lab/${d.lab}" class="primary">${icon('Play', 16)} Open Lab lesson</a>
-          <a class="secondary" href="${modelURL(exhibit || d.id)}">${icon('Box')} Inspect in 3D</a></div>
+          <a class="secondary" href="#tree/${d.id}">${icon('ListTree')} View in tree</a></div>
       </div>
       <div class="specimen domain-art"><img alt="" src="${d.image}"></div>
     </section>
-    ${exhibit ? BranchContext(exhibit) : ''}
-    ${SubdomainNavigation(d)}${Engineering(d)}${Resources(d)}${RelatedTopics(d)}${Exhibits(d)}
+    ${branch ? BranchContext(branch) : ''}
+    ${SubdomainNavigation(d)}${Engineering(d)}${Resources(d)}${RelatedTopics(d)}
     <div class="page-end"><a href="#wheel/${d.id}">${icon('ArrowLeft')} Domain wheel</a>
       <a href="${url(next)}">${next.number} · ${escape(next.name)} ${icon('ArrowRight')}</a></div>
   </article>`
@@ -128,7 +115,7 @@ function details(item) {
     ...item.children,
     ...item.references.map((id) => {
       const canonical = resolve(id)
-      return { ...canonical, summary: legacy.get(id).summary }
+      return { ...canonical, summary: sourceNodes.get(id).summary }
     }),
   ]
   if (!all.length) return ''
@@ -155,7 +142,7 @@ export function TopicPage(item) {
       <div><small>${d.number} · ${kind}</small><h1>${escape(item.name)}${item.id === 'reram' ? ' (RRAM)' : ''}</h1>
         <p>${escape(item.summary)}</p>
         <div class="inline-links">${reading(item)}
-          <a href="${modelURL(item.id)}">${icon('Box', 16)} Related 3D model</a>
+          <a href="#tree/${item.id}">${icon('ListTree', 16)} View in tree</a>
           <a href="lab.html#lab/${d.lab}">${icon('Play', 15)} Lab lesson</a>
         </div>
       </div><div class="specimen"><img src="${d.image}" alt=""></div>
@@ -190,7 +177,7 @@ function outline(item) {
 export function TopicIndex() {
   return `<article class="reading index-page">
     <div class="crumbs"><a href="#wheel">${icon('ArrowLeft', 16)} Home</a></div>
-    <div class="section-heading"><h1>Topic index</h1><button class="secondary" id="find-topic">${icon('Search')} Search topics</button></div>
+    <div class="section-heading"><h1>Topic index</h1><div class="index-tools"><a href="#tree" class="secondary">${icon('ListTree', 17)} Tree view</a><button class="secondary" id="find-topic">${icon('Search')} Search topics</button></div></div>
     <p>${domains.length} domains · ${domains.reduce((sum, d) => sum + d.children.length, 0)} subdomains · ${domains.reduce((sum, d) => sum + d.count, 0)} topics</p>
     <div class="directory">${domains
       .map(
@@ -199,6 +186,6 @@ export function TopicIndex() {
       <ul>${d.children.map(outline).join('')}</ul></section>`,
       )
       .join('')}</div>
-    <div class="page-end"><a href="#wheel">${icon('ArrowLeft')} Domain wheel</a>${linkOut(legacy.get('semiconductors').source, 'How chips are made')}</div>
+    <div class="page-end"><a href="#wheel">${icon('ArrowLeft')} Domain wheel</a>${linkOut(sourceNodes.get('semiconductors').source, 'How chips are made')}</div>
   </article>`
 }

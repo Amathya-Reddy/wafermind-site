@@ -1,7 +1,8 @@
-import { domains, resolve, search, tree, domainOf, exhibits } from './catalog.js'
-import { escape, icon, url } from './ui.js'
-import { DomainPage, TopicPage, TopicIndex } from './pages.js'
-import { SemiconductorWheel } from './wheel.js?v=particles1'
+import { mountTree } from './tree.js'
+import { domains, resolve, search, domainOf, branches } from './catalog.js?v=pie2'
+import { escape, icon, url } from './ui.js?v=pie2'
+import { DomainPage, TopicPage, TopicIndex } from './pages.js?v=pie2'
+import { SemiconductorWheel } from './wheel.js?v=pie2'
 
 const main = document.querySelector('main')
 const wheel = document.querySelector('#wheel-link')
@@ -63,14 +64,13 @@ document.addEventListener('keydown', (e) => {
   }
 })
 
-let leaveWheel
+let leavePage
 function render() {
   if (finder.open) finder.close()
   const hash = location.hash
   if (hash === '#main' && main.querySelector('h1')) return main.focus()
-  leaveWheel?.()
-  leaveWheel = undefined
-  if (hash === '#gallery') return location.replace('atlas-models.html')
+  leavePage?.()
+  leavePage = undefined
   const key = hash.startsWith('#domain/') ? hash.slice(8) : hash.startsWith('#atlas-') ? hash.slice(7) : ''
   const item = resolve(key)
   const domain = item && domainOf(item)
@@ -78,16 +78,19 @@ function render() {
   wheel.href = back ? '#wheel/' + back.id : '#wheel'
   wheel.removeAttribute('aria-current')
   index.removeAttribute('aria-current')
-  if (hash === '#topics') {
+  if (hash === '#tree' || hash.startsWith('#tree/')) {
+    index.setAttribute('aria-current', 'page')
+    leavePage = mountTree(main)
+  } else if (hash === '#topics') {
     index.setAttribute('aria-current', 'page')
     main.innerHTML = TopicIndex()
     main.querySelector('#find-topic').onclick = () => openSearch.click()
   } else if (domain) {
-    main.innerHTML = item === domain ? DomainPage(domain, exhibits.has(key) ? key : null) : TopicPage(item)
+    main.innerHTML = item === domain ? DomainPage(domain, branches.has(key) ? key : null) : TopicPage(item)
   } else {
     wheel.setAttribute('aria-current', 'page')
     const initial = hash.startsWith('#wheel/') ? resolve(hash.slice(7)) : resolve(history.state?.domain)
-    leaveWheel = SemiconductorWheel(main, domains, initial)
+    leavePage = SemiconductorWheel(main, domains, initial)
   }
   document.title = main.querySelector('h1').textContent + ' · Wafermind'
   window.scrollTo(0, 0)

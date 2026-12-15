@@ -5,7 +5,7 @@ import {highlight,esc,waveTime,busValue} from '../assets/build/views.js'
 import {liveOutput,displayOutput,diagnostics,runWarnings,sourceKind,sameSources,pastedPair} from '../assets/build/output.js'
 import {example} from '../assets/build/example.js'
 const read=path=>readFile(new URL('../'+path,import.meta.url),'utf8')
-for(const name of ['index','atlas','atlas-models','tour','lab','build','founder','account']){
+for(const name of ['index','lab','build','founder','account']){
  test(name+' places Build directly after Lab',async()=>{
   const src=await read(name+'.html'),nav=src.match(/<nav aria-label="Main navigation">([\s\S]*?)<\/nav>/)[1]
   assert.match(nav,/>Lab<\/a>\s*<a href="build\.html"(?: aria-current="page")?>Build<\/a>/)

@@ -31,11 +31,9 @@ import {
   intersection,
   subtract,
   extracted,
-  layerNames,
   tracks,
-  ports,
 } from './physical.js'
-import { pins, simulate, picked, dieId, results, conducting } from './circuit.js'
+import { simulate, picked, dieId, results, conducting } from './circuit.js'
 
 const red = 0xf26f82,
   dim = 0x495c75,
@@ -55,7 +53,7 @@ const layerColors = {
   via: white,
   metal2: 0xea9365,
 }
-const widths = Object.keys(layerNames)
+import { maskSet, passes, fan, terminals, dieScale } from './passes.js'
 const tone = {
   A: cyan,
   B: 0x75adff,
@@ -85,22 +83,14 @@ export function stamp(m, box, bottom, h, col, shine = 0.22, scale = s, x = 0, z 
   )
 }
 export function pattern(m, key, y, h, col, scale, x = 0, z = 0, clip = frame, rotated = false) {
-  for (const { box } of byLayer[key]) {
+  for (const box of maskSet[key].dark) {
     let r = intersection(box, clip)
     if (!r) continue
     if (rotated) r = [width - r[2], height - r[3], width - r[0], height - r[1]]
     stamp(m, r, y, h, col, 0.17, scale, x, z)
   }
 }
-export const patterns = Object.fromEntries(
-  widths.map((k) => [
-    k,
-    subtract(
-      frame,
-      byLayer[k].map((e) => e.box),
-    ),
-  ]),
-)
+export const patterns = Object.fromEntries(passes.map((p) => [p.id, p.open]))
 export function projectField(m, key, progress, reverse, x, z) {
   // The optical image is inverted in both axes. The two scan directions
   // expose opposite ends first, without mirroring the second printed die.
@@ -527,12 +517,6 @@ export function processScene(id, t, o) {
 }
 
 // Pad ring and leads use model units. Logic is magnified relative to the pads.
-const terminals = pins.map((net, i) => ({
-  net,
-  i,
-  side: i < 3 ? -1 : 1,
-  z: 0.85 * ((i < 3 ? i : 5 - i) - 1),
-}))
 function die(
   m,
   y,
@@ -555,7 +539,7 @@ function die(
     () => {
       m.box(0, -0.15, 0, 4.62, 0.3, 2.91, si, 0.048)
       m.box(0, 0.012, 0, 4.43, 0.026, 2.77, 0x1e3e5b)
-      const small = 2.84 / width
+      const small = dieScale
       for (const [key, h, col] of [
         ['active', 0.03, 0x35acba],
         ['gate', 0.053, gold],
@@ -565,24 +549,38 @@ function die(
         for (const { box, net } of byLayer[key])
           stamp(m, box, h, 0.023, trace && net === trace ? cyan : col, 0.19, small)
       }
-      const windows = []
-      for (const { net, side, z, i } of terminals) {
-        const [px, py] = ports[net]
-        const offset = i === 0 || i === 4 ? 0.112 : 0
-        const ox = (px - x0) * small,
-          oz = (y0 - py) * small,
-          ex = 1.975 * side,
-          mx = side * (1.54 + (i % 3) * 0.101)
-        const routeY = 0.17 + offset
-        m.box(ox, routeY / 2 + 0.046, oz, 0.053, routeY - 0.078, 0.053, steel)
-        const wire = trace === net ? cyan : gold
-        m.box((ox + mx) / 2, routeY, oz, Math.abs(ox - mx) + 0.043, 0.032, 0.043, wire)
-        m.box(mx, routeY, (oz + z) / 2, 0.043, 0.032, Math.abs(z - oz) + 0.043, wire)
-        m.box((mx + ex) / 2, routeY, z, Math.abs(ex - mx) + 0.043, 0.032, 0.043, wire)
-        m.box(ex, (routeY + 0.32) / 2, z, 0.08, 0.34 - routeY, 0.08, wire)
-        m.part(padPart || m.id, () => m.box(ex, 0.33, z, 0.399, 0.077, 0.414, gold, 0.012, 0.4))
-        windows.push([ex - 0.162, z - 0.17, ex + 0.162, z + 0.17])
+      // The six top routes and pad windows use the same coordinates as the final masks.
+      for (const [key, lo, h] of [
+        ['via', 0.1, 0.01],
+        ['metal2', 0.11, 0.023],
+        ['via2', 0.133, 0.035],
+        ['metal3', 0.168, 0.032],
+        ['via3', 0.2, 0.03],
+        ['metal4', 0.23, 0.032],
+        ['via4', 0.262, 0.038],
+        ['metal5', 0.3, 0.068],
+      ]) {
+        for (const { box, net } of fan[key]) {
+          const pad = key === 'metal5' && box[3] - box[1] > 1000
+          m.part(pad ? padPart || m.id : m.id, () =>
+            stamp(
+              m,
+              box,
+              lo,
+              h,
+              trace === net ? cyan : key.startsWith('via') ? steel : gold,
+              0.28,
+              small,
+            ),
+          )
+        }
       }
+      const windows = fan.pad.map(({ box: [x, y, X, Y] }) => [
+        (x - x0) * small,
+        (y0 - Y) * small,
+        (X - x0) * small,
+        (y0 - y) * small,
+      ])
       m.part(lid || m.id, () => {
         for (const [a, b, A, B] of subtract([-2.28, -1.42, 2.28, 1.42], windows))
           m.box((a + A) / 2, 0.392, (b + B) / 2, A - a, cover * 0.038, B - b, nitride, 0, -2)

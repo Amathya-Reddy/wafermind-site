@@ -12,7 +12,9 @@ import {
   testVectors,
 } from './circuit.js'
 import { gates, transistor, packageView, board } from './diagrams.js'
-import { byLayer, width, height, layerNames, match, extracted, placed } from './physical.js'
+import { passes, maskSet } from './passes.js'
+import { printMonitor, maskOptions } from './film-ui.js'
+import { width, match, extracted, placed } from './physical.js'
 import { stream } from './gds.js'
 import { testIndex, vectorTime, pressed } from './process3d.js'
 import { journey } from './journey.js'
@@ -27,7 +29,7 @@ const state = {
   trace: '',
   spread: false,
   maskLayer: 'gate',
-  detail: false,
+
   pin: 4,
   site: picked,
   fault: false,
@@ -197,7 +199,7 @@ const trials = ['probe', 'final']
 const traceNames = ['A', 'B', 'N', 'X', 'Y', 'SUM', 'CARRY']
 const notes = (label, body) => `<details class="info"><summary>${label}</summary>${body}</details>`
 const control = (key, label, on = false) => choice('tool', key, label, on)
-const maskKeys = Object.keys(layerNames)
+
 const layerTimes = [0.09, 0.289, 0.502, 0.69, 0.96]
 export function instruments(l, t = 0) {
   const id = l.id
@@ -213,13 +215,9 @@ export function instruments(l, t = 0) {
     )
   if (id === 'mask')
     return (
-      '<span>Reticle</span>' +
-      maskKeys.map((k) => choice('mask', k, layerNames[k], state.maskLayer === k)).join('')
-    )
-  if (id === 'scan')
-    return (
-      control('detail', state.detail ? 'Show scanner' : 'Magnify print', state.detail) +
-      '<span>Poly · 600 nm → 150 nm</span>'
+      '<span>Reticle</span><select aria-label="Reticle pattern" id="mask-picker">' +
+      maskOptions(passes, state.maskLayer) +
+      '</select><span>4× mask set · 20 passes</span>'
     )
   if (id === 'switch' || id === 'system')
     return (
@@ -278,18 +276,6 @@ export function instruments(l, t = 0) {
     )
   return ''
 }
-// A top view of the same geometry in the microscope readout, not a second simulation.
-function printMonitor(k, t, scan = false) {
-  const poly = byLayer[k]
-    .map(
-      ({ box: [a, b, A, B] }) =>
-        `<rect x="${a}" y="${height - B}" width="${A - a}" height="${B - b}"/>`,
-    )
-    .join('')
-  return `<div class="monitor ${scan ? 'projected' : ''}"><small>${scan ? 'PROJECTED FIELD' : 'MASK TARGET'} · ${layerNames[k]}</small>
- <svg viewBox="-70 -300 ${width + 140} 3320" role="img" aria-label="${layerNames[k]} target from HA-01 layout"><g fill="${scan ? '#ffbe62' : '#081522'}">${poly}</g><rect id="shield" width="7820" height="3320" y="-300" x="0" fill="#ffbe62"/><rect id="slit" width="65" height="3320" y="-300" fill="#ffffff"/></svg>
- <p>${scan ? 'Gold stays shielded. Violet shows exposed positive resist.' : 'Dark shapes show the selected design layer at ideal 4×. Only the poly layer is followed through the gate exposure.'}</p></div>`
-}
 function testSheet(id, t, n) {
   const socket = id === 'final',
     map = id === 'sort',
@@ -328,14 +314,7 @@ export function evidence(l, t, n) {
         'Choose Cut U1 to look along both active rows. You can see where B and A cross the two strips, defining four devices. The slice is virtual and the vertical scale is enlarged.',
       )
     case 'mask':
-      return printMonitor(k, t) + links
-    case 'scan':
-      return (
-        printMonitor('gate', t, true) +
-        explain(
-          'The tool view shows two fields. Magnify the print to see the gate lines and their contact extensions.',
-        )
-      )
+      return printMonitor(maskSet[k]) + explain(maskSet[k].why) + links
     case 'probe':
     case 'sort':
     case 'final':
@@ -382,7 +361,7 @@ function file(which) {
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 30000)
 }
-export function mountJourney({ l, signal, d, seek, reset, clearFocus, update }) {
+export function mountJourney({ l, signal, d, seek, reset, clearFocus, update, program }) {
   const { id } = l
   const root = document.querySelector('.stage'),
     one = (selector) => root.querySelector(selector)
@@ -391,7 +370,7 @@ export function mountJourney({ l, signal, d, seek, reset, clearFocus, update }) 
     spread: false,
     flat: false,
     cut: false,
-    detail: false,
+
     maskLayer: 'gate',
     fault: false,
     trace: '',
@@ -413,17 +392,20 @@ export function mountJourney({ l, signal, d, seek, reset, clearFocus, update }) 
   const paint = (t, force = false) => {
     const [A, B] = input(t),
       n = simulate(A, B)
-    const signature = [
-      A,
-      B,
-      pressed(t),
-      Math.floor(t * 3),
-      bins(t).total > state.site,
-      t >= 37 / 42,
-      t >= 0.32,
-      t >= 0.7,
-      ...[0.15, 0.315, 0.57, 0.69].map((k) => t >= k),
-    ].join(',')
+    const signature =
+      program || id === 'mask'
+        ? A + ',' + B
+        : [
+            A,
+            B,
+            pressed(t),
+            Math.floor(t * 3),
+            bins(t).total > state.site,
+            t >= 37 / 42,
+            t >= 0.32,
+            t >= 0.7,
+            ...[0.15, 0.315, 0.57, 0.69].map((k) => t >= k),
+          ].join(',')
     if (force || saved !== signature) {
       saved = signature
       const open = Array.from(notesPanel.querySelectorAll('details'), (b) => b.open)
@@ -431,8 +413,10 @@ export function mountJourney({ l, signal, d, seek, reset, clearFocus, update }) 
       const idSelector = target?.matches('.stage button') ? Object.keys(target.dataset)[0] : null
       const tag = idSelector ? target.dataset[idSelector] : null
       one('.circuit-io').innerHTML = io(l, n)
-      controls.innerHTML = instruments(l, t)
-      notesPanel.innerHTML = evidence(l, t, n)
+      if (!program) {
+        controls.innerHTML = instruments(l, t)
+        notesPanel.innerHTML = evidence(l, t, n)
+      }
       notesPanel.querySelectorAll('details').forEach((b, i) => (b.open = !!open[i]))
       if (idSelector && !target.isConnected) {
         const replacement = Array.from(root.querySelectorAll('button')).find(
@@ -441,18 +425,7 @@ export function mountJourney({ l, signal, d, seek, reset, clearFocus, update }) 
         replacement?.focus({ preventScroll: true })
       }
     }
-    if (id === 'mask' || id === 'scan') {
-      const q =
-        id === 'mask'
-          ? Math.min(1, t * 3)
-          : t <= 0.77
-            ? Math.max(0, Math.min(1, t * 3 - 1))
-            : Math.max(0, 1 - (t - 0.77) / 0.215)
-      const reverse = t > 0.77 && id === 'scan'
-      one('#shield').setAttribute('width', id === 'mask' ? 0 : width * (reverse ? q : 1 - q))
-      one('#shield').setAttribute('x', reverse ? 0 : width * q)
-      one('#slit').setAttribute('x', width * q)
-    }
+    if (id === 'mask') one('#slit').setAttribute('x', width * Math.min(1, t * 3))
   }
   function bits(a, b) {
     state.A = a
@@ -518,20 +491,6 @@ export function mountJourney({ l, signal, d, seek, reset, clearFocus, update }) 
             d.yaw = 0
           }
         }
-        if (value === 'detail') {
-          const f = !state.detail
-          reset()
-          state.detail = f
-          clearFocus()
-          if (f) {
-            d.pitch = 1.39
-            d.yaw = 0.03
-            d.center = 0.83
-            d.size = 2.55
-            seek(0.992)
-            d.playing = false
-          }
-        }
         break
       case 'mask':
         state.maskLayer = value
@@ -557,13 +516,19 @@ export function mountJourney({ l, signal, d, seek, reset, clearFocus, update }) 
     paint(d.t, true)
     update()
   }
+  controls.onchange = (e) => {
+    if (e.target.id === 'mask-picker') {
+      action('mask', e.target.value)
+      one('#mask-picker').focus({ preventScroll: true })
+    }
+  }
   root.addEventListener(
     'click',
     (e) => {
       const button = e.target.closest('button')
       if (button) {
         const item = Object.entries(button.dataset)[0]
-        if (item) action(...item)
+        if (item && !(program && item[0] === 'tool')) action(...item)
       }
     },
     { signal },
@@ -581,7 +546,7 @@ export function mountJourney({ l, signal, d, seek, reset, clearFocus, update }) 
     },
     reset: () => {
       state.flat = false
-      state.detail = false
+
       state.cut = false
       paint(d.t, true)
     },

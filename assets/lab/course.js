@@ -15,7 +15,18 @@ export const sectors = [
     'Fabrication',
     'Build both transistor types and connect the half-adder one layer at a time.',
     [1, 2, 3, 4, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29],
-    ['mack', 'scanner', 'sync', 'track', 'port', 'process', 'integration', 'metrology'],
+    [
+      'masks',
+      'levels',
+      'mack',
+      'scanner',
+      'sync',
+      'track',
+      'port',
+      'process',
+      'integration',
+      'metrology',
+    ],
   ],
   [
     'Wafer testing',
@@ -37,6 +48,14 @@ export const sectors = [
   ],
 ]
 export const sources = {
+  masks: [
+    'SkyWater · SKY130 mask names and functions',
+    'https://skywater-pdk.readthedocs.io/en/main/rules/masks.html',
+  ],
+  levels: [
+    'SkyWater · Drawing layers and mask generation',
+    'https://skywater-pdk.readthedocs.io/en/main/rules/layers.html',
+  ],
   sky: [
     'SkyWater · SKY130 HD standard cell GDSII sources',
     'https://github.com/google/skywater-pdk-libs-sky130_fd_sc_hd/tree/main/cells',
@@ -149,7 +168,7 @@ add(
   'Reticle writing',
   'Inspect the ideal 4× reticle target for each selected layout layer.',
   'Mask blank~A transparent substrate starts with an absorber and electron-sensitive resist.|Electron column~The writer exposes selected regions of mask resist. Beam travel is compressed here.|Absorber pattern~The dark gate shapes keep light off the positive wafer resist. Other layers may require different mask tones.|Inspection head~The finished plate is checked for defects and compared to target data.',
-  'Write the pattern~The gate layer is taken from the five placed cells. In this binary-mask example an electron beam writes the surrounding clear regions into positive mask resist.|Clear the field~Develop the mask resist, etch uncovered absorber and strip the remaining resist. The nine opaque poly shapes include wider extensions for contacts.|Inspect the reticle~The target is enlarged four times. Inspect other layer targets with the controls. In production, optical corrections and mask preparation alter these shapes.',
+  'Write the pattern~Choose one of 20 patterns. The default shows the gate layer from the five cells. In this binary-mask example an electron beam writes the surrounding clear regions into positive mask resist.|Clear the field~Develop the mask resist, etch uncovered absorber and strip the remaining resist. For poly the nine dark shapes include contact extensions. For vias the holes are clear.|Inspect the reticle~The target is enlarged four times. Inspect other layer targets with the controls. In production, optical corrections and mask preparation alter these shapes.',
 )
 add(
   1,
@@ -221,8 +240,8 @@ add(
   2,
   'scan',
   'DUV lithography',
-  'Expose the poly target for all five half-adder cells.',
-  'DUV illuminator~An ArF laser supplies invisible 193 nm light. Illumination optics shape it into a narrow slit, shown here in violet.|Reticle / mask~The absorber covers the nine intended poly shapes. The surrounding fused silica transmits it.|Reticle stage~The reticle carriage scans opposite the wafer at four times its speed for this 4× reduction system.|Projection lenses~A corrected lens train forms a reduced, inverted image. The glass elements and ray envelope are schematic.|Wafer stage~Precision actuators align the wafer, maintain focus, scan one field and then step to the next.|Photoresist~Exposure generates acid in illuminated areas. The latent image becomes relief only after baking and development.',
+  'Follow one wafer through repeated track, scanner, etch, implant and fill operations. Choose a scanner part to loop it during this mask pass.',
+  'DUV illuminator~An ArF laser supplies invisible 193 nm light. Illumination optics shape it into a narrow slit, shown here in violet.|Reticle / mask~Absorber blocks light over a line such as a poly gate. On a contact mask, clear windows admit light where holes will be etched.|Reticle stage~The reticle carriage scans opposite the wafer at four times its speed for this 4× reduction system.|Projection lenses~A corrected lens train forms a reduced, inverted image. The glass elements and ray envelope are schematic.|Wafer stage~Precision actuators align the wafer, maintain focus, scan one field and then step to the next.|Photoresist~Exposure generates acid in illuminated areas. The latent image becomes relief only after baking and development.',
   'Align the gate layer~Align the reticle with the prepared active regions. This representative 193 nm scanner shows an enlarged field. Every required mask level has a separate exposure.|Scan one field~Opposite stage motion and 4× reduction place all nine gate shapes in the resist. Each 600 nm gate line on the ideal reticle targets 150 nm at the wafer.|Step and repeat~Step to the second location and scan back. Magnify the print to compare both latent images. Exposure changes resist chemistry without removing silicon.',
   24,
 )

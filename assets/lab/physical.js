@@ -8,6 +8,8 @@ export const width = 7820,
   pitch = 1380
 export const layers = {
   well: '64:20',
+  hvtp: '78:44',
+  npc: '95:20',
   active: '65:20',
   tap: '65:44',
   gate: '66:20',

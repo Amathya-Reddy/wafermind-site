@@ -964,16 +964,6 @@ dialog::backdrop {
   justify-content: flex-start;
   padding: 16px 8px;
 }
-.big .viewer {
-  position: fixed;
-  inset: 0;
-  z-index: 12;
-  border: 0;
-  border-radius: 0;
-}
-.big .inspector {
-  display: none;
-}
 @media (min-width: 1600px) {
   :root {
     --header: 80px;

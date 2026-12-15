@@ -533,9 +533,6 @@ pre {
 .resume-tour {
   margin-top: 16px;
 }
-.big .lenses {
-  display: none;
-}
 @media (max-height: 800px) and (min-width: 851px) {
   .lab .breadcrumbs {
     height: 53px;
@@ -670,9 +667,6 @@ pre {
   .inset button {
     max-width: 380px;
   }
-  .big .viewer {
-    height: auto;
-  }
   .panels {
     border-radius: 12px 12px 0 0;
   }
@@ -764,9 +758,6 @@ pre {
   }
   .viewer:not(.explore) {
     height: clamp(558px, 74vh, 740px);
-  }
-  .big .viewer:not(.explore) {
-    height: auto;
   }
 }
 @media (max-width: 390px) {
@@ -1157,4 +1148,194 @@ pre {
   .inspector .evidence .code code {
     font-size: 10.5px;
   }
+}
+
+/* One mask selector drives the camera, chapter index and microscope. */
+.pass-pick {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  max-width: 100%;
+}
+.instruments select,
+.pass-pick a {
+  font:
+    500 13px Geist,
+    sans-serif;
+  color: var(--bright);
+  border: 1px solid #31585d;
+  border-radius: 6px;
+  padding: 6px 9px;
+  background: #112d34;
+  max-width: 100%;
+  min-width: 0;
+  cursor: pointer;
+}
+.pass-pick button {
+  font: 19px/1 Geist;
+  width: 30px;
+  padding: 4px;
+}
+.pass-pick button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.movie-lesson .instruments {
+  gap: 8px;
+}
+.movie-lesson .vtitle small,
+.film-title {
+  white-space: pre-wrap;
+}
+.pass-notes {
+  border-top: 1px solid var(--edge);
+  margin: 16px 0;
+  padding-top: 14px;
+}
+.pass-notes h2 {
+  margin: 5px 0 8px;
+  font-size: 19px;
+}
+.pass-notes p,
+.monitor p {
+  font-size: 13px;
+  color: #b9c9d9;
+}
+.stations {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin: 14px 0;
+}
+.stations button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 6px;
+  padding: 8px 6px;
+  border: 1px solid #2a4154;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.34;
+  color: #c7d5e4;
+  background: #112131;
+}
+.stations button::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #486782;
+  flex: none;
+}
+.stations button:is(:hover, [aria-pressed='true']) {
+  background: #123637;
+  color: var(--bright);
+  border-color: #33867c;
+}
+.stations button[aria-pressed='true']::before {
+  background: currentColor;
+}
+.study {
+  color: var(--bright);
+  font-size: 13px;
+  display: inline-block;
+  margin: 12px 0;
+}
+@media (max-width: 1070px) {
+  .movie-lesson .instruments {
+    gap: 4px;
+    padding: 7px;
+  }
+  .instruments select {
+    font-size: 12px;
+    padding: 6px 4px;
+  }
+}
+@media (max-width: 540px) {
+  .pass-pick {
+    width: 100%;
+    justify-content: center;
+  }
+  .pass-pick select {
+    flex: 1;
+    max-width: 235px;
+  }
+  .stage .viewer.movie-lesson {
+    height: max(600px, 76dvh);
+  }
+  .movie-lesson .rotate {
+    display: none;
+  }
+}
+/* Keep only the rendered scene and its noninteractive chapter caption. */
+.film-title {
+  display: none;
+}
+html.cinema,
+.cinema body {
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #040912;
+}
+.cinema header,
+.cinema .skip,
+.cinema .breadcrumbs,
+.cinema .journey-track,
+.cinema .circuit-io,
+.cinema .inspector,
+.cinema .viewer > :not(.view),
+.cinema .view > :not(.scene):not(.film-title) {
+  display: none !important;
+}
+.cinema .stage .viewer,
+.cinema .viewer .view,
+.cinema .viewer .scene {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  z-index: 20;
+}
+.cinema .viewer .view {
+  background: radial-gradient(ellipse at center, #132334, #050b13 80%);
+}
+.cinema .view:before {
+  opacity: 0.16;
+}
+.cinema .viewer canvas {
+  cursor: none;
+  outline: none;
+}
+.cinema .film-title {
+  display: block;
+  position: fixed;
+  bottom: max(3.4%, env(safe-area-inset-bottom));
+  left: 0;
+  right: 0;
+  z-index: 22;
+  pointer-events: none;
+  text-align: center;
+  letter-spacing: 0.045em;
+  color: #d7edea;
+  font:
+    500 clamp(11px, 1.16vw, 24px) / 1.4 Plex,
+    monospace;
+  text-shadow:
+    0 1px 4px black,
+    0 2px 12px black;
+}
+
+.part-loop .instruments,
+.part-loop .seek i {
+  display: none;
+}
+.movie-lesson .seek i {
+  width: 2px;
 }

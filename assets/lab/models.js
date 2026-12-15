@@ -1,5 +1,6 @@
 import { processScene, miniature, pattern, patterns, projectField, stamp } from './process3d.js'
-import { width as coreWidth, height as coreHeight, byLayer, frame } from './physical.js'
+import { width as coreWidth, height as coreHeight, frame } from './physical.js'
+import { maskSet } from './passes.js'
 import { picked } from './circuit.js'
 import { Model, PI, TAU, cos, sin, min, max, abs, blend, mix, ease, ramp } from './render.js'
 import {
@@ -205,7 +206,7 @@ export function mechanism(id, t, width = 600, options = {}) {
           z = 1.24 * Math.sin(18 * PI * A)
         c(0, 3.08, 0, 0.56, 0.88, white)
         c(0, 2.34, 0, 0.204, 0.611, metal, 0.58, 0.47)
-        const protectedArea = byLayer[maskLayer].some(({ box: [a, b, X, Y] }) => {
+        const protectedArea = maskSet[maskLayer].dark.some(([a, b, X, Y]) => {
           const xx = x / k + coreWidth / 2,
             yy = coreHeight / 2 - z / k
           return xx >= a && xx < X && yy >= b && yy < Y

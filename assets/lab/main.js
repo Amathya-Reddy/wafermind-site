@@ -1,6 +1,9 @@
 import { dieId, simulate, pins, results, testVectors } from './circuit.js'
 import { testIndex, pressed } from './process3d.js'
-import { layerNames, match } from './physical.js'
+import { maskSet, film } from './passes.js'
+import { programme, mountFilm } from './film-ui.js'
+import { playMovie, leaveMovie, watching } from './movie.js'
+import { match } from './physical.js'
 import { mountJourney, startLink, progress, guide } from './workbench.js'
 import {
   Map,
@@ -19,7 +22,6 @@ import {
   RotateCw,
   Repeat,
   Maximize,
-  Minimize,
   Scan,
   Box,
   X,
@@ -32,7 +34,7 @@ import {
 import { sectors, route, sources, moments } from './course.js'
 import { books } from './books.js'
 import { Renderer, clamp } from './render.js'
-import { mechanism, settings, bins, exposure, gateCD } from './models.js'
+import { mechanism, settings, bins, gateCD } from './models.js'
 const art = ['design', 'preparation', 'fabrication', 'testing', 'packaging', 'systems'].map(
   (sector) => new URL('./' + sector + '.webp', import.meta.url).href,
 )
@@ -65,7 +67,7 @@ const icon = (name, size = 18, fill = false) =>
   '</svg>'
 const btn = (label, ic, id, cls = '', size = 18) =>
   `<button type="button" title="${label}" aria-label="${label}" class="icon ${cls}" id="${id}">${icon(ic, size)}</button>`
-const litho = ['load', 'coat', 'scan', 'develop', 'etch']
+const litho = ['load', 'clean', 'scan', 'inspect']
 let pathTour = false
 const lessons = (s) => route.filter((x) => x.s === s),
   first = (s) => lessons(s)[0].id
@@ -119,6 +121,16 @@ function drawHeader(active) {
           Play,
           'Control the timeline',
           'Use Space to play or pause, and the left and right arrows to seek five seconds. Select a phase to jump to it. Press Esc to close a panel or return to the map.',
+        ],
+        [
+          Maximize,
+          'Watch fullscreen',
+          'Press the fullscreen button to play without controls. Press Esc or F, double-click or double-tap to return. Space and the arrow keys still work.',
+        ],
+        [
+          Route,
+          'Follow every mask',
+          'DUV lithography plays all 20 mask passes. Choose a mask or a tool to jump. The guided tour distributes the same sequence across fabrication lessons. The upper three metal levels and six pads illustrate fan-out. The mask set is simplified.',
         ],
         [
           BookOpen,
@@ -178,6 +190,7 @@ function navigate() {
   document.title = label + ' · Lab · Wafermind'
   document.body.className = ''
   window.scrollTo(0, 0)
+  if (!['lab', 'tour', 'litho'].includes(page) || step < 0) leaveMovie()
   if (page === 'flow') {
     drawHeader('flow')
     flow()
@@ -338,8 +351,12 @@ function flow() {
    )
    .join('')}</div></article>`
 }
+function duration(l) {
+  const program = programme(l.id, !!current && isTour && !pathTour)
+  return program ? clock(program.time) : l.time + 's'
+}
 const link = (l) =>
-  `<a class="lesson-link ${current && route[step] === l ? 'active' : ''}" href="#${current && pathTour && litho.includes(l.id) ? 'litho' : current && isTour ? 'tour' : 'lab'}/${l.id}"><span>${num(route.indexOf(l) + 1)}</span>${l.title}<small>${l.time}s</small>${icon(ChevronRight, 15)}</a>`
+  `<a class="lesson-link ${current && route[step] === l ? 'active' : ''}" href="#${current && pathTour && litho.includes(l.id) ? 'litho' : current && isTour ? 'tour' : 'lab'}/${l.id}"><span>${num(route.indexOf(l) + 1)}</span>${l.title}<small>${duration(l)}</small>${icon(ChevronRight, 15)}</a>`
 function library() {
   const [name, , ids, refs] = sectors[reading]
   main.innerHTML = `<article class="sub"><div class="hero"><div><h1>Reading list</h1><p>Explore sources by sector from the <em>From Silicon to Systems</em> catalogue.</p></div></div>
@@ -355,17 +372,20 @@ function library() {
    .join('')}</div></div></article>`
 }
 function lab() {
-  const l = route[step],
+  const lesson = route[step]
+  const program = programme(lesson.id, isTour && !pathTour)
+  const l = program ? { ...lesson, time: program.time } : lesson,
     s = l.s,
     list = lessons(s),
-    idx = list.indexOf(l)
+    idx = list.indexOf(lesson)
   document.body.className = 'inlab'
   const path = pathTour ? litho.map((id) => route.find((l) => l.id === id)) : route
-  const pos = path.indexOf(l),
+  const pos = path.indexOf(lesson),
     previous = path[pos - 1],
-    next = path[pos + 1],
+    next = program === film ? route.find((q) => q.id === 'inspect') : path[pos + 1],
     last = !next
   const mode = pathTour ? 'litho' : isTour ? 'tour' : 'lab'
+  if (program === film) repeat = false
   main.innerHTML = `<div class="lab">
  <div class="breadcrumbs"><a href="#map">${icon(ArrowLeft, 16)}<span>Fab map</span></a>${icon(ChevronRight, 14)}
  <button id="choose">${sectors[s][0]}${icon(ChevronDown, 16)}</button>
@@ -376,16 +396,23 @@ function lab() {
  ${progress(step, mode)}
  <div class="stage">
  <div class="circuit-io"></div>
- <section class="viewer">
+ <section class="viewer ${program ? 'movie-lesson' : ''}">
  <div class="view"><div class="scene"><canvas aria-label="3D simulation of ${l.title}" tabindex="0"></canvas></div>
  <div class="vtitle"><small>${pathTour ? 'LITHOGRAPHY TOUR' : isTour ? 'GUIDED TOUR' : 'SECTOR ' + num(s + 1)} &nbsp; / &nbsp; ${sectors[s][0].toUpperCase()}</small><h1>${l.title}</h1></div>
- <div class="cam">${btn('Zoom in', Plus, 'zin')}${btn('Zoom out', Minus, 'zout')}${btn('Reset view', Scan, 'reset')}${btn('Expand viewer', Maximize, 'full')}</div>
- <div class="rotate">${icon(Orbit, 15)}Drag to orbit</div><div class="metric"></div>
+ <div class="cam">${btn('Zoom in', Plus, 'zin')}${btn('Zoom out', Minus, 'zout')}${btn('Reset view', RotateCcw, 'reset')}${btn('Fullscreen', Maximize, 'full')}</div>
+ <div class="rotate">${icon(Orbit, 15)}Drag to orbit</div><div class="metric"></div><div class="film-title"></div>
  </div>
  <div class="instruments"></div>
  <div class="caption"><div id="phase"></div><p id="narrative"></p></div>
  <div class="playbar">
- <div class="seek"><div id="span"></div><div id="played"></div><i></i><i></i><input aria-label="Simulation time" type="range" min="0" max="${l.time}" value="0" step=".01"></div>
+ <div class="seek"><div id="span"></div><div id="played"></div>${
+   program
+     ? program.chapters
+         .slice(1)
+         .map((c) => '<i style="left:' + (100 * c.start) / program.time + '%"></i>')
+         .join('')
+     : '<i></i><i></i>'
+ }<input aria-label="Simulation time" type="range" min="0" max="${l.time}" value="0" step=".01"></div>
  <div class="buttons">${btn('Back 5 seconds', RotateCcw, 'back')}${btn('Pause', Pause, 'play', '', 19)}${btn('Forward 5 seconds', RotateCw, 'forward')}<span class="clock"></span>
  <div class="right"><button id="speed" title="Playback speed">1×</button>${btn('Loop lesson', Repeat, 'loop')}${btn('Lesson phases', ListTree, 'phases')}</div></div>
  </div></section>
@@ -393,13 +420,12 @@ function lab() {
  <div class="parts-body"><div class="ihead"><div><p>${l.what}</p></div></div>
  <div id="parts">${l.parts.map(([p, description], i) => `<button class="part" aria-expanded="false"><span class="partname"><small>${num(i + 1)}</small>${p}${icon(Plus, 15)}</span><span class="detail">${description}</span></button>`).join('')}</div>
  ${['layout', 'mask', 'scan', 'develop', 'etch', 'implant', 'contact'].includes(l.id) ? `<div class="example"><small>4× OPTICS EXERCISE</small><label>Mask line <select id="width">${[400, 600, 800].map((w) => `<option ${w === gate ? 'selected' : ''} value="${w}">${w} nm</option>`).join('')}</select></label><div id="demo"></div><p>Compare ideal widths. The core keeps its 600 nm mask target and 150 nm gate. Focus and dose affect real prints.</p></div>` : ''}
- ${l.id === 'load' ? `<div class="example shortcuts"><small>LITHOGRAPHY PATH</small><p>Follow a wafer with a prepared gate film through the linked track and scanner.</p>${!pathTour ? '<a class="follow" href="#litho/load">' + icon(Play, 13, true) + 'Play all five steps</a>' : ''}${['coat', 'scan', 'develop', 'etch'].map((id) => `<a href="#lab/${id}">${route.find((q) => q.id === id).title}${icon(ArrowRight, 15)}</a>`).join('')}</div>` : ''}
+ ${l.id === 'load' ? `<div class="example shortcuts"><small>LITHOGRAPHY PATH</small><p>Follow the wafer from cleaning through every mask to inspection.</p>${!pathTour ? '<a class="follow" href="#litho/load">' + icon(Play, 13, true) + 'Play all 20 masks</a>' : ''}${['clean', 'scan', 'inspect'].map((id) => `<a href="#lab/${id}">${route.find((q) => q.id === id).title}${icon(ArrowRight, 15)}</a>`).join('')}</div>` : ''}
  </div></details>${guide(l, next, last ? '#map' : '#' + mode + '/' + next.id)}<div class="ifoot"><a href="#books/${s}">${icon(BookOpen, 16)} Sector reading${icon(ArrowUpRight, 15)}</a><span>Teaching model · Dimensions exaggerated</span></div>
  </aside></div>
  </div>`
   const canvas = $('canvas'),
     ren = new Renderer(canvas),
-    view = $('.view'),
     range = $('.seek input'),
     parts = all('.part'),
     metric = $('.metric')
@@ -415,6 +441,10 @@ function lab() {
     old: -1,
     ...settings(l.id),
   })
+  const home = settings(l.id)
+  let movie,
+    scanner = false,
+    resumeFilm = 0
   const update = () => (d.dirty = true)
   const reset = () => {
     Object.assign(d, settings(l.id), { zoom: 1 })
@@ -426,20 +456,34 @@ function lab() {
   }
   const choose = (i) => {
     if (i) {
-      if (journeyUI.state.detail || journeyUI.state.cut) {
+      if (journeyUI.state.cut) {
         reset()
         journeyUI.reset()
       }
       journeyUI.parts()
     }
-    if (!d.focus) d.prevRepeat = repeat
+    if (!d.focus) {
+      d.prevRepeat = repeat
+      resumeFilm = d.t
+    }
     d.focus = d.focus === i ? 0 : i
     ;[d.lo, d.hi] = moments[l.id]?.[d.focus] || [0, 1]
+    if (program && l.id !== 'scan') $('.viewer').classList.toggle('part-loop', !!d.focus)
+    if (d.focus && program && l.id === 'scan') {
+      ;[d.lo, d.hi] = movie.focus(d.lo, d.hi)
+      reset()
+    }
     if (d.focus) {
       repeat = true
       d.t = d.lo
       d.playing = true
-    } else repeat = d.prevRepeat
+    } else {
+      repeat = d.prevRepeat
+      if (program && l.id !== 'scan') {
+        d.t = resumeFilm
+        movie.reset()
+      }
+    }
     parts.forEach((b, j) => {
       let active = j + 1 === d.focus
       b.setAttribute('aria-expanded', active)
@@ -467,6 +511,29 @@ function lab() {
     $('.lesson-link.active').onclick = () => dialog.close()
   }
   $('#phases').onclick = () => {
+    if (program) {
+      const choices =
+        program.chapters.length === 1 ? program.shots : program.chapters.map((ch) => ch.shots[0])
+      const single = program.chapters.length === 1
+      show(
+        single ? 'Tool sequence' : 'Mask passes',
+        choices
+          .map(
+            (shot, i) =>
+              `<button class="phasepick"><small>${clock(shot.start)}</small><span>${single ? shot.title : num(shot.pass.index + 1) + ' · ' + shot.pass.name}<p>${single ? shot.text : shot.pass.why}</p></span></button>`,
+          )
+          .join(''),
+      )
+      all('.phasepick').forEach(
+        (button, i) =>
+          (button.onclick = () => {
+            resume = false
+            movie.jump(choices[i])
+            dialog.close()
+          }),
+      )
+      return
+    }
     show(
       'Lesson phases',
       l.steps
@@ -495,21 +562,25 @@ function lab() {
     change()
   }
   $('#reset').onclick = () => {
+    movie?.reset()
     reset()
     journeyUI.reset()
   }
   $('#zin').onclick = () => zoom(d.zoom * 1.16)
   $('#zout').onclick = () => zoom(d.zoom / 1.16)
+  $('#full').title = 'Fullscreen · Esc or double-tap to leave'
   $('#full').onclick = () => {
-    const y = document.body.classList.toggle('big')
-    $('#full').innerHTML = icon(y ? Minimize : Maximize)
-    $('#full').title = y ? 'Exit expanded view' : 'Expand viewer'
-    $('#full').setAttribute('aria-label', $('#full').title)
+    if (!watching()) {
+      if (d.t >= d.hi) d.t = d.lo
+      d.playing = true
+      update()
+    }
+    playMovie()
   }
   const seek = (x) => {
     if (d.focus && (x < d.lo || x > d.hi)) choose(0)
     d.t = clamp(x)
-    if (x >= 1) d.playing = false
+    if (x >= 1 && !(isTour && !last && !d.focus && !repeat && d.playing)) d.playing = false
     update()
   }
   range.oninput = () => seek(+range.value / l.time)
@@ -528,8 +599,13 @@ function lab() {
     d.playing = !d.playing
     update()
   }
-  $('#back').onclick = () => seek(d.t - 5 / l.time)
-  $('#forward').onclick = () => seek(d.t + 5 / l.time)
+  const playbackTime = () => (program && d.focus && l.id !== 'scan' ? lesson.time : l.time)
+  $('#back').onclick = () => seek(d.t - 5 / playbackTime())
+  $('#forward').onclick = () => {
+    if (isTour && !last && !d.focus && d.t + 5 / l.time >= 1 && !repeat)
+      location.hash = mode + '/' + next.id
+    else seek(d.t + 5 / playbackTime())
+  }
   $('#loop').onclick = () => {
     repeat = !repeat
     update()
@@ -540,6 +616,7 @@ function lab() {
   }
   const journeyUI = mountJourney({
     l,
+    program,
     d,
     seek,
     reset,
@@ -549,6 +626,18 @@ function lab() {
     },
     signal: abort.signal,
   })
+  if (program) {
+    movie = mountFilm({
+      program,
+      root: $('.stage'),
+      seek,
+      clearFocus: () => {
+        if (d.focus) choose(0)
+      },
+      d,
+      reset,
+    })
+  }
   $('.equipment').ontoggle = () => {
     if (!$('.equipment').open && d.focus) choose(0)
   }
@@ -561,6 +650,7 @@ function lab() {
     return Math.hypot(a[0] - b[0], a[1] - b[1])
   }
   canvas.onpointerdown = (e) => {
+    if (watching()) return
     canvas.setPointerCapture(e.pointerId)
     pointers.set(e.pointerId, [e.clientX, e.clientY])
     moved = 0
@@ -586,7 +676,12 @@ function lab() {
   }
   canvas.onpointercancel = (e) => pointers.delete(e.pointerId)
   canvas.onpointerup = (e) => {
-    if (pointers.size === 1 && moved < 5) {
+    if (
+      !watching() &&
+      (!program || (scanner && l.id === 'scan') || (d.focus && l.id !== 'scan')) &&
+      pointers.size === 1 &&
+      moved < 5
+    ) {
       const r = canvas.getBoundingClientRect(),
         id = ren.pick(
           ((e.clientX - r.left) * canvas.width) / r.width,
@@ -604,12 +699,13 @@ function lab() {
   }
   canvas.onwheel = (e) => {
     e.preventDefault()
+    if (watching()) return
     zoom(d.zoom * Math.exp(-e.deltaY * 0.0013))
   }
   d.ro = new ResizeObserver(() => {
     let w = canvas.clientWidth,
       h = canvas.clientHeight,
-      k = Math.min(devicePixelRatio, 1.6, Math.sqrt(880000 / (w * h)))
+      k = Math.min(devicePixelRatio, 1.6, Math.sqrt((watching() ? 2100000 : 880000) / (w * h)))
     canvas.width = Math.round(w * k)
     canvas.height = Math.round(h * k)
     update()
@@ -620,7 +716,8 @@ function lab() {
     if (!d.last) d.last = now
     if ((d.playing || d.dirty) && canvas.width && canvas.height) {
       if (d.playing && !document.hidden && !dialog.open) {
-        d.t += (Math.min(0.18, (now - d.last) / 1000) * rate) / l.time
+        const seconds = playbackTime()
+        d.t += (Math.min(0.25, (now - d.last) / 1000) * rate) / seconds
         if (d.t >= d.hi) {
           if (repeat) d.t = d.lo + ((d.t - d.hi) % (d.hi - d.lo))
           else if (isTour && !last && !d.focus) {
@@ -633,27 +730,40 @@ function lab() {
         }
       }
       const t = d.t
-      const scale = (Math.min(canvas.width, canvas.height * 1.26) / d.size) * d.zoom
       journeyUI.paint(t)
       const state = journeyUI.state
-      const model = mechanism(l.id, t, 600, state)
+      const shot = movie && (!d.focus || l.id === 'scan') ? movie.draw(t) : null
+      scanner = !!shot?.scanner
+      const model = shot?.model || mechanism(l.id, t, 600, state)
+      const camera = shot?.camera || home
+      const pitch = shot
+        ? Math.max(-0.48, Math.min(1.56, camera.pitch + d.pitch - home.pitch))
+        : d.pitch
+      const yaw = shot ? camera.yaw + d.yaw - home.yaw : d.yaw
+      const scale =
+        (Math.min(canvas.width, canvas.height * 1.26) / (shot ? camera.size : d.size)) * d.zoom
       ren.draw(model, {
-        yaw: d.yaw,
-        pitch: d.pitch,
+        yaw,
+        pitch,
         scale,
-        center: d.center,
+        center: shot ? camera.center : d.center,
         focus: d.focus,
       })
       const ph = Math.min(2, Math.floor(t * 3))
-      if (ph !== d.old || d.dirty) {
+      if (!shot && (ph !== d.old || d.dirty)) {
+        $('.vtitle small').textContent =
+          (isTour ? 'GUIDED TOUR' : 'SECTOR ' + num(s + 1)) + ' / ' + sectors[s][0].toUpperCase()
+        $('.vtitle h1').textContent = l.title
         $('#phase').innerHTML = `<small>0${ph + 1} / 03</small> ${l.steps[ph][0]}`
         $('#narrative').textContent = l.steps[ph][1]
+        $('.film-title').textContent = l.title + '   ·   ' + l.steps[ph][0]
         d.old = ph
       }
       $('#played').style.width = t * 100 + '%'
       $('#span').style.cssText = 'left:' + d.lo * 100 + '%;width:' + (d.hi - d.lo) * 100 + '%'
       range.value = t * l.time
-      const time = clock(t * l.time) + ' / ' + clock(l.time)
+      const viewingSeconds = playbackTime()
+      const time = clock(t * viewingSeconds) + ' / ' + clock(viewingSeconds)
       if ($('.clock').textContent !== time) $('.clock').textContent = time
       if (d.dirty || d.shown !== d.playing) {
         let play = $('#play')
@@ -683,7 +793,7 @@ function lab() {
             : match
               ? '18 MOS · Connectivity match'
               : 'Check connections'
-      if (l.id === 'mask') label = layerNames[state.maskLayer] + ' · 4× design target'
+      if (l.id === 'mask') label = maskSet[state.maskLayer].name + ' · 4× design target'
       if (l.id === 'bond') {
         const k = [4, 0, 1, 2, 3, 5][Math.min(5, Math.floor(6 * t))]
         label = 'D19 · ' + pins[k] + ' → lead ' + (k + 1)
@@ -711,13 +821,7 @@ function lab() {
         let { total, passed } = bins(t)
         label = `${dieId(state.site)} · ${passed}/${total} pass · ${total ? ((100 * passed) / total).toFixed(1) : '—'}% yield`
       }
-      if (l.id === 'scan') {
-        const { live } = exposure(t)
-        label =
-          '193 nm · ' +
-          (live ? 'Exposing' : t < 1 / 3 ? 'Aligning' : 'Light off') +
-          ' · 150 nm gates'
-      }
+      if (shot) label = shot.label
       if (d.focus) label = '●  ' + l.parts[d.focus - 1][0]
       if (metric.textContent !== label) metric.textContent = label
       d.dirty = false
@@ -730,11 +834,10 @@ function lab() {
 document.addEventListener('keydown', (e) => {
   if (dialog.open || !current || e.target.matches('select')) return
   if (e.key === 'Escape') {
-    if (document.body.classList.contains('big')) $('#full').click()
-    else if (current.focus) all('.part')[current.focus - 1].click()
+    if (current.focus) all('.part')[current.focus - 1].click()
     else location.hash = 'map'
   }
-  if (e.code === 'Space' && !e.target.matches('button:not(#play),a')) {
+  if (e.code === 'Space' && (watching() || !e.target.matches('button:not(#play),a,summary'))) {
     e.preventDefault()
     $('#play').click()
   }

@@ -7,8 +7,11 @@
   ]);
   function redirectLegacy() {
     const {hash,pathname,search} = window.location;
-    const target = hash.startsWith('#atlas-') && !pathname.endsWith('/atlas.html')
-      ? 'atlas.html' : founderAnchors.has(hash) ? 'founder.html' : null;
+    const home = pathname.endsWith('/') || pathname.endsWith('/index.html');
+    const tour = /^#(tour-|visit-|expedition$|award-title$)/.test(hash);
+    const target = hash.startsWith('#atlas-') && !home ? './'
+      : tour && !pathname.endsWith('/tour.html') ? 'tour.html'
+      : founderAnchors.has(hash) ? 'founder.html' : null;
     if (!target) return;
     const next = new URL(target, window.location.href);
     next.search = search;

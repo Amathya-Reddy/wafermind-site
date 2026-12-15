@@ -27,9 +27,9 @@ export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPla
     asking=active;
     stage.classList.toggle('choosing',active);
     $('view-badge').hidden=!active||!award;
-    $('orbit-kicker').textContent=active?(award?'Silicon Pathfinder earned':'Wafermind Atlas'):original[0];
+    $('orbit-kicker').textContent=active?(award?'Silicon Pathfinder earned':'Wafermind 3D tour'):original[0];
     $('orbit-title').textContent=active?'What would you like to study next?':original[1];
-    $('orbit-copy').textContent=active?'Choose a branch on the globe or browse the full Atlas list.':original[2];
+    $('orbit-copy').textContent=active?'Choose a stop on the globe or browse the full tour.':original[2];
     $('depart').firstChild.textContent=active?'Explore branch ':'Explore in 3D ';
   }
   const stops=coordinates(locations);
@@ -91,8 +91,8 @@ export function createFlight({locations,audio,reduced,onSelect,clearRoute,canPla
     $('destination').textContent=loc.name;
     $('counter').textContent=pad(i+1)+' / '+pad(locations.length);
     $('flight-destination').textContent=loc.name;
-    $('flight-phase').textContent=$('arrival-sector').textContent='Atlas branch '+pad(i+1)+' / '+pad(locations.length);
-    $('open-branch').href='atlas.html#atlas-'+loc.branchId;
+    $('flight-phase').textContent=$('arrival-sector').textContent='Tour stop '+pad(i+1)+' / '+pad(locations.length);
+    $('open-branch').href='./#atlas-'+loc.branchId;
     $('arrival-name').textContent=loc.name;
     $('summary').textContent=loc.summary;
     buttonList.forEach((button,j)=>{

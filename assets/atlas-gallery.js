@@ -125,8 +125,8 @@ export function setupGallery(select){
     const loc=locations[i];
     $('gallery-title').textContent=loc.name;
     $('gallery-desc').textContent=loc.gallery;
-    $('visit-stop').href='./#visit-'+loc.id;
-    $('visit-stop').setAttribute('aria-label','Explore '+loc.name+' on the homepage');
+    $('visit-stop').href='tour.html#visit-'+loc.id;
+    $('visit-stop').setAttribute('aria-label','Explore '+loc.name+' on the 3D tour');
     $('inspect-stop').textContent='Inspect '+loc.name+' ↑';
     $('gallery-count').textContent=String(i+1).padStart(2,'0')+' / '+locations.length;
     buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));

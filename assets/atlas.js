@@ -1,5 +1,5 @@
-import {setupGallery} from './atlas-gallery.js?v=atlas1';
-import { atlas } from './atlas-data.js?v=2';
+import {setupGallery} from './atlas-gallery.js?v=domains1';
+import { tree as atlas, resolve } from './knowledge/catalog.js';
 
 const $ = id => document.getElementById(id);
 const svgNS = 'http://www.w3.org/2000/svg';
@@ -16,7 +16,11 @@ function index(node, parent = null, color = -1, depth = 0) {
   return item;
 }
 const root = index(atlas);
-const gallery=setupGallery(id=>select(records.get(id)));
+// Several domains have two models. Select the corresponding subdomain
+// when browsing those models and keep the detail page's original model.
+const modelTargets = { equipment:'measurement-tooling', reliability:'qualification-frameworks', industry:'business-models' };
+const findRecord = id => records.get(modelTargets[id] || resolve(id)?.id);
+const gallery=setupGallery(id=>select(findRecord(id)));
 let selected = root, listMode = false;
 let yaw = 0, tilt = 0, goalYaw = 0, goalTilt = 0, frame = 0, gesture;
 let model = null, flight = null, motionFrame = 0;
@@ -96,13 +100,12 @@ function connect(m,a,b,color,weight,bright=true) {
   if(weight>=3)els.push(svg('path',{class:'tree-path light-dash',stroke:'#e7fcff','stroke-width':1.35,opacity:.65}));
   m.svg.append(...els);m.paths.push({points,els,weights:els.map(el=>Number(el.getAttribute('stroke-width')))});
 }
-const compactNames={materials:'Materials',devices:'Devices',equipment:'Equipment',packaging:'Packaging',reliability:'Reliability',applications:'Applications',industry:'Supply Chain'};
 function point(m,item,p,kind) {
   const el=make('button',`map-node is-${kind}`);
   colorNode(el,item);
   el.type='button';el.dataset.node=item.id;
   if(kind==='overview'){const k=make('i','',format(root.children.indexOf(item)+1));k.setAttribute('aria-hidden','true');el.append(k);}
-  const display=kind==='overview' && map.classList.contains('is-narrow')?compactNames[item.id]:null;
+  const display=kind==='overview'?item.short:null;
   if (display) el.setAttribute('aria-label',item.name);
   el.append(document.createTextNode(display||item.name));
   if(item===selected)el.setAttribute('aria-current','true');
@@ -133,10 +136,10 @@ function createModel(){
   connect(m,[0,505,-9],base,'#62fce3',3.5);
   connect(m,base,trunk,'#62fce3',6);
   if(selected===root) {
-    const cols=small?3:6, rows=Math.ceil(root.children.length/cols);
+    const cols=small?2:4, rows=Math.ceil(root.children.length/cols);
     root.children.forEach((item,i)=>{
       const row=Math.floor(i/cols),col=i%cols,n=Math.min(cols,root.children.length-row*cols);
-      const gap=small?269:145;
+      const gap=small?390:205;
       const lane=col-(n-1)/2;
       const p=[lane*gap,small?73+row*83+col%2*10:122+row*104+col%2*22,(-1)**col*(25+row*9)];
       const split=[lane*gap*.21,309+row*6,(-1)**i*(63+row*12)];
@@ -305,7 +308,9 @@ function renderOutline(){
 }
 function renderDetails(){
   const nav=$('trail'), kids=$('children');
-  gallery.display(chain(selected));
+  gallery.display([root, {id:selected.model || 'materials'}]);
+  $('read-topic').href=selected===root?'./':'./#atlas-'+selected.id;
+  $('read-topic').textContent=selected===root?'Domain wheel →':'Read in Semiconductor Pie →';
   nav.replaceChildren(); kids.replaceChildren();
   colorNode(details,selected); details.dataset.root=String(selected===root);
   $('node-kind').textContent=selected.depth===0?'ROOT NODE':selected.depth===1?'BRANCH':selected.children.length?'SUB-BRANCH':'DETAIL';
@@ -326,7 +331,7 @@ function renderDetails(){
 }
 function fromHash(){
   const value=location.hash.slice(1);
-  return value.startsWith('atlas-')?records.get(value.slice(6))||root:root;
+  return value.startsWith('atlas-')?findRecord(value.slice(6))||root:root;
 }
 function select(next, focus=false, historyMode='push'){
   if($('topic-search').value) { $('topic-search').value=''; renderSearch(); }

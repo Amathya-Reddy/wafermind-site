@@ -7,7 +7,7 @@ const tour=createTourSync();
 const inbox=createInbox(tour);
 const params=new URLSearchParams(location.search);
 const stop=params.get('stop');
-const tourHref=locations.some(l=>l.id===stop) ? './#tour-'+stop : './';
+const tourHref=locations.some(l=>l.id===stop) ? 'tour.html#tour-'+stop : 'tour.html';
 let owner, lastShip;
 let wantsTour=params.get('next')==='tour';
 let busy=false, googlePending=false, feedback='', notice='', signup=false, nextResend=0, cooldown=0;

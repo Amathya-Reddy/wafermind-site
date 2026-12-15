@@ -1,7 +1,7 @@
 import {defaultShip} from './semtoura-profile.mjs';
 import { locations } from './cemtoura-data.js?v=atlas1';
 import { createTourAudio } from './cemtoura-audio.js?v=cinematic1';
-import { createFlight } from './semtoura-flight.js?v=atlas1';
+import { createFlight } from './semtoura-flight.js?v=pie1';
 import { playBadgeConvergence } from './semtoura-badge.js';
 import { createTourSync } from './semtoura-sync.js?v=google1';
 
@@ -53,7 +53,7 @@ function renderProgress() {
   $('award-title').closest('.award').dataset.earned=String(finished);
   const account = tour.status();
   $('tour-sync-label').textContent=({synced:'Progress synced',syncing:'Syncing progress…',offline:'Offline • progress on this device',error:'Sync needs attention'}[account.phase]||'Account progress');
-  $('award-copy').textContent=finished?`You completed all ${max} Atlas branches and ${allLessons} guided lessons.`:isAdmin()?'Preview this badge or try any checkpoint. Your progress shows the branches you have completed.':'Complete all 11 branches to earn this badge. '+(account.phase==='synced'?'Your progress is saved to your account.':account.persistent?'Your progress will sync when connected.':'This browser cannot save progress locally.');
+  $('award-copy').textContent=finished?`You completed all ${max} tour stops and ${allLessons} guided lessons.`:isAdmin()?'Preview this badge or try any checkpoint. Your progress shows the branches you have completed.':'Complete all 11 branches to earn this badge. '+(account.phase==='synced'?'Your progress is saved to your account.':account.persistent?'Your progress will sync when connected.':'This browser cannot save progress locally.');
   const badge=$('award-download');
   const preview=isAdmin()&&!finished;
   badge.hidden=!finished&&!isAdmin();
@@ -80,7 +80,7 @@ function showDossier({opening=null,focus=false}={}) {
   const dossier=$('dossier');
   dossier.style.setProperty('--accent',l.color);
   $('station-index').textContent=pad(picked+1);
-  $('station-sector').textContent='Atlas branch';
+  $('station-sector').textContent='Tour stop';
   $('station-state').textContent=flagged==='clear'?'CLEARED':'OPEN';
   $('station-title').textContent=l.name;
   $('station-brief').textContent=l.brief;
@@ -111,7 +111,7 @@ function showDossier({opening=null,focus=false}={}) {
         next?.focus({preventScroll:true});
       }
     });
-    actions.append(record,link('Explore in atlas ↗','atlas.html#atlas-'+lesson.atlasId));
+    actions.append(record,link('Open topic ↗','./#atlas-'+lesson.atlasId));
     if(/^https:\/\//.test(lesson.source))actions.append(link('Source ↗',lesson.source,true));
     inner.append(actions);d.append(head,inner);outline.append(d);
   });

@@ -42,7 +42,7 @@ body.wafer-reference{background:radial-gradient(ellipse 74% 660px at 72% 18%,#12
 #gallery-count{font:500 12px ui-monospace,monospace;margin-left:9px;white-space:nowrap;color:#bde4f0}
 #lab-strip{flex:1;gap:6px}
 #lab-strip button{flex:1;height:44px;background:none;border:none;border-radius:0;display:block;position:relative}
-#lab-strip button:before{content:'';display:block;height:3px;background:#31475c}
+#lab-strip button:before{content:'';display:block;width:100%;height:3px;background:#31475c}
 #lab-strip button:is(:hover,[aria-pressed=true]):before{background:#92faec;box-shadow:0 0 9px #70ece777}
 #inspect-stop{font-size:.85rem;font-weight:560;color:var(--aqua);margin:0 0 12px;align-self:flex-start}
 #inspect-stop:hover{text-decoration:underline}

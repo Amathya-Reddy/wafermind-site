@@ -76,7 +76,7 @@ test('renaming updates the current account and never writes a name as a lesson',
   assert.deepEqual(tour.progress.state().lessons,{});
 });
 
-test('the homepage and Atlas have identical branch names, IDs and order',()=>{
+test('the 3D tour matches the original exhibit names, IDs and order',()=>{
   assert.deepEqual(locations.map(l=>[l.branchId,l.name]),atlas.children.map(b=>[b.id,b.name]));
   assert.equal(new Set(locations.map(l=>l.id)).size,locations.length);
   for(const loc of locations)assert.ok(loc.summary && loc.gallery && loc.lessons.length);

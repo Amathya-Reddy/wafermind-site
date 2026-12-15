@@ -1,4 +1,4 @@
-/* Keep the four destinations reachable at narrow phone widths. */
+/* Keep the five destinations reachable at narrow phone widths. */
 @media (max-width: 420px) {
   .wafer-reference .mast-inner {
     gap: 6px;
@@ -47,4 +47,21 @@
   .account-page .site-head .account-link {
     grid-area: 1 / 2;
   }
+}
+
+@media(max-width:740px){
+  .vista .mast nav{gap:clamp(12px,3vw,20px)}
+  .wafer-reference .mast nav a,.account-page .site-head nav a{padding-inline:6px}
+}
+@media(max-width:520px){
+  body:has(#lab-tools) header>.brand,.wafer-reference .mast .brand{font-size:0;gap:0}
+  body:has(#lab-tools) header>nav{gap:clamp(9px,3vw,15px)}
+  .wafer-reference .mast nav{gap:1px}
+  .wafer-reference .mast nav a{font-size:12px;padding-inline:5px}
+  .account-page .site-head .top nav{gap:3px}
+  .account-page .site-head .top nav a{padding-inline:6px}
+}
+@media(max-width:365px){
+  .vista .mast nav{gap:11px}
+  .wafer-reference .mast nav a{padding-inline:3px}
 }

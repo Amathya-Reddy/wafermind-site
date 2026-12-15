@@ -1,0 +1,403 @@
+import {$,esc,bytes,icon,modal,highlight,waveform,layout} from './views.js?v=1'
+import {example} from './example.js?v=1'
+import {firebaseConfig} from '../semtoura-firebase-config.js'
+const api='https://wafermind-api.whitecoast-4c11959e.eastasia.azurecontainerapps.io'
+const stages=[
+ ['validate','RTL validation','Icarus + Verilator','Elaborate the top module and look for syntax, width, driver and unused signal issues.'],
+ ['simulate','Simulation','Icarus Verilog','Run the testbench against the RTL. Inspect the VCD and assertions. A finished run alone does not prove correctness.'],
+ ['synth','Logic synthesis','Yosys + ABC','Map behavior to library cells. The netlist describes gates and connections. Area is still an estimate.'],
+ ['floorplan','Floorplanning','OpenROAD','Set the die and core boundaries, rows, pins and power grid for the selected process.'],
+ ['place','Placement','OpenROAD','Position and legalize cells, optimize connections and inspect congestion and timing.'],
+ ['cts','Clock tree','TritonCTS','Distribute the clock through buffers and inspect skew and insertion latency.'],
+ ['route','Routing','OpenROAD','Connect cells on metal layers, repair routing violations and check antenna effects.'],
+ ['timing','Timing analysis','OpenSTA','Inspect extracted setup and hold paths using the selected clock. This analysis does not establish signoff.'],
+ ['verify','Physical verification','KLayout','Prepare the stream for design-rule and connectivity checks. Read each check independently.'],
+ ['gds','Final GDSII','KLayout','Reopen the merged GDSII and check its top cell. A readable stream may still have design violations.']
+]
+const keys=stages.map(s=>s[0]),label=k=>stages[keys.indexOf(k)]?.[1]||k
+const date=x=>new Date(x).toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})
+const $all=s=>Array.from(document.querySelectorAll(s))
+const active=s=>s&&!['failed','completed','cancelled'].includes(s.status)
+const options=stages.map(([k,n])=>'<option value="'+k+'">'+n+'</option>').join('')
+const close=()=>$('modal').close()
+const uuid=()=>crypto.randomUUID()
+const guestKey='wm-build-session-v1'
+let guest=localStorage.getItem(guestKey)
+if(!guest){guest=uuid().replaceAll('-','')+uuid().replaceAll('-','');localStorage.setItem(guestKey,guest)}
+let user=null,scope='guest',projects=[],p,file,state,view='log',selected,raw=false,stream,allEvents=[],artifactStage='',generation=0,editTimer
+const local=()=> 'wm-build-drafts-v1:'+scope
+const notice=msg=>{$('notice').textContent=msg||'';$('notice').hidden=!msg}
+const handle=fn=>async (...args)=>{try{await fn(...args)}catch(e){notice(e.message);if($('modal').open){const el=document.createElement('p');el.className='error';el.textContent=e.message;$('modalbody').append(el)}}}
+const button=(id,fn)=>$(id).onclick=handle(fn)
+async function call(path,body,mode='json',signal){
+ const actor=user
+ const token=actor?'Bearer '+await actor.getIdToken():'Guest '+guest
+ if(actor!==user)throw Error('Account changed. Retry the action.')
+ const r=await fetch(api+path,{method:body===undefined?'GET':'POST',body:body===undefined?undefined:JSON.stringify(body),headers:{Authorization:token,...(body===undefined?{}:{'Content-Type':'application/json'})},signal})
+ if(actor!==user)throw Error('Account changed.')
+ if(!r.ok)throw Error((await r.json().catch(()=>null))?.error||'The service is unavailable. Please retry.')
+ return mode==='stream'?r:mode==='blob'?r.blob():r.json()
+}
+function save(){
+ try{localStorage.setItem(local(),JSON.stringify({projects,current:p.project}));$('saved').textContent='Saved in this browser'}
+ catch{$('saved').textContent='Draft storage full';notice('Browser storage is full. Download your sources before leaving.')}
+}
+function loadDrafts(){
+ let saved
+ try{saved=JSON.parse(localStorage.getItem(local()))}catch{}
+ projects=saved?.projects?.length?saved.projects:[{...structuredClone(example),project:uuid()}]
+ choose(projects.find(x=>x.project===saved?.current)||projects[0])
+}
+function choose(item){
+ generation++;stream?.abort();clearTimeout(editTimer);p=item;state=null;allEvents=[];artifactStage='';selected=p.target;file=p.files[0]
+ $('title').textContent=p.name
+ for(const key of ['platform','bench','clock','period','top','target'])$(key).value=p[key]
+ notice('');save();renderFiles();showFile(file);flow();switchView('log')
+ if(p.last)watch(p.last)
+}
+function modules(){
+ return p.files.flatMap(f=>[...f.text.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g,'').matchAll(/\bmodule\s+([a-zA-Z_]\w*)/g)].map(m=>({name:m[1],kind:f.kind})))
+}
+function detect(force=false){
+ const all=modules()
+ $('modules').innerHTML=all.map(m=>'<option value="'+esc(m.name)+'"></option>').join('')
+ for(const [key,kind] of [['top','rtl'],['bench','tb']]){
+  const names=all.filter(m=>m.kind===kind).map(m=>m.name)
+  if(!force&&names.includes(p[key]))continue
+  const src=p.files.filter(f=>f.kind===kind).map(f=>f.text).join('\n')
+  const candidates=names.filter(n=>!new RegExp('\\b'+n+'\\s+(?:#\\s*\\([^;]*?\\)\\s*)?\\w+\\s*\\(').test(src))
+  if(candidates.length===1||!names.length){$(key).value=p[key]=candidates[0]||''}
+ }
+}
+function renderFiles(){
+ const groups=['rtl','tb'].map(k=>{
+  const rows=p.files.map((f,i)=>f.kind===k?'<div class="file '+k+(f===file?' active':'')+'"><button data-file="'+i+'">'+icon(k==='tb'?'wave':'code')+'<span>'+esc(f.name)+'</span></button><button class="bare" data-opt="'+i+'" aria-label="Options for '+esc(f.name)+'">'+icon('more')+'</button></div>':'').join('')
+  return rows?'<div class="group">'+(k==='rtl'?'RTL sources':'Testbenches')+'</div>'+rows:''
+ })
+ $('files').innerHTML=groups.join('')
+ $('tabs').innerHTML=p.files.map((f,i)=>'<button data-file="'+i+'" aria-pressed="'+(f===file)+'">'+icon(f.kind==='tb'?'wave':'code')+esc(f.name)+'</button>').join('')
+ $all('[data-file]').forEach(b=>b.onclick=()=>showFile(p.files[+b.dataset.file]))
+ $all('[data-opt]').forEach(b=>b.onclick=()=>editFile(p.files[+b.dataset.opt]))
+ const has=p.files.some(f=>f.kind==='tb');$('benchLabel').hidden=!has;$('testgen').hidden=has
+}
+function showFile(f){
+ file=f;renderFiles();$('editor').value=f.text;$('editor').setSelectionRange(0,0);$('editor').scrollTop=0;$('editor').scrollLeft=0
+ $('language').textContent=(f.name.endsWith('.sv')?'SystemVerilog':'Verilog')+'  ·  '+(f.kind==='tb'?'Testbench':'RTL')
+ $('modules').innerHTML=modules().map(m=>'<option value="'+esc(m.name)+'"></option>').join('')
+ styleCode()
+}
+function styleCode(){
+ const s=$('editor').value
+ $('numbers').textContent=Array.from({length:s.split('\n').length},(_,i)=>i+1).join('\n')+'\n'
+ $('highlight').innerHTML=highlight(s);syncScroll();cursor()
+}
+function syncScroll(){
+ $('numbers').scrollTop=$('highlight').scrollTop=$('editor').scrollTop
+ $('highlight').scrollLeft=$('editor').scrollLeft
+}
+function cursor(){
+ const a=$('editor').value.slice(0,$('editor').selectionStart).split('\n')
+ $('cursor').textContent='Ln '+a.length+'   Col '+(a.at(-1).length+1)
+}
+function checkName(n,old){
+ if(!/^[a-zA-Z_][\w.-]{0,70}\.s?v$/.test(n)||n.includes('..')||p.files.some(f=>f!==old&&f.name.toLowerCase()===n.toLowerCase()))throw Error('Choose a unique .v or .sv filename without spaces or paths.')
+}
+function dirty(){
+ if(state)p.changed=true
+ $('saved').textContent=p.changed?'Edited since run':'Saved in this browser'
+ save();if(p.changed)$('saved').textContent='Edited since run'
+}
+function editFile(old,generated){
+ modal(old?'File options':generated?'Generate testbench':'New file','<label>Filename<input id="filename" value="'+esc(old?.name||generated?.name||'module.v')+'"></label><label>Role<select id="role"><option value="rtl">RTL source</option><option value="tb">Testbench</option></select></label>'+(generated?'<p>This starter toggles the chosen clock. Add connections and assertions for your design. It cannot establish correctness.</p>':'')+'<div class="row"><button class="primary" id="apply">Save file</button>'+(old?'<button id="remove" class="danger">Remove file</button><button id="single">Download</button>':'')+'</div>')
+ $('role').value=old?.kind||generated?.kind||'rtl'
+ button('apply',()=>{
+  const name=$('filename').value.trim();checkName(name,old)
+  const f=old||{text:generated?.text||''}
+  if(!old&&p.files.length>=16)throw Error('The project already contains 16 files.')
+  Object.assign(f,{name,kind:$('role').value});if(!old)p.files.push(f)
+  close();showFile(f);detect();dirty();flow()
+ })
+ if(old){
+  button('remove',()=>{if(p.files.length===1)throw Error('Keep at least one file.');if(!confirm('Remove '+old.name+' from this draft?'))return
+   p.files=p.files.filter(f=>f!==old);close();showFile(old===file?p.files[0]:file);detect();dirty();flow()})
+  button('single',()=>download(new Blob([old.text]),old.name))
+ }
+}
+function nameProject(existing){
+ modal(existing?'Rename project':'New project','<label>Project name<input id="projectname" maxlength="64" value="'+esc(existing?p.name:'My design')+'"></label>'+(!existing?'<label>Starting point<select id="starter"><option value="empty">Blank module</option><option value="counter">8-bit counter with testbench</option></select></label>':'')+'<button class="primary" id="create">'+(existing?'Save name':'Create project')+'</button>')
+ button('create',()=>{
+  const name=$('projectname').value.trim()
+  if(!/^[\w .()-]{1,64}$/.test(name))throw Error('Use letters, numbers, spaces, parentheses, hyphens or underscores.')
+  if(existing){p.name=name;$('title').textContent=name;save();close();return}
+  const item={...structuredClone(example),name,project:uuid()}
+  if($('starter').value==='empty')Object.assign(item,{top:'top',bench:'',target:'validate',files:[{kind:'rtl',name:'top.v',text:'module top (input wire clk);\n\nendmodule\n'}]})
+  projects.push(item);close();choose(item)
+ })
+}
+button('projects',()=>{
+ modal('Projects','<p>Drafts saved in this browser</p>'+projects.map((x,i)=>'<button class="choice" data-project="'+i+'">'+esc(x.name)+'<span>'+x.files.length+' files</span></button>').join('')+'<div class="row"><button id="create" class="primary">New project</button><button id="rename2">Rename current</button></div>')
+ $all('[data-project]').forEach(b=>b.onclick=()=>{close();choose(projects[b.dataset.project])})
+ button('create',()=>nameProject(false));button('rename2',()=>nameProject(true))
+})
+button('rename',()=>nameProject(true));button('newfile',()=>editFile());button('upload',()=>$('picker').click())
+$('picker').onchange=handle(async()=>{
+ const picked=[...$('picker').files];$('picker').value=''
+ if(picked.length+p.files.length>16)throw Error('Up to 16 files per project.')
+ const next=[]
+ for(const item of picked){
+  checkName(item.name)
+  if(item.size>262144||next.some(f=>f.name.toLowerCase()===item.name.toLowerCase()))throw Error('Duplicate filename or file too large.')
+  const text=await item.text()
+  next.push({name:item.name,text,kind:/(_tb|^tb[_.]|testbench)/i.test(item.name)||/\$(finish|dumpvars)\b/.test(text)?'tb':'rtl'})
+ }
+ if(next.length){
+  if(p.files.length===1&&p.files[0].text==='module top (input wire clk);\n\nendmodule\n'&&next.some(f=>f.kind==='rtl'))p.files=[]
+  p.files.push(...next);showFile(next[0]);detect(true);dirty();flow();notice('')
+ }
+})
+button('testgen',()=>{
+ const top=p.top,clk=p.clock
+ if(!/^[A-Za-z_]\w*$/.test(top)||!/^[A-Za-z_]\w*$/.test(clk))throw Error('Set the top module and clock port first.')
+ const t=top+'_tb',half=Number(p.period)/2
+ editFile(null,{name:t+'.v',kind:'tb',text:String.fromCharCode(96)+'timescale 1ns/1ps\nmodule '+t+';\n  reg '+clk+' = 0;\n  always #'+half+' '+clk+' = ~'+clk+';\n  '+top+' dut (.'+clk+'('+clk+'));\n  // Connect other ports and add self-checking assertions.\n  initial begin\n    repeat (20) @(posedge '+clk+');\n    $finish;\n  end\nendmodule\n'})
+})
+$('editor').oninput=()=>{file.text=$('editor').value;styleCode();clearTimeout(editTimer);editTimer=setTimeout(()=>{detect();dirty()},220)}
+$('editor').onscroll=syncScroll
+document.addEventListener('selectionchange',cursor)
+$('editor').onkeydown=e=>{if(e.key==='Tab'&&!e.shiftKey){e.preventDefault();document.execCommand('insertText',false,'  ')}}
+button('expand',()=>document.querySelector('.editorpanel').classList.toggle('expanded'))
+document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelector('.editorpanel').classList.remove('expanded')})
+window.addEventListener('pagehide',()=>{if(p)save()})
+$('target').innerHTML=options;$('stagefilter').innerHTML='<option value="">All stages</option>'+options
+for(const key of ['platform','top','bench','clock','period','target'])$(key).onchange=()=>{
+ p[key]=key==='period'?Number($(key).value):$(key).value.trim()
+ if(key==='target'||key==='platform')selected=p.target
+ dirty();flow();render()
+}
+
+
+function flow(){
+ const through=keys.indexOf(p.target),plan=state?.plan||keys.slice(0,through+1).filter(k=>k!=='simulate'||p.files.some(f=>f.kind==='tb'))
+ const pending=!!active(state)
+ $('run').hidden=pending;$('stop').hidden=!pending;$('stop').disabled=state?.status==='stopping'
+ $('download').disabled=!state?.artifacts?.length||pending
+ $('saveLog').disabled=$('download').disabled
+ $('progress').textContent=state?state.status==='completed'?(Object.values(state.stages||{}).some(s=>s.status==='warning')?'Warnings':'Complete'):state.status:'Ready'
+ const progress=document.querySelector('progress')
+ progress.hidden=!state;progress.max=plan.length||1;progress.value=Object.values(state?.stages||{}).filter(s=>['completed','warning'].includes(s.status)).length
+ $('steps').innerHTML=stages.map(([key,title],i)=>{
+  const status=state?.stages?.[key]?.status||(!plan.includes(key)?'skipped':pending?'waiting':'not started')
+  const glyph=status==='completed'?icon('check'):status==='warning'?'!':status==='failed'?icon('x'):String(i+1).padStart(2,'0')
+  return '<button class="step '+(plan.includes(key)?'planned ':'')+(key===selected?'current ':'')+(p.target===key?'targeted ':'')+(state?status:'')+'" data-step="'+key+'" title="'+esc(title+' · '+status)+'" aria-label="'+esc(title+' · '+status)+'"><span class="node">'+glyph+'</span>'+title+'</button>'
+ }).join('')
+ $all('[data-step]').forEach(b=>b.onclick=()=>{
+   selected=b.dataset.step;flow()
+   if(state){$('stagefilter').value=selected;switchView('log')}
+ })
+ const [k,name,tool,desc]=stages[keys.indexOf(selected)]||stages[0],item=state?.stages?.[k]
+ const limited=k==='verify'&&p.platform!=='sky130hd'
+ $('stageinfo').innerHTML='<h3>'+tool+(item?' · '+esc(item.status):'')+'</h3>'+desc+(limited?'<p class="warning">'+(p.platform==='gf180'?'DRC and LVS are unsupported. Static IR drop is skipped.':'No LVS deck. This kit is predictive.')+'</p>':'')+(!state&&p.target!==k?'<button class="link" id="until">Run through this stage</button>':item?'<button class="link" id="stageDetails">Inspect stage →</button>':'')
+ if(item?.checks)$('stageinfo').insertAdjacentHTML('beforeend',Object.entries(item.checks).map(([k,v])=>'<div class="'+(v.startsWith('passed')?'':'warning')+'">'+esc(k.toUpperCase())+' · '+esc(v)+'</div>').join(''))
+ if(k==='gds'&&state?.status==='completed'&&state.target==='gds'){
+  const gds=state.artifacts.find(a=>a.path.endsWith('/6_final.gds'))
+  if(gds){$('stageinfo').insertAdjacentHTML('beforeend','<button id="getGds" class="link">'+icon('download')+'Download GDSII</button>')
+   button('getGds',async()=>download(await getFile(gds.path),p.top+'.gds'))}
+ }
+ if($('until'))button('until',()=>{p.target=$('target').value=k;dirty();flow()})
+ if($('stageDetails'))button('stageDetails',()=>stageDetail(k))
+}
+function stageDetail(k){
+ const item=state.stages[k],i=state.plan.indexOf(k),assets=state.artifacts||[]
+ const sources=assets.filter(a=>a.path.startsWith('source/')||a.stage===state.plan[i-1]&&/\.(odb|def|sdc|v|spef|gds)$/.test(a.path))
+ const outputs=assets.filter(a=>a.stage===k)
+ modal(label(k),'<h3>'+esc(item.tool)+' · '+esc(item.status)+'</h3><p>'+stages[keys.indexOf(k)][3]+'</p><p>'+esc(item.start?date(item.start):'')+' → '+esc(item.end?date(item.end):'Running')+' · '+esc(item.seconds??'–')+' s · '+esc(item.cpuSeconds??'–')+' CPU s · '+esc(item.warnings)+' warnings · '+esc(item.errors)+' errors</p>'+
+ (item.reusedFrom?'<p>Reused compatible run '+esc(item.reusedFrom.slice(0,8))+'</p>':'')+
+ '<details><summary>Inputs and prior results</summary><pre class="preview">'+esc(sources.map(a=>a.path).join('\n'))+'</pre></details><details open><summary>Stage files ('+outputs.length+')</summary>'+outputs.map(a=>row(a)).join('')+'</details><div class="row"><button id="stageLog">Open filtered logs</button></div>',true)
+ bindFiles();button('stageLog',()=>{close();$('stagefilter').value=k;switchView('log')})
+}
+function switchView(k){
+ view=k;$all('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===view));render()
+}
+$all('[data-view]').forEach(b=>b.onclick=()=>switchView(b.dataset.view))
+function empty(heading,text,key='terminal'){
+ return '<div class="empty">'+icon(key)+'<div><strong>'+esc(heading)+'</strong>'+esc(text)+'</div></div>'
+}
+function render(){
+ const box=$('results'),files=state?.artifacts||[],finished=state&&!active(state)
+ $('filters').hidden=!state||view!=='log';$('count').textContent=files.length||''
+ if(!state){
+  box.innerHTML=view==='log'?empty('Ready to build','Run through '+label(p.target).toLowerCase()+' to see live tool output here. Change the target in Design flow to go further.'):empty('No run selected','Start a build or open a previous run from History.',view==='visual'?'wave':'folder');return
+ }
+ const problems=Object.entries(state.stages?.verify?.checks||{}).filter(([,v])=>!v.startsWith('passed'))
+ const intro=(state.error?'<div class="error">'+esc(state.error)+'</div>':'')+(problems.length?'<div class="warning">'+problems.map(([k,v])=>esc(k.toUpperCase()+' · '+v)).join(' / ')+'</div>':'')
+ if(view==='log'){
+  const keyword=$('search').value.toLowerCase(),filter=$('stagefilter').value,level=$('severity').value
+  const source=allEvents.length?allEvents:state.events||[]
+  const list=source.filter(e=>(!keyword||[e.message,e.tool,e.stage].join(' ').toLowerCase().includes(keyword))&&(!filter||e.stage===filter)&&(!level||level===e.severity)&&(raw||e.type!=='raw'||e.severity!=='info')&&(raw||e.type!=='artifact'))
+  const text=list.slice(-1000).map(e=>'<div class="entry '+(e.severity==='info'?(e.type==='raw'?'raw':''):e.severity)+'"><time>'+new Date(e.time).toLocaleTimeString('en-GB')+'</time><span title="'+esc(e.tool)+'">'+esc(e.message)+'</span></div>').join('')
+  const waiting=!finished&&!source.length
+  box.innerHTML=intro+(waiting?empty(state.status==='queued'?'Waiting for a worker':'Starting the worker','Azure may take a few minutes to load the tools. This page reconnects automatically.'):text||empty('No matching events',finished?'Change filters or enable Raw to inspect tool output.':'Waiting for the next event.'))
+  if(list.length>1000)box.insertAdjacentHTML('afterbegin','<div class="meta">Last 1,000 matches · Download the complete log above.</div>')
+  if(!finished||!keyword&&!filter)box.scrollTop=box.scrollHeight
+ }else if(view==='files'){
+  if(!files.length){box.innerHTML=intro+empty('No indexed artifacts yet','Files are indexed after each stage.','folder');return}
+  box.innerHTML=(finished?'<div class="meta">Run '+esc(state.id.slice(0,8))+' · '+bytes(state.bytes)+' · '+files.length+' files</div>':'<div class="meta">Downloads unlock when the worker packages this run.</div>')+keys.map(k=>{
+   const group=files.filter(a=>a.stage===k)
+   if(!group.length)return ''
+   const dirs=[...new Set(group.map(a=>a.path.includes('/')?a.path.split('/')[0]:'Project'))]
+   return '<details '+(artifactStage===k?'open':'')+'><summary>'+label(k)+'  ·  '+group.length+'</summary>'+dirs.map(d=>'<details><summary>'+esc(d)+'</summary>'+group.filter(a=>(a.path.includes('/')?a.path.split('/')[0]:'Project')===d).map(row).join('')+'</details>').join('')+'</details>'
+  }).join('');bindFiles()
+ }else if(view==='visual'){
+  const supported=files.filter(a=>/\.vcd$|\/(?:2_floorplan|3_place|4_cts|5_route|6_final)\.def$|^layout\.json$/.test(a.path))
+  box.innerHTML=supported.length?supported.map(row).join(''):empty('No visual files yet','Simulation produces a VCD. Physical design stages add DEF views and GDSII geometry.','wave')
+  bindFiles()
+ }else{
+  const a=state.stages||{},time=a.timing
+  box.innerHTML=intro+'<div class="meta">'+esc(state.status)+' · '+esc(state.id.slice(0,8))+' · '+esc(state.platform)+' · '+esc(label(state.target))+'</div>'+
+  (state.start?'<p class="meta">'+date(state.start)+' → '+(state.end?date(state.end):'running')+' · '+state.seconds+' s · '+state.cpuSeconds+' CPU s · '+bytes(state.peakBytes||0)+' peak · '+state.cores+' vCPU / '+state.memoryGiB+' GiB</p>':'')+
+  (time?.timing?'<p>Timing · '+esc(time.timing)+' · WNS '+esc(time.wns??'–')+' ns · TNS '+esc(time.tns??'–')+' ns</p>':'')+
+  Object.entries(a.verify?.checks||{}).map(([k,v])=>'<p>'+esc(k.toUpperCase())+' · '+esc(v)+'</p>').join('')+
+  '<div class="scroll"><table><tr><th>Stage</th><th>Status</th><th>Time</th><th>Warnings</th><th>Errors</th></tr>'+Object.entries(a).map(([k,v])=>'<tr><td><button class="link" data-stat="'+k+'">'+label(k)+'</button></td><td>'+esc(v.reusedFrom?'Reused':v.status)+'</td><td>'+esc(v.seconds??'–')+' s</td><td>'+v.warnings+'</td><td>'+v.errors+'</td></tr>').join('')+'</table></div>'
+  $all('[data-stat]').forEach(b=>b.onclick=()=>stageDetail(b.dataset.stat))
+ }
+}
+function desc(a){
+ const e=a.path.split('.').pop()
+ return ({vcd:'Simulation waveform',gds:'GDSII stream',def:'Design exchange layout',v:a.path.startsWith('source/')?'Verilog source':'Verilog netlist or support file',sv:'SystemVerilog source',sdc:'Timing constraints',log:'Tool transcript',rpt:'Engineering report',json:'Structured data',odb:'OpenROAD database',spef:'Extracted parasitics',lyrdb:'Design rule markers',lvsdb:'Layout comparison',cdl:'Circuit netlist'})[e]||'Flow output'
+}
+function row(a){
+ const id=state.artifacts.indexOf(a),name=a.path.split('/').at(-1),disabled=active(state)?'disabled':''
+ const can=/\.(?:v|sv|rpt|json|txt|log|vcd|def|sdc|tcl|mk|spef|gds|cdl|yml|xml|lef|lyrdb)$/.test(name)&&a.size<5000000
+ return '<div class="artifact"><div><button class="link" data-preview="'+id+'" '+(can?disabled:'disabled')+'>'+icon('file')+esc(a.path==='layout.json'?'GDSII layout':name)+'</button><small title="'+esc(a.path)+'">'+esc(desc(a))+' · '+esc(a.tool)+' · '+esc(a.validation)+' · '+date(a.created)+'</small></div><div class="end">'+bytes(a.size)+'<button aria-label="Download '+esc(name)+'" data-download="'+id+'" class="bare" '+disabled+'>'+icon('download')+'</button></div></div>'
+}
+function download(blob,name){
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+function getFile(path,id=state.id){return call('/jobs/'+id+'/file?path='+encodeURIComponent(path),undefined,'blob')}
+function bindFiles(){
+ $all('[data-download]').forEach(b=>b.onclick=handle(async()=>{
+  const a=state.artifacts[b.dataset.download];download(await getFile(a.path),a.path.split('/').at(-1))
+ }))
+ $all('[data-preview]').forEach(b=>b.onclick=handle(async()=>{
+  const a=state.artifacts[b.dataset.preview],id=state.id
+  const path=a.path.endsWith('.gds')?'layout.json':a.path
+  if(path==='layout.json'&&!state.artifacts.some(f=>f.path===path))throw Error('Choose Final GDSII to render the merged stream.')
+  modal('Opening artifact','<p>Loading '+esc(path)+'…</p>')
+  const text=await (await getFile(path,id)).text()
+  if(id!==state?.id||!$('modal').open)return
+  if(path.endsWith('.vcd'))return waveform(text)
+  if(path.endsWith('.def')||path==='layout.json')return layout(text,path.endsWith('.def'))
+  modal(a.path,'<p>'+esc(desc(a))+' · '+bytes(a.size)+' · '+esc(a.tool)+'</p><pre class="preview">'+esc(text.slice(0,400000))+'</pre>'+(text.length>400000?'Preview limited to 400,000 characters.':'')+'<button id="getArtifact">Download file</button>',true)
+  button('getArtifact',async()=>download(await getFile(path,id),path.split('/').at(-1)))
+ }))
+}
+button('download',async()=>{const data=await call('/jobs/'+state.id+'/bundle');const a=document.createElement('a');a.href=data.url;a.rel='noreferrer';a.click()})
+button('saveLog',async()=>download(await getFile('events.jsonl'),'events.jsonl'))
+button('raw',()=>{raw=!raw;$('raw').setAttribute('aria-pressed',raw);render()})
+for(const id of ['search','stagefilter','severity'])$(id).oninput=render
+
+
+async function watch(id){
+ const token=++generation
+ stream?.abort();stream=new AbortController()
+ const signal=stream.signal
+ $('stagefilter').value=$('severity').value=$('search').value=''
+ allEvents=[];state={id,status:'queued',target:p.target,platform:p.platform};flow();switchView('log')
+ let failures=0
+ while(token===generation){
+  try{
+   const response=await call('/jobs/'+id+'/events',undefined,'stream',signal)
+   const reader=response.body.pipeThrough(new TextDecoderStream()).getReader()
+   let buf=''
+   for(;;){
+    const {value,done}=await reader.read()
+    if(token!==generation)return
+    if(done)break
+    buf+=value
+    let n
+    while((n=buf.indexOf('\n\n'))>=0){
+     const line=buf.slice(0,n);buf=buf.slice(n+2)
+     if(!line.startsWith('data: '))continue
+     const next=JSON.parse(line.slice(6))
+     if(next.stage&&next.stage!==state.stage)selected=next.stage
+     state=next;failures=0;flow();render()
+     if(!active(state)){
+      reader.cancel().catch(()=>{})
+      if(state.artifacts?.length){
+       const log=await (await getFile('events.jsonl',id)).text()
+       if(token!==generation)return
+       allEvents=log.trim().split('\n').filter(Boolean).map(s=>JSON.parse(s))
+       if(view==='log')render()
+      }
+      return
+     }
+    }
+   }
+  }catch(e){
+   if(signal.aborted||token!==generation)return
+   if(!active(state)){notice('The run finished. Reopen History to retry loading the full log.');return}
+   if(++failures>=4){notice('Lost the job connection. Use History to reconnect.');state=null;flow();render();return}
+  }
+  await new Promise(resolve=>setTimeout(resolve,1500))
+ }
+}
+button('run',async()=>{
+ notice('')
+ if(p.target==='simulate'&&!p.files.some(f=>f.kind==='tb'))throw Error('Add a testbench or choose RTL validation.')
+ if(p.files.some(f=>!f.text.trim()))throw Error('Complete or remove empty source files.')
+ if(!p.top)throw Error('Select the top module in Configuration.')
+ if(p.files.reduce((n,f)=>n+new TextEncoder().encode(f.text).length,0)>262144)throw Error('The project exceeds the 256 KiB source limit.')
+ const current=p
+ $('run').disabled=true
+ try{
+  const {id}=await call('/jobs',p)
+  current.last=id;current.changed=false;save()
+  if(current===p)watch(id)
+ }finally{$('run').disabled=false}
+})
+button('stop',async()=>{
+ $('stop').disabled=true
+ try{const result=await call('/jobs/'+state.id+'/cancel',{});state.status=result.status;flow();render()}
+ catch(e){$('stop').disabled=false;throw e}
+})
+button('history',async()=>{
+ modal('Run history','<p>Loading your runs…</p>')
+ const {jobs}=await call('/jobs')
+ if(!$('modal').open)return
+ modal('Run history','<p>Open the results for a run or restore its input files as a new draft.</p>'+(jobs.length?jobs.map((j,i)=>'<div class="artifact"><div><h3>'+esc(j.name)+'</h3><small>'+date(j.created*1000)+' · '+esc(label(j.target))+' · '+esc(j.status)+'</small><small>'+esc(j.platform)+' / '+esc(j.id.slice(0,8))+'</small></div><div class="row"><button data-open="'+i+'">Open</button><button data-copy="'+i+'">Copy</button></div></div>').join(''):'<p>No runs yet for this session.</p>'))
+ for(const b of $all('[data-open],[data-copy]'))b.onclick=handle(async()=>{
+  const j=jobs[b.dataset.open??b.dataset.copy],copy=b.hasAttribute('data-copy')
+  const item=await call('/jobs/'+j.id+'/input')
+  if(copy){item.name=(item.name.slice(0,56)+' copy');item.project=uuid();projects.push(item);close();choose(item);return}
+  const existing=projects.find(x=>x.project===item.project)
+  if(existing){existing.last=j.id;close();choose(existing);notice('Viewing run '+j.id.slice(0,8)+'. The editor keeps your latest draft. Use Copy in History to restore the exact inputs.')}
+  else{item.last=j.id;projects.push(item);close();choose(item)}
+ })
+})
+button('guide',()=>modal('Build guide','<h3>Start with the counter</h3><p>Run Simulation to check reset and 16 increments. Open Viewer for its waveform. Select Final GDSII for a SKY130 layout and read each verification result in Run details.</p><h3>Bring your own design</h3><p>Open the project menu to create a draft. Upload up to 16 self-contained .v or .sv files, 256 KiB total. Use the menu beside a file to mark a testbench. Check the detected top module, clock and period. Leave the clock blank for a virtual clock. Input and output delays default to 10% of the period.</p><h3>Run and resume</h3><p>Use Run through to choose the last stage. Simulation is skipped without a testbench. Compatible successful runs are reused when you extend a target. Changed source, timing settings, platform or tool release starts a fresh flow. A snapshot in History retains your earlier inputs.</p><h3>Scope and retention</h3><p>Anyone can build. Guests access their runs from this browser only. Each run has a 15 minute worker limit. Projects and reports go to Azure East Asia. Downloads are available for up to 7 days. Keep a copy of important results. Do not upload proprietary or restricted designs.</p><p>Partial SystemVerilog support. External includes, file I/O and system commands are restricted. GF180MCU supports layout generation. This integration has no DRC or LVS decks for it and skips static IR drop because via resistance data are invalid. ASAP7 is predictive and has no LVS deck in this flow. Its counter produced DRC markers. SKY130 verification uses the included open decks. Results are experimental and require independent engineering review.</p>'))
+button('admin',async()=>{
+ const data=await call('/admin')
+ const cells=(xs,tag)=>'<tr>'+xs.map(v=>'<'+tag+'>'+esc(v)+'</'+tag+'>').join('')+'</tr>'
+ const tables=data.sections.map(section=>'<div class="scroll"><table>'+cells(section.headers,'th')+section.rows.map(row=>cells(row,'td')).join('')+'</table></div><br>').join('')
+ modal(data.title,'<p>'+esc(data.note)+'</p>'+tables,true)
+})
+button('close',close)
+$all('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon))
+loadDrafts()
+async function account(){
+ const base='https://www.gstatic.com/firebasejs/12.7.0/'
+ const [app,auth]=await Promise.all(['firebase-app.js','firebase-auth.js'].map(f=>import(base+f)))
+ const session=auth.getAuth(app.initializeApp(firebaseConfig))
+ auth.onAuthStateChanged(session,async who=>{
+  const next=who?.emailVerified?who:null
+  if(user?.uid===next?.uid)return
+  close();user=next;scope=user?.uid||'guest';$('admin').hidden=true
+  $('account').textContent=user?'Account':'Sign in'
+  loadDrafts()
+  if(user){
+   try{const result=await call('/jobs');if(user===next)$('admin').hidden=!result.admin}
+   catch{notice('Account verification is temporarily unavailable. Drafts are saved locally.')}
+  }
+ })
+}
+account().catch(()=>{})

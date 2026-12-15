@@ -1339,3 +1339,96 @@ html.cinema,
 .movie-lesson .seek i {
   width: 2px;
 }
+.cinema .viewer canvas.board {
+  cursor: grab;
+}
+.cinema .viewer canvas:active {
+  cursor: grabbing;
+}
+.cinema .film-title:has(strong) {
+  bottom: 0;
+  padding: 4.5vh 4vw max(3.1vh, env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, #030a13b8 58%, #030a13da);
+}
+.cinema .film-title small,
+.tour-source small {
+  display: block;
+  color: #69e5d0;
+  font:
+    500 clamp(10px, 1.05vw, 20px) / 1.4 Plex,
+    monospace;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.cinema .film-title strong {
+  display: block;
+  margin-top: 0.28em;
+  font:
+    500 clamp(15px, min(1.75vw, 3.25vh), 38px) / 1.25 Geist,
+    sans-serif;
+  letter-spacing: -0.012em;
+  white-space: pre-wrap;
+  color: #f3fbff;
+  text-wrap: balance;
+}
+.tour-source,
+.tour-cue {
+  position: absolute;
+  pointer-events: none;
+  z-index: 21;
+  text-shadow: 0 2px 8px #030812;
+}
+.tour-source {
+  left: 6%;
+  top: 45%;
+  transform: translateY(-50%);
+  color: #d9eaff;
+  border-left: 2px solid #43968f;
+  padding-left: 1.35vw;
+}
+.tour-source pre {
+  margin: 0.92em 0 0;
+  font:
+    500 min(1.68vw, 3.65vh) / 1.65 Plex,
+    monospace;
+  letter-spacing: -0.03em;
+}
+.tour-source pre span {
+  display: block;
+}
+.tour-source .formula {
+  color: #76f1d6;
+}
+.tour-cue {
+  top: max(3vh, env(safe-area-inset-top));
+  width: 94%;
+  text-align: center;
+  text-wrap: balance;
+  color: #b6c8da;
+  font:
+    400 clamp(11px, 1.02vw, 18px) / 1.45 Geist,
+    sans-serif;
+  letter-spacing: 0.025em;
+}
+@media (max-aspect-ratio: 32/25) {
+  .tour-source {
+    top: 25%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    padding-left: 3vw;
+  }
+  .tour-source pre {
+    font-size: min(4.4vw, 2.36vh);
+  }
+}
+@media (max-height: 480px) {
+  .cinema .film-title:has(strong) {
+    padding: 2vh 1vw 2vh;
+  }
+  .cinema .film-title strong {
+    font-size: 13px;
+  }
+  .tour-cue {
+    top: 2vh;
+  }
+}

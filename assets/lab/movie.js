@@ -3,7 +3,7 @@ const host = document.documentElement
 const nativeElement = () => document.fullscreenElement || document.webkitFullscreenElement
 export const watching = () => host.classList.contains('cinema')
 let native = false,
-  lastTouch = 0,
+  onLeave,
   restoreY = 0,
   ended = -Infinity
 function restore() {
@@ -11,7 +11,9 @@ function restore() {
   ended = performance.now()
   host.classList.remove('cinema')
   native = false
-  lastTouch = 0
+  const done = onLeave
+  onLeave = null
+  done?.()
   window.scrollTo(0, restoreY)
   document.getElementById('full')?.focus({ preventScroll: true })
 }
@@ -25,11 +27,12 @@ export function leaveMovie() {
   }
   restore()
 }
-export function playMovie() {
+export function playMovie(done) {
   if (watching()) {
     leaveMovie()
     return
   }
+  onLeave = done
   restoreY = window.scrollY
   host.classList.add('cinema')
   document.querySelector('canvas').focus({ preventScroll: true })
@@ -60,12 +63,8 @@ window.addEventListener(
   },
   true,
 )
-window.addEventListener('dblclick', () => {
-  if (watching()) leaveMovie()
-})
-window.addEventListener('pointerup', (e) => {
-  if (!watching() || e.pointerType !== 'touch') return
-  const now = performance.now()
-  if (lastTouch && now - lastTouch < 390) leaveMovie()
-  else lastTouch = now
+window.addEventListener('dblclick', (e) => {
+  // Touch double taps are recognized alongside pinch and orbit on the canvas.
+  if (watching() && !e.sourceCapabilities?.firesTouchEvents && e.pointerType !== 'touch')
+    leaveMovie()
 })

@@ -2,7 +2,10 @@ import { dieId, simulate, pins, results, testVectors } from './circuit.js'
 import { testIndex, pressed } from './process3d.js'
 import { maskSet, film } from './passes.js'
 import { programme, mountFilm } from './film-ui.js'
-import { playMovie, leaveMovie, watching } from './movie.js'
+import { playMovie, leaveMovie, watching } from './movie.js?v=tour1'
+import { screenTour } from './screening.js'
+import { runtime } from './tour.js'
+import { bindOrbit } from './orbit.js'
 import { match } from './physical.js'
 import { mountJourney, startLink, progress, guide } from './workbench.js'
 import {
@@ -125,7 +128,7 @@ function drawHeader(active) {
         [
           Maximize,
           'Watch fullscreen',
-          'Press the fullscreen button to play without controls. Press Esc or F, double-click or double-tap to return. Space and the arrow keys still work.',
+          'Start guided tour plays the entire film in fullscreen. Drag to orbit 360°, scroll or pinch to zoom and press 0 to reset. Space pauses, arrows seek five seconds and Home or End jumps to either end. Esc, F or a double-tap returns to the lesson.',
         ],
         [
           Route,
@@ -168,13 +171,32 @@ $('.skip').onclick = (event) => {
   event.preventDefault()
   main.focus()
 }
-function navigate() {
+// Request fullscreen in the original click. A later hashchange can lose user activation.
+main.addEventListener('click', (e) => {
+  if (
+    !e.target.closest('.launch a[href="#tour/switch"]') ||
+    e.defaultPrevented ||
+    e.button !== 0 ||
+    e.metaKey ||
+    e.ctrlKey ||
+    e.shiftKey ||
+    e.altKey
+  )
+    return
+  e.preventDefault()
+  history.pushState(null, '', '#tour/switch')
+  navigate()
+  current.startMovie()
+})
+function navigate({ resumeAt } = {}) {
   if (dialog.open) dialog.close()
   abort?.abort()
   abort = new AbortController()
   if (current) {
     current.ro.disconnect()
+    const leavingTour = !!current.screening
     current = null
+    if (leavingTour) leaveMovie()
   }
   cancelAnimationFrame(frame)
   const [, page, lesson] = location.hash.match(/^#?([^/]*)(?:\/(.*))?$/) || []
@@ -203,7 +225,7 @@ function navigate() {
     pathTour = page === 'litho' && litho.includes(lesson)
     isTour = page === 'tour' || pathTour
     repeat = !isTour
-    lab()
+    lab(resumeAt)
   } else {
     drawHeader('map')
     mapPage()
@@ -213,7 +235,7 @@ function mapPage() {
   document.body.className = 'home'
   main.innerHTML = `<div class="map-page">
   <div class="hero"><div><h1>Fab Atlas</h1><p>Follow one CMOS half-adder through all 27 processes in 3D.</p></div>
-  <div class="launch">${startLink()}<a class="primary" href="#tour/switch">${icon(Play, 16, true)}Start guided tour</a></div></div>
+  <div class="launch">${startLink()}<a class="primary" href="#tour/switch" title="Play all 27 processes in fullscreen · ${clock(runtime)}">${icon(Play, 16, true)}Start guided tour</a></div></div>
   <div class="journey-intro"><b>One Circuit, One Journey</b> <span>From Verilog to Silicon to Systems</span></div>
   <div class="map-space"><div id="world">
   <svg class="path" aria-hidden="true" viewBox="0 0 1200 600" preserveAspectRatio="none"></svg>
@@ -339,7 +361,7 @@ function mapPage() {
   arrange()
 }
 function flow() {
-  main.innerHTML = `<article class="sub"><div class="hero"><div><h1>Process flow</h1><p>Follow one half-adder through all 27 processes or jump to any step.</p></div><div class="launch">${startLink()}<a class="primary" href="#tour/switch">${icon(Play, 16, true)}Start guided tour</a></div></div>
+  main.innerHTML = `<article class="sub"><div class="hero"><div><h1>Process flow</h1><p>Follow one half-adder through all 27 processes or jump to any step.</p></div><div class="launch">${startLink()}<a class="primary" href="#tour/switch" title="Play all 27 processes in fullscreen · ${clock(runtime)}">${icon(Play, 16, true)}Start guided tour</a></div></div>
  <div class="chapters">${sectors
    .map(
      ([name, what], i) =>
@@ -371,7 +393,7 @@ function library() {
    )
    .join('')}</div></div></article>`
 }
-function lab() {
+function lab(resumeAt) {
   const lesson = route[step]
   const program = programme(lesson.id, isTour && !pathTour)
   const l = program ? { ...lesson, time: program.time } : lesson,
@@ -431,10 +453,10 @@ function lab() {
     metric = $('.metric')
   const d = (current = {
     prevRepeat: repeat,
-    playing: true,
+    playing: resumeAt?.playing ?? true,
     zoom: 1,
     focus: 0,
-    t: 0,
+    t: resumeAt?.t ?? 0,
     lo: 0,
     hi: 1,
     dirty: true,
@@ -447,11 +469,12 @@ function lab() {
     resumeFilm = 0
   const update = () => (d.dirty = true)
   const reset = () => {
-    Object.assign(d, settings(l.id), { zoom: 1 })
+    Object.assign(d, settings(l.id), { zoom: 1, adjusted: false, moving: true })
     update()
   }
   const zoom = (x) => {
-    d.zoom = Math.min(3, Math.max(0.55, x))
+    d.zoom = watching() ? Math.min(5, Math.max(0.32, x)) : Math.min(3, Math.max(0.55, x))
+    d.adjusted = d.moving = true
     update()
   }
   const choose = (i) => {
@@ -568,15 +591,43 @@ function lab() {
   }
   $('#zin').onclick = () => zoom(d.zoom * 1.16)
   $('#zout').onclick = () => zoom(d.zoom / 1.16)
-  $('#full').title = 'Fullscreen · Esc or double-tap to leave'
-  $('#full').onclick = () => {
-    if (!watching()) {
-      if (d.t >= d.hi) d.t = d.lo
-      d.playing = true
-      update()
+  $('#full').title = 'Fullscreen · Drag to orbit · Scroll or pinch to zoom · Esc to leave'
+  d.startMovie = () => {
+    if (watching()) return leaveMovie()
+    if (isTour && !pathTour && d.focus) choose(0)
+    if (d.t >= d.hi) d.t = d.lo
+    d.playing = true
+    d.last = null
+    update()
+    if (isTour && !pathTour) {
+      d.screening = screenTour({ canvas, ren, index: step, t: d.t })
     }
-    playMovie()
+    playMovie(() => {
+      if (current !== d || !d.screening) return
+      const { tour } = d.screening
+      const { id, t } = tour.frame
+      // Reopen the matching interactive lesson at the last movie frame.
+      history.replaceState(null, '', '#tour/' + id)
+      const inputs = ['system', 'switch'].includes(id) ? tour.inputs : null
+      navigate({ resumeAt: { t, playing: tour.playing, inputs } })
+    })
   }
+  $('#full').onclick = d.startMovie
+  d.movieKey = (e) => {
+    if (e.key === '0') reset()
+    else if (['+', '='].includes(e.key)) zoom(d.zoom * 1.16)
+    else if (e.key === '-') zoom(d.zoom / 1.16)
+    else if (!d.screening?.keyboard(e)) return false
+    update()
+    return true
+  }
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      d.last = null
+    },
+    { signal: abort.signal },
+  )
   const seek = (x) => {
     if (d.focus && (x < d.lo || x > d.hi)) choose(0)
     d.t = clamp(x)
@@ -641,67 +692,42 @@ function lab() {
   $('.equipment').ontoggle = () => {
     if (!$('.equipment').open && d.focus) choose(0)
   }
-  const pointers = new globalThis.Map()
-  let moved = 0,
-    spread = 0,
-    origin = 0
-  const distance = () => {
-    const [a, b] = [...pointers.values()]
-    return Math.hypot(a[0] - b[0], a[1] - b[1])
-  }
-  canvas.onpointerdown = (e) => {
-    if (watching()) return
-    canvas.setPointerCapture(e.pointerId)
-    pointers.set(e.pointerId, [e.clientX, e.clientY])
-    moved = 0
-    if (pointers.size === 2) {
-      spread = distance()
-      origin = d.zoom
-    }
-  }
-  canvas.onpointermove = (e) => {
-    if (!pointers.has(e.pointerId)) return
-    let [x, y] = pointers.get(e.pointerId),
-      dx = e.clientX - x,
-      dy = e.clientY - y
-    pointers.set(e.pointerId, [e.clientX, e.clientY])
-    moved += Math.abs(dx) + Math.abs(dy)
-    if (pointers.size === 2) {
-      zoom((origin * distance()) / Math.max(1, spread))
-      return
-    }
-    d.yaw -= dx * 0.009
-    d.pitch = Math.max(-0.48, Math.min(1.54, d.pitch + dy * 0.009))
-    update()
-  }
-  canvas.onpointercancel = (e) => pointers.delete(e.pointerId)
-  canvas.onpointerup = (e) => {
-    if (
-      !watching() &&
-      (!program || (scanner && l.id === 'scan') || (d.focus && l.id !== 'scan')) &&
-      pointers.size === 1 &&
-      moved < 5
-    ) {
-      const r = canvas.getBoundingClientRect(),
-        id = ren.pick(
-          ((e.clientX - r.left) * canvas.width) / r.width,
-          ((e.clientY - r.top) * canvas.height) / r.height,
-        )
-      const hit = ren.actionAt(
-        ((e.clientX - r.left) * canvas.width) / r.width,
-        ((e.clientY - r.top) * canvas.height) / r.height,
-        id,
-      )
-      if (hit) journeyUI.action(...hit)
-      else choose(id)
-    }
-    pointers.delete(e.pointerId)
-  }
-  canvas.onwheel = (e) => {
-    e.preventDefault()
-    if (watching()) return
-    zoom(d.zoom * Math.exp(-e.deltaY * 0.0013))
-  }
+  if (resumeAt?.inputs) journeyUI.action('vector', 2 * resumeAt.inputs[0] + resumeAt.inputs[1])
+  bindOrbit(canvas, {
+    getZoom: () => d.zoom,
+    zoom,
+    fullscreen: watching,
+    doubleTap: leaveMovie,
+    rotate: (yaw, pitch) => {
+      if (!yaw && !pitch) return
+      d.adjusted = d.moving = true
+      d.yaw += yaw
+      d.pitch = watching() ? d.pitch + pitch : Math.max(-0.48, Math.min(1.54, d.pitch + pitch))
+      update()
+    },
+    tap: (e) => {
+      if (!ren.project) return
+      const r = canvas.getBoundingClientRect()
+      const x = ((e.clientX - r.left) * canvas.width) / r.width,
+        y = ((e.clientY - r.top) * canvas.height) / r.height
+      const id = ren.pick(x, y)
+      const hit = ren.actionAt(x, y, id)
+      if (watching()) {
+        const tour = d.screening?.tour
+        if ((tour?.frame.id ?? l.id) === 'system' && hit?.[0] === 'bit') {
+          if (tour) tour.flip(hit[1])
+          else journeyUI.action(...hit)
+          update()
+          return true
+        }
+        return
+      }
+      if (!program || (scanner && l.id === 'scan') || (d.focus && l.id !== 'scan')) {
+        if (hit) journeyUI.action(...hit)
+        else choose(id)
+      }
+    },
+  })
   d.ro = new ResizeObserver(() => {
     let w = canvas.clientWidth,
       h = canvas.clientHeight,
@@ -713,7 +739,24 @@ function lab() {
   d.ro.observe(canvas)
   function tick(now) {
     if (d !== current) return
-    if (!d.last) d.last = now
+    if (d.last == null) d.last = now
+    if (d.screening) {
+      const { tour, draw } = d.screening
+      if ((tour.playing || d.dirty) && canvas.width && canvas.height && !document.hidden) {
+        tour.advance(((now - d.last) * rate) / 1000)
+        draw({
+          yaw: d.yaw - home.yaw,
+          pitch: d.pitch - home.pitch,
+          zoom: d.zoom,
+          adjusted: d.adjusted,
+          moving: d.moving,
+        })
+        d.dirty = d.moving = false
+      }
+      d.last = now
+      frame = requestAnimationFrame(tick)
+      return
+    }
     if ((d.playing || d.dirty) && canvas.width && canvas.height) {
       if (d.playing && !document.hidden && !dialog.open) {
         const seconds = playbackTime()
@@ -736,9 +779,8 @@ function lab() {
       scanner = !!shot?.scanner
       const model = shot?.model || mechanism(l.id, t, 600, state)
       const camera = shot?.camera || home
-      const pitch = shot
-        ? Math.max(-0.48, Math.min(1.56, camera.pitch + d.pitch - home.pitch))
-        : d.pitch
+      const angle = shot ? camera.pitch + d.pitch - home.pitch : d.pitch
+      const pitch = shot && !watching() ? Math.max(-0.48, Math.min(1.56, angle)) : angle
       const yaw = shot ? camera.yaw + d.yaw - home.yaw : d.yaw
       const scale =
         (Math.min(canvas.width, canvas.height * 1.26) / (shot ? camera.size : d.size)) * d.zoom
@@ -833,6 +875,10 @@ function lab() {
 }
 document.addEventListener('keydown', (e) => {
   if (dialog.open || !current || e.target.matches('select')) return
+  if (watching() && !e.ctrlKey && !e.metaKey && !e.altKey && current.movieKey(e)) {
+    e.preventDefault()
+    return
+  }
   if (e.key === 'Escape') {
     if (current.focus) all('.part')[current.focus - 1].click()
     else location.hash = 'map'

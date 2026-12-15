@@ -1,4 +1,4 @@
-import {$,esc,bytes,icon,modal,highlight,waveform,layout} from './views.js?v=1'
+import {$,esc,bytes,icon,modal,highlight,waveform,layout} from './views.js?v=2'
 import {liveOutput,displayOutput,diagnostics,runWarnings,sourceKind,sameSources,pastedPair} from './output.js?v=1'
 import {example} from './example.js?v=1'
 import {firebaseConfig} from '../semtoura-firebase-config.js'

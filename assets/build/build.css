@@ -78,3 +78,11 @@ table{border-collapse:collapse;width:100%;font-size:12px}td,th{padding:7px 10px;
 @container (max-width:310px){
  .tabstrip #views button{padding:0 4px;font-size:10.5px}
 }
+
+
+#wave{cursor:crosshair}
+.wavecontrols label{margin:0;min-width:142px}
+.wavecontrols label:last-child{flex:1}
+.wavecontrols output,.wavereadings b{color:var(--aqua)}
+.wavereadings{display:flex;flex-wrap:wrap;gap:8px 20px;color:var(--muted);font:12px/1.5 var(--mono);margin-top:14px}
+.wavereadings span{max-width:100%;overflow-wrap:anywhere}

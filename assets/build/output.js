@@ -1,7 +1,7 @@
 // The saved simulator transcript is authoritative, including on reused stages.
 // During a live run only use raw messages from the simulator, never compiler chatter.
 export function liveOutput(events){
- const start=events.findLastIndex(e=>e.stage==='simulate'&&e.type==='status'&&/^Starting vvp\b/.test(e.message))
+ const start=events.findLastIndex(e=>e.stage==='simulate'&&['status','command'].includes(e.type)&&/^Starting vvp\b/.test(e.message))
  if(start<0)return ''
  return events.slice(start+1).filter(e=>e.stage==='simulate'&&e.type==='raw').map(e=>e.message).join('\n')
 }
@@ -13,7 +13,7 @@ export function displayOutput(text){
 }
 export function diagnostics(events){
  const raw=events.filter(e=>e.type==='raw')
- const errors=raw.filter(e=>e.severity==='error'||/\b(?:syntax error|error|fatal|invalid module item)\b/i.test(e.message))
+ const errors=raw.filter(e=>['error','fatal'].includes(e.severity)||/\b(?:syntax error|error|fatal|invalid module item)\b/i.test(e.message))
  return [...new Set(errors.map(e=>e.message.replaceAll('/tmp/design/source/','')))].slice(0,6).join('\n')
 }
 export function runWarnings(stages){
@@ -71,6 +71,7 @@ export function designSummary(d){
  if(!d)return ''
  const kind=d.kind[0].toUpperCase()+d.kind.slice(1)
  if(d.kind==='combinational')return kind+' · No clock'+(d.combinationalOutputs.length?' · '+d.pathBudgetNs+' ns input-to-output limit':' · No input-to-output paths')
+ if(d.clockPorts.length>1&&!d.unresolvedClocks.length&&d.clockGroups?.length)return kind+' · '+d.clockPorts.map(n=>n+' '+d.clockPeriodsNs[n]+' ns').join(' · ')+' · '+d.clockGroups.length+' clock groups'
  if(d.clockPorts.length!==1||d.unresolvedClocks.length)return kind+' · Review clock connectivity'
  return kind+' · Clock '+d.clockPorts[0]+' · '+d.periodNs+' ns'
 }

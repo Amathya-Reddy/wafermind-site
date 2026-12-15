@@ -93,3 +93,16 @@ test('timing summary describes an actual constrained path or detected clock',()=
  assert.match(designSummary({kind:'combinational',combinationalOutputs:['y'],pathBudgetNs:8}),/No clock · 8 ns/)
  assert.match(designSummary({kind:'mixed',clockPorts:['tick'],unresolvedClocks:[],periodNs:10}),/Clock tick · 10 ns/)
 })
+
+test('preserve draft identity while explaining compilation aliases',async()=>{
+ const s=await read('assets/build/build.js')
+ assert.doesNotMatch(s,/f\.name\s*=\s*names\[i\]/)
+ assert.match(s,/Compiler copies only/)
+ assert.match(s,/!state\?\.packaged/)
+ assert.match(s,/Signoff not established/)
+})
+test('stream real command events and fatal diagnostics',()=>{
+ assert.equal(liveOutput([{type:'command',stage:'simulate',message:'Starting vvp · simulation.log'},{type:'raw',stage:'simulate',message:'PASS toggle'}]),'PASS toggle')
+ assert.equal(diagnostics([{type:'raw',severity:'fatal',message:'time exceeded'}]),'time exceeded')
+ assert.match(designSummary({kind:'sequential',clockPorts:['a','b'],clockPeriodsNs:{a:10,b:20},clockGroups:[['a'],['b']],unresolvedClocks:[]}),/a 10 ns · b 20 ns · 2 clock groups/)
+})

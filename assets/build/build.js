@@ -1,5 +1,5 @@
 import {$,esc,bytes,icon,modal,highlight,waveform,layout} from './views.js?v=2'
-import {liveOutput,displayOutput,diagnostics,runWarnings,sourceKind,sameSources,pastedPair,verilogCode,declaredModules,moduleFilenames,designSummary} from './output.js?v=2'
+import {liveOutput,displayOutput,diagnostics,runWarnings,sourceKind,sameSources,pastedPair,verilogCode,declaredModules,moduleFilenames,designSummary} from './output.js?v=3'
 import {example} from './example.js?v=1'
 import {firebaseConfig} from '../semtoura-firebase-config.js'
 const api='https://wafermind-api.whitecoast-4c11959e.eastasia.azurecontainerapps.io'
@@ -52,7 +52,7 @@ function loadDrafts(){
  choose(projects.find(x=>x.project===saved?.current)||projects[0])
 }
 function choose(item){
- generation++;stream?.abort();clearTimeout(editTimer);editTimer=null;p=item;state=null;allEvents=[];artifactStage='';selected=p.target;file=p.files[0]
+ generation++;stream?.abort();clearTimeout(editTimer);editTimer=null;p=item;p.waveform??=true;state=null;allEvents=[];artifactStage='';selected=p.target;file=p.files[0]
  $('title').textContent=p.name;$('periodLabel').textContent='Time (ns)'
  for(const key of ['platform','bench','clock','period','top','target'])$(key).value=p[key]
  notice('');detect();save();renderFiles();showFile(file);flow();switchView('log')
@@ -63,9 +63,8 @@ function modules(){
 }
 function detect(force=false){
  const names=moduleFilenames(p.files)
- let renamed=false
- p.files.forEach((f,i)=>{if(names[i]!==f.name){renamed=true;f.name=names[i]}})
- if(renamed)renderFiles()
+ const aliases=names.flatMap((n,i)=>n===p.files[i].name?[]:[p.files[i].name+' → '+n])
+ $('aliases').textContent=aliases.length?'Compiler copies only · '+aliases.join(', '):''
  const all=modules()
  $('modules').innerHTML=all.map(m=>'<option value="'+esc(m.name)+'"></option>').join('')
  for(const [key,kind] of [['top','rtl'],['bench','tb']]){
@@ -222,13 +221,26 @@ for(const key of ['platform','top','bench','clock','period','target'])$(key).onc
 }
 
 
+button('timingSettings',()=>{
+ const config={clocks:p.clocks||{},clockGroups:p.clockGroups||[],ioClocks:p.ioClocks||{}}
+ const hint={clocks:{fast:10,slow:20},clockGroups:[['fast'],['slow']],ioClocks:{a:'fast',b:'slow',x:'fast',y:'slow'}}
+ modal('Timing and waveform settings','<label class="row"><input id="waveCapture" type="checkbox" style="width:auto" '+(p.waveform?'checked':'')+'> Capture VCD when simulating</label><h3>Multiple clocks</h3><p>Leave the fields empty for automatic detection of one clock or a combinational path. For multiple clocks, set periods in ns, group synchronous clocks together and assign each data port to a clock. Separate groups are asynchronous.</p><details><summary>Show example</summary><pre class="preview">'+esc(JSON.stringify(hint,null,2))+'</pre></details><label>Clock configuration (JSON)<textarea spellcheck="false" id="clockConfig" style="width:100%;min-height:10rem;font:13px monospace">'+esc(JSON.stringify(config,null,2))+'</textarea></label><div class="row"><button id="clearClocks">Use auto detection</button><button class="primary" id="applyTiming">Apply settings</button></div>')
+ button('clearClocks',()=>{$('clockConfig').value=JSON.stringify({clocks:{},clockGroups:[],ioClocks:{}},null,2)})
+ button('applyTiming',()=>{
+  let q
+  try{q=JSON.parse($('clockConfig').value)}catch{throw Error('Invalid JSON. Check quotes, braces and commas.')}
+  if(!q||!Array.isArray(q.clockGroups)||[q.clocks,q.ioClocks].some(x=>!x||typeof x!=='object'||Array.isArray(x)))throw Error('Provide clocks, clockGroups and ioClocks as shown in the example.')
+  Object.assign(p,{waveform:$('waveCapture').checked,clocks:q.clocks,clockGroups:q.clockGroups,ioClocks:q.ioClocks})
+  close();dirty();flow();render()
+ })
+})
 function flow(){
  const through=keys.indexOf(p.target),plan=state?.plan||keys.slice(0,through+1).filter(k=>k!=='simulate'||p.files.some(f=>f.kind==='tb'))
  const pending=!!active(state)
  $('run').hidden=pending;$('stop').hidden=!pending;$('stop').disabled=state?.status==='stopping'
- $('download').disabled=!state?.artifacts?.length||pending
+ $('download').disabled=!state?.packaged||!state?.artifacts?.length||pending
  $('saveLog').disabled=$('download').disabled
- $('progress').textContent=state?state.status==='completed'?'Complete':state.status:'Ready'
+ $('progress').textContent=state?p.changed?'Prior run':state.status==='completed'?'Complete':state.status:'Ready'
  const progress=document.querySelector('progress')
  progress.hidden=!state;progress.max=plan.length||1;progress.value=Object.values(state?.stages||{}).filter(s=>['completed','warning','skipped'].includes(s.status)).length
  $('steps').innerHTML=stages.map(([key,title],i)=>{
@@ -243,8 +255,9 @@ function flow(){
  const [k,name,tool,desc]=stages[keys.indexOf(selected)]||stages[0],item=state?.stages?.[k]
  const limited=k==='verify'&&p.platform!=='sky130hd'
  $('stageinfo').innerHTML='<h3>'+tool+(item?' · '+esc(item.status):'')+'</h3>'+esc(item?.reason||desc)+(limited?'<p class="warning">'+(p.platform==='gf180'?'DRC and LVS are unsupported. Static IR drop is skipped.':'No LVS deck. This kit is predictive.')+'</p>':'')+(!state&&p.target!==k?'<button class="link" id="until">Run through this stage</button>':item?'<button class="link" id="stageDetails">Inspect stage →</button>':'')
+ if(state?.command&&state.stage===k)$('stageinfo').insertAdjacentHTML('beforeend','<p>Running '+esc(state.command.tool)+' · '+esc(state.command.version)+'</p>')
  if(item?.checks)$('stageinfo').insertAdjacentHTML('beforeend',Object.entries(item.checks).map(([k,v])=>'<div class="'+(v.startsWith('passed')?'':'warning')+'">'+esc(k.toUpperCase())+' · '+esc(v)+'</div>').join(''))
- if(k==='gds'&&state?.status==='completed'&&state.target==='gds'){
+ if(k==='gds'&&state?.packaged&&state?.status==='completed'&&state.target==='gds'){
   const gds=state.artifacts.find(a=>a.path.endsWith('/6_final.gds'))
   if(gds){$('stageinfo').insertAdjacentHTML('beforeend','<button id="getGds" class="link">'+icon('download')+'Download GDSII</button>')
    button('getGds',async()=>download(await getFile(gds.path),p.top+'.gds'))}
@@ -256,9 +269,11 @@ function stageDetail(k){
  const item=state.stages[k],i=state.plan.indexOf(k),assets=state.artifacts||[]
  const sources=assets.filter(a=>a.path.startsWith('source/')||a.stage===state.plan[i-1]&&/\.(odb|def|sdc|v|spef|gds)$/.test(a.path))
  const outputs=assets.filter(a=>a.stage===k)
- modal(label(k),'<h3>'+esc(item.tool)+' · '+esc(item.status)+'</h3><p>'+stages[keys.indexOf(k)][3]+'</p><p>'+esc(item.start?date(item.start):'')+' → '+esc(item.end?date(item.end):'Running')+' · '+esc(item.seconds??'–')+' s · '+esc(item.cpuSeconds??'–')+' CPU s · '+esc(item.warnings)+' warnings · '+esc(item.errors)+' errors</p>'+
+ modal(label(k),'<h3>'+esc(item.tool)+' · '+esc(item.status)+'</h3><p>'+stages[keys.indexOf(k)][3]+'</p><p>'+esc(item.start?date(item.start):'')+' → '+esc(item.end?date(item.end):item.status)+' · '+esc(item.seconds??'–')+' s · '+esc(item.cpuSeconds??'–')+' CPU s · '+esc(item.warnings)+' warnings · '+esc(item.errors)+' errors</p>'+
  (item.reusedFrom?'<p>Reused compatible run '+esc(item.reusedFrom.slice(0,8))+'</p>':'')+
- '<details><summary>Inputs and prior results</summary><pre class="preview">'+esc(sources.map(a=>a.path).join('\n'))+'</pre></details><details open><summary>Stage files ('+outputs.length+')</summary>'+outputs.map(a=>row(a)).join('')+'</details><div class="row"><button id="stageLog">Open filtered logs</button></div>',true)
+ (state.stage===k&&state.command?'<p>Running '+esc(state.command.tool)+' · '+esc(state.command.version)+'</p>':'')+
+ (item.outputs?.length?'<details open><summary>Validated outputs</summary><pre class="preview">'+esc(item.outputs.join('\n'))+'</pre></details>':'')+
+ '<details><summary>Inputs and prior results</summary><pre class="preview">'+esc(((state.stage===k&&state.command?.inputs)||item.inputs||sources.map(a=>a.path)).join('\n'))+'</pre></details><details open><summary>Stage files ('+outputs.length+')</summary>'+outputs.map(a=>row(a)).join('')+'</details><div class="row"><button id="stageLog">Open filtered logs</button></div>',true)
  bindFiles();button('stageLog',()=>{close();$('stagefilter').value=k;switchView('log')})
 }
 function switchView(k,manual=true){
@@ -277,16 +292,16 @@ function renderOutput(box,files,finished,intro){
  const warningCount=runWarnings(state.stages)
  const failed=state.status==='failed'
  const failedStage=Object.keys(state.stages||{}).find(k=>state.stages[k].status==='failed')
- const title=failed?label(failedStage||state.stage||state.target)+' failed':state.status==='completed'?label(state.target)+' complete':state.status==='cancelled'?'Run cancelled':label(state.stage||state.target)+' · '+state.status
+ const title=failed?label(failedStage||state.stage||state.target)+' failed':state.status==='completed'?(state.target==='gds'?'GDSII exported · Signoff not established':state.target==='verify'?'Verification finished · Review each check':label(state.target)+' complete'):state.status==='cancelled'?'Run cancelled':label(state.stage||state.target)+' · '+state.status
  const action=(pattern,name)=>{
   const i=files.findIndex(a=>pattern.test(a.path))
-  if(i<0||!finished)return ''
+  if(i<0||!finished||!state.packaged)return ''
   const large=files[i].size>=5000000
   return '<button data-'+(large?'download':'preview')+'="'+i+'">'+(large?'Download ':'')+name+'</button>'
  }
  const errors=failed?diagnostics(events):''
  const timing=state.stages?.timing
- const transcriptAction=log&&finished?'<button data-download="'+files.indexOf(log)+'" title="Download simulator transcript" aria-label="Download simulator transcript">'+icon('download')+'</button>':''
+ const transcriptAction=log&&finished&&state.packaged?'<button data-download="'+files.indexOf(log)+'" title="Download simulator transcript" aria-label="Download simulator transcript">'+icon('download')+'</button>':''
  const summary='<div class="outhead"><strong class="'+(failed?'error':finished&&state.status==='completed'?'done':'')+'">'+esc(title)+'</strong>'+
   (warningCount?'<button class="warnlink" id="showWarnings">'+warningCount+' warning'+(warningCount===1?'':'s')+'</button>':'')+
   (failed?'<button id="showFailure">Inspect logs</button>':'')+
@@ -300,7 +315,7 @@ function renderOutput(box,files,finished,intro){
   else if(!failed&&state.status==='completed'&&!state.plan?.includes('simulate'))message=state.target==='validate'?'Validation checks the RTL only. Choose Simulation and run with a testbench to see signal values.':'This run skipped simulation. Add a testbench to see signal values.'
   else if(failed&&!errors&&!intro)message='Open Logs to see where the run stopped.'
  }
- box.innerHTML=summary+(state.design?'<div class="meta">'+esc(designSummary(state.design))+'</div>':'')+(p.changed?'<div class="meta">The draft has changed since this run.</div>':'')+intro+
+ box.innerHTML=summary+(state.design?'<div class="meta">'+esc(designSummary(state.design))+'</div>':'')+intro+
   (timing?.timing?'<div class="'+(timing.timing==='reported paths met'?'meta':'warning')+'">Timing · '+esc(timing.timing)+'</div>':'')+
   (errors?'<pre class="outtext error">'+esc(errors)+'</pre>':'')+
   (outputError?'<div class="warning">Could not load the saved transcript. <button class="link" id="retryOutput">Retry</button></div>':'')+
@@ -336,14 +351,15 @@ function render(){
  if(!state){
   box.innerHTML=view==='log'?empty('Ready to build','Run through '+label(p.target).toLowerCase()+' to see live tool output here. Change the target in Design flow to go further.'):empty('No run selected','Start a build or open a previous run from History.',view==='visual'?'wave':'folder');return
  }
- const problems=Object.entries(state.stages?.verify?.checks||{}).filter(([,v])=>!v.startsWith('passed'))
- const intro=(state.error?'<div class="error">'+esc(state.error)+'</div>':'')+(problems.length?'<div class="warning">'+problems.map(([k,v])=>esc(k.toUpperCase()+' · '+v)).join(' / ')+'</div>':'')
- if(view==='output')return renderOutput(box,files,finished,intro)
+ const checks=Object.entries(state.stages?.verify?.checks||{})
+ const problems=checks.filter(([,v])=>!v.startsWith('passed'))
+ const intro=(p.changed?'<div class="warning">Previous run · The draft has changed. Rebuild to refresh these results.</div>':'')+(!active(state)&&!state.packaged&&state.status!=='cancelled'?'<div class="warning">No archive available. Rebuild to generate fresh files.</div>':'')+(state.error?'<div class="error">'+esc(state.error)+'</div>':'')+(problems.length?'<div class="warning">'+problems.map(([k,v])=>esc(k.toUpperCase()+' · '+v)).join(' / ')+'</div>':'')
+ if(view==='output')return renderOutput(box,files,finished,intro+checks.filter(([,v])=>v.startsWith('passed')).map(([k,v])=>'<div class="meta">'+esc(k.toUpperCase()+' · '+v)+'</div>').join(''))
  if(view==='log'){
   const keyword=$('search').value.toLowerCase(),filter=$('stagefilter').value,level=$('severity').value
   const source=allEvents.length?allEvents:state.events||[]
   const list=source.filter(e=>(!keyword||[e.message,e.tool,e.stage].join(' ').toLowerCase().includes(keyword))&&(!filter||e.stage===filter)&&(!level||level===e.severity)&&(raw||keyword||e.stage==='simulate'||e.type!=='raw'||e.severity!=='info')&&(raw||e.type!=='artifact'))
-  const text=list.slice(-1000).map(e=>'<div class="entry '+(e.severity==='info'?(e.type==='raw'?'raw':''):e.severity)+'"><time>'+new Date(e.time).toLocaleTimeString('en-GB')+'</time><span title="'+esc(e.tool)+'">'+esc(e.message)+(e.guidance?'<br><small>'+esc(e.guidance)+'</small>':'')+'</span></div>').join('')
+  const text=list.slice(-1000).map(e=>'<div class="entry '+(e.severity==='info'?(e.type==='raw'?'raw':''):e.severity==='fatal'?'error':e.severity)+'"><time>'+new Date(e.time).toLocaleTimeString('en-GB')+'</time><span title="'+esc(e.tool)+'">'+esc(e.message)+(e.category?'<br><small>'+esc(e.category)+'</small>':'')+(e.guidance?'<br><small>'+esc(e.guidance)+'</small>':'')+'</span></div>').join('')
   const waiting=!finished&&!source.length
   box.innerHTML=intro+(waiting?empty(state.status==='queued'?'Waiting for a worker':'Starting the worker','Azure may take a few minutes to load the tools. This page reconnects automatically.'):text||empty('No matching events',finished?'Change filters or enable Raw to inspect tool output.':'Waiting for the next event.'))
   if(list.length>1000)box.insertAdjacentHTML('afterbegin','<div class="meta">Last 1,000 matches · Download the complete log above.</div>')
@@ -375,8 +391,8 @@ function desc(a){
  return ({vcd:'Simulation waveform',gds:'GDSII stream',def:'Design exchange layout',v:a.path.startsWith('source/')?'Verilog source':'Verilog netlist or support file',sv:'SystemVerilog source',sdc:'Timing constraints',log:'Tool transcript',rpt:'Engineering report',json:'Structured data',odb:'OpenROAD database',spef:'Extracted parasitics',lyrdb:'Design rule markers',lvsdb:'Layout comparison',cdl:'Circuit netlist'})[e]||'Flow output'
 }
 function row(a){
- const id=state.artifacts.indexOf(a),name=a.path.split('/').at(-1),disabled=active(state)?'disabled':''
- const can=/\.(?:v|sv|rpt|json|txt|log|vcd|def|sdc|tcl|mk|spef|gds|cdl|yml|xml|lef|lyrdb)$/.test(name)&&a.size<5000000
+ const id=state.artifacts.indexOf(a),name=a.path.split('/').at(-1),disabled=active(state)||!state.packaged?'disabled':''
+ const can=/\.(?:v|sv|rpt|json|jsonl|stdout|stderr|txt|log|vcd|def|sdc|tcl|mk|spef|gds|cdl|yml|xml|lef|lyrdb)$/.test(name)&&a.size<5000000
  return '<div class="artifact"><div><button class="link" data-preview="'+id+'" '+(can?disabled:'disabled')+'>'+icon('file')+esc(a.path==='layout.json'?'GDSII layout':name)+'</button><small title="'+esc(a.path)+'">'+esc(desc(a))+' · '+esc(a.tool)+' · '+esc(a.validation)+' · '+date(a.created)+'</small></div><div class="end">'+bytes(a.size)+'<button aria-label="Download '+esc(name)+'" data-download="'+id+'" class="bare" '+disabled+'>'+icon('download')+'</button></div></div>'
 }
 function download(blob,name){
@@ -433,7 +449,7 @@ async function watch(id){
      state=next;failures=0
      if(state.design&&!p.changed){
       const d=state.design
-      $('clock').value=p.clock=d.clockPorts.length===1?d.clockPorts[0]:''
+      $('clock').placeholder=d.clockPorts.length===1?d.clockPorts[0]:'Auto'
       $('periodLabel').textContent=d.kind==='combinational'?'Limit (ns)':'Period (ns)'
      }
      flow();render()

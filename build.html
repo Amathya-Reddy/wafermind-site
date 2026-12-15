@@ -10,7 +10,7 @@
   <link rel="icon" href="assets/wafermind-icon.svg" type="image/svg+xml">
   <link rel="preload" href="assets/geist.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="assets/build/build.css?v=4">
-  <script type="module" src="assets/build/build.js?v=5"></script>
+  <script type="module" src="assets/build/build.js?v=6"></script>
 </head>
 <body>
   <a class="skip" href="#editor">Skip to the editor</a>
@@ -51,6 +51,8 @@
           <datalist id="modules"></datalist>
           <label id="benchLabel">Testbench module<input id="bench" list="modules" autocomplete="off" spellcheck="false"></label>
           <div class="pair"><label>Clock input<input id="clock" placeholder="Auto" title="Inferred from elaborated logic. Used as a hint for starter testbenches." spellcheck="false"></label><label><span id="periodLabel">Time (ns)</span><input id="period" type="number" step="any" min=".01" max="100000"></label></div>
+          <button class="link" id="timingSettings">Timing &amp; waveform settings</button>
+          <small id="aliases" style="overflow-wrap:anywhere"></small>
         </div>
         <div class="sidefoot"><button class="link" id="guide"><i data-icon="help"></i>Build guide</button></div>
       </aside>
@@ -71,7 +73,7 @@
             <button data-view="visual"><i data-icon="wave"></i>Viewer</button>
             <button data-view="stats"><i data-icon="chart"></i><span>Details</span></button>
           </div><button id="download" class="bare" data-icon="download" title="Download project ZIP" aria-label="Download project ZIP" disabled></button></div>
-          <div id="filters" hidden><input id="search" type="search" placeholder="Search logs" aria-label="Search logs"><select id="stagefilter" aria-label="Filter stage"></select><select id="severity" aria-label="Log severity"><option value="">All levels</option><option value="warning">Warnings</option><option value="error">Errors</option></select><button id="raw">Raw</button><button id="saveLog" aria-label="Download complete log" title="Download complete log" data-icon="download"></button></div>
+          <div id="filters" hidden><input id="search" type="search" placeholder="Search logs" aria-label="Search logs"><select id="stagefilter" aria-label="Filter stage"></select><select id="severity" aria-label="Log severity"><option value="">All levels</option><option value="warning">Warnings</option><option value="error">Errors</option><option value="fatal">Fatal errors</option></select><button id="raw">Raw</button><button id="saveLog" aria-label="Download complete log" title="Download complete log" data-icon="download"></button></div>
           <div id="results" tabindex="0"></div>
         </section>
       </div>

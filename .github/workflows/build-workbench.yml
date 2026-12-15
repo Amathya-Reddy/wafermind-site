@@ -1,0 +1,33 @@
+name: Build workbench checks
+on:
+  push:
+    paths:
+      - 'build.html'
+      - 'assets/build/**'
+      - 'tests/build.test.mjs'
+      - '.github/workflows/build-workbench.yml'
+  pull_request:
+    paths:
+      - 'build.html'
+      - 'assets/build/**'
+      - 'tests/build.test.mjs'
+      - '.github/workflows/build-workbench.yml'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fetch the exact public revision
+        run: |
+          git init -q .
+          git fetch --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Verify Build behavior and module syntax
+        run: |
+          node --version
+          node --check assets/build/build.js
+          node --check assets/build/output.js
+          node --test tests/build.test.mjs

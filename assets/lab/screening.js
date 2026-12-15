@@ -1,10 +1,10 @@
-import { Tour, sceneFor, captions, framing, runtime } from './tour.js'
+import { Tour, sceneFor, captions, framing, runtime } from './tour.js?v=path1'
 import { verilog } from './circuit.js'
 import { ease } from './render.js'
 
 // Fullscreen owns just the clock, camera offsets and captions. No lesson controls
 // are mounted or clicked as the film crosses process and sector boundaries.
-export function screenTour({ canvas, ren, index, t }) {
+export function screenTour({ canvas, ren, index, t, onPath = false }) {
   const tour = new Tour(index, t)
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const scene = canvas.parentElement
@@ -38,7 +38,13 @@ export function screenTour({ canvas, ren, index, t }) {
     const view = framing(tour, camera, width, height, orbit, reduced)
     const caption = captions(tour)
     if (lastChapter !== chapter) {
-      if (lastChapter && !reduced && time >= lastTime && time - lastTime < 0.45) {
+      if (
+        lastChapter &&
+        !reduced &&
+        (!onPath || orbit.cinema) &&
+        time >= lastTime &&
+        time - lastTime < 0.45
+      ) {
         snapshot.width = width
         snapshot.height = height
         snapshot.getContext('2d').drawImage(canvas, 0, 0)
@@ -46,9 +52,11 @@ export function screenTour({ canvas, ren, index, t }) {
       } else blendStart = undefined
       lastChapter = chapter
       canvas.classList.toggle('board', id === 'system')
-      const hash = '#tour/' + id
-      if (location.hash !== hash) history.replaceState(null, '', hash)
-      document.title = chapter.lesson.title + ' · Guided tour · Wafermind'
+      if (!onPath) {
+        const hash = '#tour/' + id
+        if (location.hash !== hash) history.replaceState(null, '', hash)
+        document.title = chapter.lesson.title + ' · Guided tour · Wafermind'
+      }
       canvas.setAttribute('aria-label', caption.header)
     }
     ren.draw(model, view)

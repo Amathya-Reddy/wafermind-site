@@ -3,8 +3,9 @@ import { testIndex, pressed } from './process3d.js'
 import { maskSet, film } from './passes.js'
 import { programme, mountFilm } from './film-ui.js'
 import { playMovie, leaveMovie, watching } from './movie.js?v=tour1'
-import { screenTour } from './screening.js'
-import { runtime } from './tour.js'
+import { screenTour } from './screening.js?v=path1'
+import { mountPath } from './path.js'
+import { stops } from './stops.js'
 import { bindOrbit } from './orbit.js'
 import { match } from './physical.js'
 import { mountJourney, startLink, progress, guide } from './workbench.js'
@@ -128,7 +129,7 @@ function drawHeader(active) {
         [
           Maximize,
           'Watch fullscreen',
-          'Start guided tour plays the entire film in fullscreen. Drag to orbit 360°, scroll or pinch to zoom and press 0 to reset. Space pauses, arrows seek five seconds and Home or End jumps to either end. Esc, F or a double-tap returns to the lesson.',
+          'Start guided tour opens the path. Select a number to loop a step, or use Find a step to see every visit to a tool. Play from here runs the remaining film in fullscreen. Drag to orbit 360°, scroll or pinch to zoom and press 0 to reset. Space pauses, arrows seek five seconds and Home or End jumps to either end. Esc, F or a double-tap returns to the lesson.',
         ],
         [
           Route,
@@ -171,23 +172,6 @@ $('.skip').onclick = (event) => {
   event.preventDefault()
   main.focus()
 }
-// Request fullscreen in the original click. A later hashchange can lose user activation.
-main.addEventListener('click', (e) => {
-  if (
-    !e.target.closest('.launch a[href="#tour/switch"]') ||
-    e.defaultPrevented ||
-    e.button !== 0 ||
-    e.metaKey ||
-    e.ctrlKey ||
-    e.shiftKey ||
-    e.altKey
-  )
-    return
-  e.preventDefault()
-  history.pushState(null, '', '#tour/switch')
-  navigate()
-  current.startMovie()
-})
 function navigate({ resumeAt } = {}) {
   if (dialog.open) dialog.close()
   abort?.abort()
@@ -199,7 +183,25 @@ function navigate({ resumeAt } = {}) {
     if (leavingTour) leaveMovie()
   }
   cancelAnimationFrame(frame)
-  const [, page, lesson] = location.hash.match(/^#?([^/]*)(?:\/(.*))?$/) || []
+  const [, page, lesson, visit] =
+    location.hash.match(/^#?([^/]*)(?:\/([^/]*))?(?:\/from-(\d+))?$/) || []
+  if (page === 'path') {
+    document.body.className = 'on-path'
+    drawHeader('path')
+    current = mountPath({ main, initial: lesson, signal: abort.signal, art, icon, show, dialog })
+    return
+  }
+  const from = page === 'lab' ? stops[Number(visit) - 1] : null
+  if (from) {
+    const shot = film.shots[from.filmIndex]
+    const t =
+      lesson === 'scan' && shot
+        ? shot.start / film.time
+        : lesson === from.chapter.lesson.id
+          ? (from.start - from.chapter.start) / from.chapter.seconds
+          : 0
+    resumeAt = { t, playing: true, back: from.number }
+  }
   step = route.findIndex((x) => x.id === lesson)
   const label =
     step >= 0
@@ -235,7 +237,7 @@ function mapPage() {
   document.body.className = 'home'
   main.innerHTML = `<div class="map-page">
   <div class="hero"><div><h1>Fab Atlas</h1><p>Follow one CMOS half-adder through all 27 processes in 3D.</p></div>
-  <div class="launch">${startLink()}<a class="primary" href="#tour/switch" title="Play all 27 processes in fullscreen · ${clock(runtime)}">${icon(Play, 16, true)}Start guided tour</a></div></div>
+  <div class="launch">${startLink()}<a class="primary" href="#path" title="Explore the guided path and replay any step">${icon(Play, 16, true)}Start guided tour</a></div></div>
   <div class="journey-intro"><b>One Circuit, One Journey</b> <span>From Verilog to Silicon to Systems</span></div>
   <div class="map-space"><div id="world">
   <svg class="path" aria-hidden="true" viewBox="0 0 1200 600" preserveAspectRatio="none"></svg>
@@ -361,7 +363,7 @@ function mapPage() {
   arrange()
 }
 function flow() {
-  main.innerHTML = `<article class="sub"><div class="hero"><div><h1>Process flow</h1><p>Follow one half-adder through all 27 processes or jump to any step.</p></div><div class="launch">${startLink()}<a class="primary" href="#tour/switch" title="Play all 27 processes in fullscreen · ${clock(runtime)}">${icon(Play, 16, true)}Start guided tour</a></div></div>
+  main.innerHTML = `<article class="sub"><div class="hero"><div><h1>Process flow</h1><p>Follow one half-adder through all 27 processes or jump to any step.</p></div><div class="launch">${startLink()}<a class="primary" href="#path" title="Explore the guided path and replay any step">${icon(Play, 16, true)}Start guided tour</a></div></div>
  <div class="chapters">${sectors
    .map(
      ([name, what], i) =>
@@ -409,7 +411,7 @@ function lab(resumeAt) {
   const mode = pathTour ? 'litho' : isTour ? 'tour' : 'lab'
   if (program === film) repeat = false
   main.innerHTML = `<div class="lab">
- <div class="breadcrumbs"><a href="#map">${icon(ArrowLeft, 16)}<span>Fab map</span></a>${icon(ChevronRight, 14)}
+ <div class="breadcrumbs"><a href="${resumeAt?.back ? '#path/' + resumeAt.back : '#map'}">${icon(ArrowLeft, 16)}<span>${resumeAt?.back ? 'Tour path' : 'Fab map'}</span></a>${icon(ChevronRight, 14)}
  <button id="choose">${sectors[s][0]}${icon(ChevronDown, 16)}</button>
  <span class="count">${num(pathTour ? pos + 1 : idx + 1)} / ${num(pathTour ? path.length : list.length)}</span>
  <span class="where">${l.title}</span>
@@ -875,6 +877,7 @@ function lab(resumeAt) {
 }
 document.addEventListener('keydown', (e) => {
   if (dialog.open || !current || e.target.matches('select')) return
+  if (current.pathKeys) return current.pathKeys(e)
   if (watching() && !e.ctrlKey && !e.metaKey && !e.altKey && current.movieKey(e)) {
     e.preventDefault()
     return

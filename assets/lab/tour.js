@@ -29,6 +29,23 @@ const endings = {
   etch: gateShots.filter((s) => s.key === 'result' || s.key === 'revisit'),
 }
 
+// The map and the continuous film share the same gate close-up boundaries.
+const stripAt = 0.67
+const bodySeconds = (c) =>
+  c.seconds - (endings[c.lesson.id] ?? []).reduce((sum, s) => sum + s.seconds, 0)
+export function chapterStarts(c) {
+  if (c.program) return c.program.shots.map((s) => c.start + s.start)
+  const starts = [c.start]
+  const body = bodySeconds(c)
+  if (c.lesson.id === 'etch') starts.push(c.start + body * stripAt)
+  let time = c.start + body
+  for (const shot of endings[c.lesson.id] ?? []) {
+    starts.push(time)
+    time += shot.seconds
+  }
+  return starts
+}
+
 export function locate(seconds) {
   const time = Math.max(0, Math.min(runtime, seconds))
   const chapter = chapters.find((c) => time < c.end) ?? chapters.at(-1)
@@ -40,7 +57,7 @@ export function locate(seconds) {
   let shot = program?.at(t)
   if (endings[id]) {
     const tail = endings[id]
-    let boundary = chapter.seconds - tail.reduce((sum, s) => sum + s.seconds, 0)
+    let boundary = bodySeconds(chapter)
     local = clamp(elapsed / boundary)
     for (const s of tail) {
       if (elapsed < boundary) break
@@ -54,7 +71,7 @@ export function locate(seconds) {
       films: 'prepare',
       coat: 'coat',
       develop: 'develop',
-      etch: local < 0.67 ? 'transfer' : 'finish',
+      etch: local + 1e-8 < stripAt ? 'transfer' : 'finish',
     }[id]
   const pass = shot?.pass ?? (operation ? gate : null)
   return {

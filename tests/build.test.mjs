@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {highlight,esc,waveTime,busValue} from '../assets/build/views.js'
-import {liveOutput,displayOutput,diagnostics,runWarnings,sourceKind,sameSources,pastedPair} from '../assets/build/output.js'
+import {liveOutput,displayOutput,diagnostics,runWarnings,sourceKind,sameSources,pastedPair,declaredModules,moduleFilenames,designSummary} from '../assets/build/output.js'
 import {example} from '../assets/build/example.js'
 const read=path=>readFile(new URL('../'+path,import.meta.url),'utf8')
 for(const name of ['index','lab','build','founder','account']){
@@ -81,4 +81,15 @@ test('waveform cursor preserves the time scale and bus values',()=>{
  assert.equal(busValue('1010',16),'a')
  assert.equal(busValue('xz10',10),'xz10')
  assert.equal(busValue('1'.repeat(64),10),'18446744073709551615')
+})
+
+test('file names track single module edits without collisions or changing file types',()=>{
+ const f=(name,text)=>({name,text})
+ assert.deepEqual(moduleFilenames([f('counter.v','// module comment\nmodule gate1; endmodule'),f('test.sv','module automatic gate1_tb; endmodule')]),['gate1.v','gate1_tb.sv'])
+ assert.deepEqual(moduleFilenames([f('a.v','module b; endmodule'),f('b.v','module b; endmodule module c; endmodule')]),['a.v','b.v'])
+ assert.deepEqual(declaredModules('/* module fake; */ module real1; initial $display("module echo"); endmodule'),['real1'])
+})
+test('timing summary describes an actual constrained path or detected clock',()=>{
+ assert.match(designSummary({kind:'combinational',combinationalOutputs:['y'],pathBudgetNs:8}),/No clock · 8 ns/)
+ assert.match(designSummary({kind:'mixed',clockPorts:['tick'],unresolvedClocks:[],periodNs:10}),/Clock tick · 10 ns/)
 })

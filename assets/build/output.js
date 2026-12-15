@@ -46,3 +46,31 @@ export function pastedPair(input){
  })
  return files.every(Boolean)&&files[0].name.toLowerCase()!==files[1].name.toLowerCase()?files:null
 }
+
+
+export function verilogCode(text){
+ return text.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"/g,' ')
+}
+export function declaredModules(text){
+ return [...verilogCode(text).matchAll(/\bmodule\s+(?:(?:automatic|static)\s+)?([A-Za-z_]\w*)\b/g)].map(m=>m[1])
+}
+export function moduleFilenames(files){
+ let names=files.map(f=>{
+  const modules=declaredModules(f.text),ext=f.name.match(/\.s?v$/)?.[0]
+  return ext&&modules.length===1&&modules[0].length<=63?modules[0]+ext:f.name
+ })
+ for(;;){
+  const used=names.map(n=>n.toLowerCase())
+  if(new Set(used).size===names.length)return names
+  const next=names.map((n,i)=>used.indexOf(used[i])===used.lastIndexOf(used[i])?n:files[i].name)
+  if(next.every((n,i)=>n===names[i]))return names
+  names=next
+ }
+}
+export function designSummary(d){
+ if(!d)return ''
+ const kind=d.kind[0].toUpperCase()+d.kind.slice(1)
+ if(d.kind==='combinational')return kind+' · No clock'+(d.combinationalOutputs.length?' · '+d.pathBudgetNs+' ns input-to-output limit':' · No input-to-output paths')
+ if(d.clockPorts.length!==1||d.unresolvedClocks.length)return kind+' · Review clock connectivity'
+ return kind+' · Clock '+d.clockPorts[0]+' · '+d.periodNs+' ns'
+}

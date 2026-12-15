@@ -1,5 +1,5 @@
 import {$,esc,bytes,icon,modal,highlight,waveform,layout} from './views.js?v=2'
-import {liveOutput,displayOutput,diagnostics,runWarnings,sourceKind,sameSources,pastedPair} from './output.js?v=1'
+import {liveOutput,displayOutput,diagnostics,runWarnings,sourceKind,sameSources,pastedPair,verilogCode,declaredModules,moduleFilenames,designSummary} from './output.js?v=2'
 import {example} from './example.js?v=1'
 import {firebaseConfig} from '../semtoura-firebase-config.js'
 const api='https://wafermind-api.whitecoast-4c11959e.eastasia.azurecontainerapps.io'
@@ -53,24 +53,30 @@ function loadDrafts(){
 }
 function choose(item){
  generation++;stream?.abort();clearTimeout(editTimer);editTimer=null;p=item;state=null;allEvents=[];artifactStage='';selected=p.target;file=p.files[0]
- $('title').textContent=p.name
+ $('title').textContent=p.name;$('periodLabel').textContent='Time (ns)'
  for(const key of ['platform','bench','clock','period','top','target'])$(key).value=p[key]
- notice('');save();renderFiles();showFile(file);flow();switchView('log')
+ notice('');detect();save();renderFiles();showFile(file);flow();switchView('log')
  if(p.last)watch(p.last)
 }
 function modules(){
- return p.files.flatMap(f=>[...f.text.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g,'').matchAll(/\bmodule\s+([a-zA-Z_]\w*)/g)].map(m=>({name:m[1],kind:f.kind})))
+ return p.files.flatMap(f=>declaredModules(f.text).map(name=>({name,kind:f.kind})))
 }
 function detect(force=false){
+ const names=moduleFilenames(p.files)
+ let renamed=false
+ p.files.forEach((f,i)=>{if(names[i]!==f.name){renamed=true;f.name=names[i]}})
+ if(renamed)renderFiles()
  const all=modules()
  $('modules').innerHTML=all.map(m=>'<option value="'+esc(m.name)+'"></option>').join('')
  for(const [key,kind] of [['top','rtl'],['bench','tb']]){
   const names=all.filter(m=>m.kind===kind).map(m=>m.name)
   if(!force&&names.includes(p[key]))continue
-  const src=p.files.filter(f=>f.kind===kind).map(f=>f.text).join('\n')
+  const src=p.files.filter(f=>f.kind===kind).map(f=>verilogCode(f.text)).join('\n')
   const candidates=names.filter(n=>!new RegExp('\\b'+n+'\\s+(?:#\\s*\\([^;]*?\\)\\s*)?\\w+\\s*\\(').test(src))
-  if(candidates.length===1||!names.length){$(key).value=p[key]=candidates[0]||''}
+  $(key).value=p[key]=candidates.length===1?candidates[0]:''
  }
+ if(p.name===example.name&&p.top&&p.top!==example.top){p.name=p.top;$('title').textContent=p.name}
+ if(p.clock&&!p.files.some(f=>f.kind==='rtl'&&verilogCode(f.text).split(/\W+/).includes(p.clock)))$('clock').value=p.clock=''
 }
 function renderFiles(){
  const groups=['rtl','tb'].map(k=>{
@@ -224,7 +230,7 @@ function flow(){
  $('saveLog').disabled=$('download').disabled
  $('progress').textContent=state?state.status==='completed'?'Complete':state.status:'Ready'
  const progress=document.querySelector('progress')
- progress.hidden=!state;progress.max=plan.length||1;progress.value=Object.values(state?.stages||{}).filter(s=>['completed','warning'].includes(s.status)).length
+ progress.hidden=!state;progress.max=plan.length||1;progress.value=Object.values(state?.stages||{}).filter(s=>['completed','warning','skipped'].includes(s.status)).length
  $('steps').innerHTML=stages.map(([key,title],i)=>{
   const status=state?.stages?.[key]?.status||(!plan.includes(key)?'skipped':pending?'waiting':'not started')
   const glyph=status==='completed'?icon('check'):status==='warning'?'!':status==='failed'?icon('x'):String(i+1).padStart(2,'0')
@@ -236,7 +242,7 @@ function flow(){
  })
  const [k,name,tool,desc]=stages[keys.indexOf(selected)]||stages[0],item=state?.stages?.[k]
  const limited=k==='verify'&&p.platform!=='sky130hd'
- $('stageinfo').innerHTML='<h3>'+tool+(item?' · '+esc(item.status):'')+'</h3>'+desc+(limited?'<p class="warning">'+(p.platform==='gf180'?'DRC and LVS are unsupported. Static IR drop is skipped.':'No LVS deck. This kit is predictive.')+'</p>':'')+(!state&&p.target!==k?'<button class="link" id="until">Run through this stage</button>':item?'<button class="link" id="stageDetails">Inspect stage →</button>':'')
+ $('stageinfo').innerHTML='<h3>'+tool+(item?' · '+esc(item.status):'')+'</h3>'+esc(item?.reason||desc)+(limited?'<p class="warning">'+(p.platform==='gf180'?'DRC and LVS are unsupported. Static IR drop is skipped.':'No LVS deck. This kit is predictive.')+'</p>':'')+(!state&&p.target!==k?'<button class="link" id="until">Run through this stage</button>':item?'<button class="link" id="stageDetails">Inspect stage →</button>':'')
  if(item?.checks)$('stageinfo').insertAdjacentHTML('beforeend',Object.entries(item.checks).map(([k,v])=>'<div class="'+(v.startsWith('passed')?'':'warning')+'">'+esc(k.toUpperCase())+' · '+esc(v)+'</div>').join(''))
  if(k==='gds'&&state?.status==='completed'&&state.target==='gds'){
   const gds=state.artifacts.find(a=>a.path.endsWith('/6_final.gds'))
@@ -294,7 +300,7 @@ function renderOutput(box,files,finished,intro){
   else if(!failed&&state.status==='completed'&&!state.plan?.includes('simulate'))message=state.target==='validate'?'Validation checks the RTL only. Choose Simulation and run with a testbench to see signal values.':'This run skipped simulation. Add a testbench to see signal values.'
   else if(failed&&!errors&&!intro)message='Open Logs to see where the run stopped.'
  }
- box.innerHTML=summary+(p.changed?'<div class="meta">The draft has changed since this run.</div>':'')+intro+
+ box.innerHTML=summary+(state.design?'<div class="meta">'+esc(designSummary(state.design))+'</div>':'')+(p.changed?'<div class="meta">The draft has changed since this run.</div>':'')+intro+
   (timing?.timing?'<div class="'+(timing.timing==='reported paths met'?'meta':'warning')+'">Timing · '+esc(timing.timing)+'</div>':'')+
   (errors?'<pre class="outtext error">'+esc(errors)+'</pre>':'')+
   (outputError?'<div class="warning">Could not load the saved transcript. <button class="link" id="retryOutput">Retry</button></div>':'')+
@@ -337,7 +343,7 @@ function render(){
   const keyword=$('search').value.toLowerCase(),filter=$('stagefilter').value,level=$('severity').value
   const source=allEvents.length?allEvents:state.events||[]
   const list=source.filter(e=>(!keyword||[e.message,e.tool,e.stage].join(' ').toLowerCase().includes(keyword))&&(!filter||e.stage===filter)&&(!level||level===e.severity)&&(raw||keyword||e.stage==='simulate'||e.type!=='raw'||e.severity!=='info')&&(raw||e.type!=='artifact'))
-  const text=list.slice(-1000).map(e=>'<div class="entry '+(e.severity==='info'?(e.type==='raw'?'raw':''):e.severity)+'"><time>'+new Date(e.time).toLocaleTimeString('en-GB')+'</time><span title="'+esc(e.tool)+'">'+esc(e.message)+'</span></div>').join('')
+  const text=list.slice(-1000).map(e=>'<div class="entry '+(e.severity==='info'?(e.type==='raw'?'raw':''):e.severity)+'"><time>'+new Date(e.time).toLocaleTimeString('en-GB')+'</time><span title="'+esc(e.tool)+'">'+esc(e.message)+(e.guidance?'<br><small>'+esc(e.guidance)+'</small>':'')+'</span></div>').join('')
   const waiting=!finished&&!source.length
   box.innerHTML=intro+(waiting?empty(state.status==='queued'?'Waiting for a worker':'Starting the worker','Azure may take a few minutes to load the tools. This page reconnects automatically.'):text||empty('No matching events',finished?'Change filters or enable Raw to inspect tool output.':'Waiting for the next event.'))
   if(list.length>1000)box.insertAdjacentHTML('afterbegin','<div class="meta">Last 1,000 matches · Download the complete log above.</div>')
@@ -424,7 +430,13 @@ async function watch(id){
      if(!line.startsWith('data: '))continue
      const next=JSON.parse(line.slice(6))
      if(next.stage&&next.stage!==state.stage)selected=next.stage
-     state=next;failures=0;flow();render()
+     state=next;failures=0
+     if(state.design&&!p.changed){
+      const d=state.design
+      $('clock').value=p.clock=d.clockPorts.length===1?d.clockPorts[0]:''
+      $('periodLabel').textContent=d.kind==='combinational'?'Limit (ns)':'Period (ns)'
+     }
+     flow();render()
      if(!active(state)){
       reader.cancel().catch(()=>{})
       if(!manualView)switchView('output',false)
@@ -449,7 +461,8 @@ async function watch(id){
 }
 button('run',async()=>{
  notice('')
- if(editTimer){clearTimeout(editTimer);editTimer=null;detect();dirty()}
+ if(editTimer){clearTimeout(editTimer);editTimer=null;dirty()}
+ detect();save()
  const pair=pastedPair(file.text)
  if(pair)return offerPair(pair)
  if(p.files.some(f=>/^\s*AND TB\s*\\?\s*$/im.test(f.text)))throw Error('Put the design and testbench in separate files. Remove the line “AND TB” and select Testbench for the second file.')
@@ -486,7 +499,7 @@ button('history',async()=>{
   else{item.last=j.id;projects.push(item);close();choose(item)}
  })
 })
-button('guide',()=>modal('Build guide','<h3>Start with the counter</h3><p>Run Simulation to check reset and 16 increments. Output shows testbench messages when a run finishes. Open Waveform to inspect signals. Use Logs to inspect warnings. Select Final GDSII for a SKY130 layout and read each verification result in Details.</p><h3>Bring your own design</h3><p>Upload your RTL and testbench together to open a new project from the starter. You can also create a blank project. Choose up to 16 self-contained .v or .sv files, 256 KiB total. Use the menu beside a file to mark a testbench. Check the detected top module, clock and period. Leave the clock blank for a virtual clock. Input and output delays default to 10% of the period.</p><h3>Run and resume</h3><p>Use Run through to choose the last stage. Simulation is skipped without a testbench. Compatible successful runs are reused when you extend a target. Changed source, timing settings, platform or tool release starts a fresh flow. A snapshot in History retains your earlier inputs.</p><h3>Scope and retention</h3><p>Anyone can build. Guests access their runs from this browser only. Each run has a 15 minute worker limit. Projects and reports go to Azure East Asia. Downloads are available for up to 7 days. Keep a copy of important results. Do not upload proprietary or restricted designs.</p><p>Partial SystemVerilog support. External includes, file I/O and system commands are restricted. GF180MCU supports layout generation. This integration has no DRC or LVS decks for it and skips static IR drop because via resistance data are invalid. ASAP7 is predictive and has no LVS deck in this flow. Its counter produced DRC markers. SKY130 verification uses the included open decks. Results are experimental and require independent engineering review.</p>'))
+button('guide',()=>modal('Build guide','<h3>Start with the counter</h3><p>Run Simulation to check reset and 16 increments. Output shows testbench messages when a run finishes. Open Waveform to inspect signals. Use Logs to inspect warnings. Select Final GDSII for a SKY130 layout and read each verification result in Details.</p><h3>Bring your own design</h3><p>Upload your RTL and testbench together to open a new project from the starter. You can also create a blank project. Choose up to 16 self-contained .v or .sv files, 256 KiB total. Use the menu beside a file to mark a testbench. Single-module files follow their module names. Check the top module and time setting. Wafermind traces the clock connections after elaboration. Sequential and mixed designs use the detected clock and reserve 10% of its period at each interface. Clockless designs use a direct input-to-output limit of 80% of the time setting. Multiple or internally generated clocks require separate constraints.</p><h3>Run and resume</h3><p>Use Run through to choose the last stage. Simulation is skipped without a testbench. Compatible successful runs are reused when you extend a target. Changed source, timing settings, platform or tool release starts a fresh flow. A snapshot in History retains your earlier inputs.</p><h3>Scope and retention</h3><p>Anyone can build. Guests access their runs from this browser only. Each run has a 15 minute worker limit. Projects and reports go to Azure East Asia. Downloads are available for up to 7 days. Keep a copy of important results. Do not upload proprietary or restricted designs.</p><p>Partial SystemVerilog support. External includes, file I/O and system commands are restricted. GF180MCU supports layout generation. This integration has no DRC or LVS decks for it and skips static IR drop because via resistance data are invalid. ASAP7 is predictive and has no LVS deck in this flow. Its counter produced DRC markers. SKY130 verification uses the included open decks. Results are experimental and require independent engineering review.</p>'))
 button('admin',async()=>{
  const data=await call('/admin')
  const cells=(xs,tag)=>'<tr>'+xs.map(v=>'<'+tag+'>'+esc(v)+'</'+tag+'>').join('')+'</tr>'

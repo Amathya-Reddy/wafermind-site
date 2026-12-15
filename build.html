@@ -10,7 +10,7 @@
   <link rel="icon" href="assets/wafermind-icon.svg" type="image/svg+xml">
   <link rel="preload" href="assets/geist.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="assets/build/build.css?v=4">
-  <script type="module" src="assets/build/build.js?v=4"></script>
+  <script type="module" src="assets/build/build.js?v=5"></script>
 </head>
 <body>
   <a class="skip" href="#editor">Skip to the editor</a>
@@ -50,7 +50,7 @@
           <label>Top module<input id="top" list="modules" autocomplete="off" spellcheck="false" required></label>
           <datalist id="modules"></datalist>
           <label id="benchLabel">Testbench module<input id="bench" list="modules" autocomplete="off" spellcheck="false"></label>
-          <div class="pair"><label>Clock port<input id="clock" placeholder="Virtual" spellcheck="false"></label><label>Period (ns)<input id="period" type="number" step="any" min=".01" max="100000"></label></div>
+          <div class="pair"><label>Clock input<input id="clock" placeholder="Auto" title="Inferred from elaborated logic. Used as a hint for starter testbenches." spellcheck="false"></label><label><span id="periodLabel">Time (ns)</span><input id="period" type="number" step="any" min=".01" max="100000"></label></div>
         </div>
         <div class="sidefoot"><button class="link" id="guide"><i data-icon="help"></i>Build guide</button></div>
       </aside>

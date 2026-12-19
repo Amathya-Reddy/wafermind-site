@@ -1,6 +1,6 @@
 import {$,esc,bytes,icon,modal,highlight,waveform,layout} from './views.js?v=2'
-import {liveOutput,displayOutput,diagnostics,runWarnings,sourceKind,sameSources,pastedPair,verilogCode,declaredModules,moduleFilenames,designSummary} from './output.js?v=3'
-import {example} from './example.js?v=1'
+import {liveOutput,displayOutput,diagnostics,runWarnings,sourceKind,sameSources,pastedPair,verilogCode,declaredModules,moduleFilenames,designSummary,simulatorBookkeeping,logOrigin} from './output.js?v=4'
+import {example,starterBuildFiles} from './example.js?v=2'
 import {firebaseConfig} from '../semtoura-firebase-config.js'
 const api='https://wafermind-api.whitecoast-4c11959e.eastasia.azurecontainerapps.io'
 const stages=[
@@ -26,8 +26,8 @@ const guestKey='wm-build-session-v1'
 let guest=localStorage.getItem(guestKey)
 if(!guest){guest=uuid().replaceAll('-','')+uuid().replaceAll('-','');localStorage.setItem(guestKey,guest)}
 let user=null,scope='guest',projects=[],p,file,state,view='log',selected,raw=false,stream,allEvents=[],artifactStage='',generation=0,editTimer
-let transcript=null,outputError=false,manualView=false
-const blank=[{kind:'rtl',name:'top.v',text:'module top (input wire clk);\n\nendmodule\n'}]
+let transcript=null,outputError=false,manualView=false,submitting=false
+const blank=[{kind:'rtl',name:'top.v',text:'`timescale 1ns/1ps\nmodule top (input wire clk);\n\nendmodule\n'}]
 const local=()=> 'wm-build-drafts-v1:'+scope
 const notice=msg=>{$('notice').textContent=msg||'';$('notice').hidden=!msg}
 const handle=fn=>async (...args)=>{try{await fn(...args)}catch(e){notice(e.message);if($('modal').open){const el=document.createElement('p');el.className='error';el.textContent=e.message;$('modalbody').append(el)}}}
@@ -53,8 +53,8 @@ function loadDrafts(){
 }
 function choose(item){
  generation++;stream?.abort();clearTimeout(editTimer);editTimer=null;p=item;p.waveform??=true;state=null;allEvents=[];artifactStage='';selected=p.target;file=p.files[0]
- $('title').textContent=p.name;$('periodLabel').textContent='Time (ns)'
- for(const key of ['platform','bench','clock','period','top','target'])$(key).value=p[key]
+ $('title').textContent=p.name
+ for(const key of ['platform','bench','top','target'])$(key).value=p[key]
  notice('');detect();save();renderFiles();showFile(file);flow();switchView('log')
  if(p.last)watch(p.last)
 }
@@ -75,7 +75,7 @@ function detect(force=false){
   $(key).value=p[key]=candidates.length===1?candidates[0]:''
  }
  if(p.name===example.name&&p.top&&p.top!==example.top){p.name=p.top;$('title').textContent=p.name}
- if(p.clock&&!p.files.some(f=>f.kind==='rtl'&&verilogCode(f.text).split(/\W+/).includes(p.clock)))$('clock').value=p.clock=''
+ if(p.clock&&!p.files.some(f=>f.kind==='rtl'&&verilogCode(f.text).split(/\W+/).includes(p.clock)))p.clock=''
 }
 function renderFiles(){
  const groups=['rtl','tb'].map(k=>{
@@ -116,7 +116,7 @@ function dirty(){
  save();if(p.changed)$('saved').textContent='Edited since run'
 }
 function editFile(old,generated){
- modal(old?'File options':generated?'Generate testbench':'New file','<label>Filename<input id="filename" value="'+esc(old?.name||generated?.name||'module.v')+'"></label><label>Role<select id="role"><option value="rtl">RTL source</option><option value="tb">Testbench</option></select></label>'+(generated?'<p>This starter toggles the chosen clock. Add connections and assertions for your design. It cannot establish correctness.</p>':'')+'<div class="row"><button class="primary" id="apply">Save file</button>'+(old?'<button id="remove" class="danger">Remove file</button><button id="single">Download</button>':'')+'</div>')
+ modal(old?'File options':generated?'Generate testbench':'New file','<label>Filename<input id="filename" value="'+esc(old?.name||generated?.name||'module.v')+'"></label><label>Role<select id="role"><option value="rtl">RTL source</option><option value="tb">Testbench</option></select></label>'+(generated?'<p>Write the DUT connections, stimulus and assertions in this testbench before running.</p>':'')+'<div class="row"><button class="primary" id="apply">Save file</button>'+(old?'<button id="remove" class="danger">Remove file</button><button id="single">Download</button>':'')+'</div>')
  $('role').value=old?.kind||generated?.kind||'rtl'
  button('apply',()=>{
   const name=$('filename').value.trim();checkName(name,old)
@@ -153,7 +153,7 @@ function openSources(next){
  const rtl=next.find(f=>f.kind==='rtl'),hasBench=next.some(f=>f.kind==='tb')
  const name=rtl.name.replace(/\.s?v$/,'').slice(0,64)
  const target=hasBench?(p.target==='validate'?'simulate':p.target):p.target==='simulate'?'validate':p.target
- const item={name,project:uuid(),top:'',bench:'',clock:/\bclk\b/.test(rtl.text)?'clk':'',period:p.period,platform:p.platform,target,files:next}
+ const item={name,project:uuid(),top:'',bench:'',clock:'',period:p.period,platform:p.platform,target,files:next}
  projects.push(item);choose(item);showFile(rtl);detect(true);save()
 }
 function offerPair(files){
@@ -189,7 +189,7 @@ $('picker').onchange=handle(async()=>{
   if(hasBench&&!before&&p.target==='validate')selected=p.target=$('target').value='simulate'
   showFile(rtl||next[0]);detect();dirty();flow();render();notice('')
  }
- if(rtl&&sameSources(p.files,example.files)){newDraft();return}
+ if(rtl&&sameSources(starterBuildFiles(p.files),example.files)){newDraft();return}
  if(rtl&&sameSources(p.files,blank)&&!p.last){
   p.files=[];add();return
  }
@@ -201,10 +201,11 @@ $('picker').onchange=handle(async()=>{
  add()
 })
 button('testgen',()=>{
- const top=p.top,clk=p.clock
- if(!/^[A-Za-z_]\w*$/.test(top)||!/^[A-Za-z_]\w*$/.test(clk))throw Error('Set the top module and clock port first.')
- const t=top+'_tb',half=Number(p.period)/2
- editFile(null,{name:t+'.v',kind:'tb',text:String.fromCharCode(96)+'timescale 1ns/1ps\nmodule '+t+';\n  reg '+clk+' = 0;\n  always #'+half+' '+clk+' = ~'+clk+';\n  '+top+' dut (.'+clk+'('+clk+'));\n  // Connect other ports and add self-checking assertions.\n  initial begin\n    repeat (20) @(posedge '+clk+');\n    $finish;\n  end\nendmodule\n'})
+ detect()
+ const top=p.top
+ if(!/^[A-Za-z_]\w*$/.test(top))throw Error('Select the top module in Project setup first.')
+ const t=top+'_tb'
+ editFile(null,{name:t+'.v',kind:'tb',text:String.fromCharCode(96)+'timescale 1ns/1ps\nmodule '+t+';\n  // Instantiate '+top+' and wire its ports here.\n  // If it needs a clock, declare one and drive it here in Verilog.\n  initial begin\n    // Add stimulus and checks, then replace the placeholder below with $finish.\n    $fatal(1, "Add testbench stimulus and checks before running");\n  end\nendmodule\n'})
 })
 $('editor').oninput=()=>{file.text=$('editor').value;styleCode();clearTimeout(editTimer);editTimer=setTimeout(()=>{editTimer=null;detect();dirty()},220)}
 $('editor').onscroll=syncScroll
@@ -212,10 +213,10 @@ document.addEventListener('selectionchange',cursor)
 $('editor').onkeydown=e=>{if(e.key==='Tab'&&!e.shiftKey){e.preventDefault();document.execCommand('insertText',false,'  ')}}
 button('expand',()=>document.querySelector('.editorpanel').classList.toggle('expanded'))
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelector('.editorpanel').classList.remove('expanded')})
-window.addEventListener('pagehide',()=>{if(p)save()})
+window.addEventListener('pagehide',()=>{if(p&&editTimer!=null){clearTimeout(editTimer);editTimer=null;detect();dirty()}})
 $('target').innerHTML=options;$('stagefilter').innerHTML='<option value="">All stages</option>'+options
-for(const key of ['platform','top','bench','clock','period','target'])$(key).onchange=()=>{
- p[key]=key==='period'?Number($(key).value):$(key).value.trim()
+for(const key of ['platform','top','bench','target'])$(key).onchange=()=>{
+ p[key]=$(key).value.trim()
  if(key==='target'||key==='platform')selected=p.target
  dirty();flow();render()
 }
@@ -224,37 +225,43 @@ for(const key of ['platform','top','bench','clock','period','target'])$(key).onc
 button('timingSettings',()=>{
  const config={clocks:p.clocks||{},clockGroups:p.clockGroups||[],ioClocks:p.ioClocks||{}}
  const hint={clocks:{fast:10,slow:20},clockGroups:[['fast'],['slow']],ioClocks:{a:'fast',b:'slow',x:'fast',y:'slow'}}
- modal('Timing and waveform settings','<label class="row"><input id="waveCapture" type="checkbox" style="width:auto" '+(p.waveform?'checked':'')+'> Capture VCD when simulating</label><h3>Multiple clocks</h3><p>Leave the fields empty for automatic detection of one clock or a combinational path. For multiple clocks, set periods in ns, group synchronous clocks together and assign each data port to a clock. Separate groups are asynchronous.</p><details><summary>Show example</summary><pre class="preview">'+esc(JSON.stringify(hint,null,2))+'</pre></details><label>Clock configuration (JSON)<textarea spellcheck="false" id="clockConfig" style="width:100%;min-height:10rem;font:13px monospace">'+esc(JSON.stringify(config,null,2))+'</textarea></label><div class="row"><button id="clearClocks">Use auto detection</button><button class="primary" id="applyTiming">Apply settings</button></div>')
+ const clockHint=state?.design?.clockPorts?.length===1?state.design.clockPorts[0]:'Auto'
+ const settings='<h3>Physical timing only</h3><p>A simulator follows the delays and clock in your Verilog testbench. These settings set timing goals for a hardware build; they do not change simulation time.</p><div class="pair"><label>Clock port (optional)<input id="physicalClock" value="'+esc(p.clock||'')+'" placeholder="'+esc(clockHint)+'" spellcheck="false"></label><label>Timing target (ns)<input id="physicalPeriod" type="number" min=".01" max="100000" step="any" value="'+esc(p.period??10)+'"></label></div>'
+ modal('Advanced timing and waveforms','<label class="row"><input id="waveCapture" type="checkbox" style="width:auto" '+(p.waveform?'checked':'')+'> Capture VCD when simulating</label>'+settings+'<h3>Multiple clocks</h3><p>Leave the fields empty for automatic detection of one clock or a combinational path. For multiple clocks, set periods in ns, group synchronous clocks together and assign each data port to a clock. Separate groups are asynchronous.</p><details><summary>Show example</summary><pre class="preview">'+esc(JSON.stringify(hint,null,2))+'</pre></details><label>Clock configuration (JSON)<textarea spellcheck="false" id="clockConfig" style="width:100%;min-height:10rem;font:13px monospace">'+esc(JSON.stringify(config,null,2))+'</textarea></label><div class="row"><button id="clearClocks">Use auto detection</button><button class="primary" id="applyTiming">Apply settings</button></div>')
  button('clearClocks',()=>{$('clockConfig').value=JSON.stringify({clocks:{},clockGroups:[],ioClocks:{}},null,2)})
  button('applyTiming',()=>{
   let q
   try{q=JSON.parse($('clockConfig').value)}catch{throw Error('Invalid JSON. Check quotes, braces and commas.')}
   if(!q||!Array.isArray(q.clockGroups)||[q.clocks,q.ioClocks].some(x=>!x||typeof x!=='object'||Array.isArray(x)))throw Error('Provide clocks, clockGroups and ioClocks as shown in the example.')
-  Object.assign(p,{waveform:$('waveCapture').checked,clocks:q.clocks,clockGroups:q.clockGroups,ioClocks:q.ioClocks})
+  const clock=$('physicalClock').value.trim(),period=Number($('physicalPeriod').value)
+  if(!Number.isFinite(period)||period<.01||period>100000)throw Error('Use a physical timing target from 0.01 to 100,000 ns.')
+  Object.assign(p,{clock,period,waveform:$('waveCapture').checked,clocks:q.clocks,clockGroups:q.clockGroups,ioClocks:q.ioClocks})
   close();dirty();flow();render()
  })
 })
 function flow(){
- const through=keys.indexOf(p.target),plan=state?.plan||keys.slice(0,through+1).filter(k=>k!=='simulate'||p.files.some(f=>f.kind==='tb'))
+ const target=state?.target||p.target,through=keys.indexOf(target),plan=state?.plan||keys.slice(0,through+1).filter(k=>k!=='simulate'||p.files.some(f=>f.kind==='tb'))
  const pending=!!active(state)
- $('run').hidden=pending;$('stop').hidden=!pending;$('stop').disabled=state?.status==='stopping'
+ $('run').hidden=pending;$('run').disabled=submitting;$('stop').hidden=!pending;$('stop').disabled=state?.status==='stopping'
  $('download').disabled=!state?.packaged||!state?.artifacts?.length||pending
  $('saveLog').disabled=$('download').disabled
  $('progress').textContent=state?p.changed?'Prior run':state.status==='completed'?'Complete':state.status:'Ready'
  const progress=document.querySelector('progress')
  progress.hidden=!state;progress.max=plan.length||1;progress.value=Object.values(state?.stages||{}).filter(s=>['completed','warning','skipped'].includes(s.status)).length
  $('steps').innerHTML=stages.map(([key,title],i)=>{
-  const status=state?.stages?.[key]?.status||(!plan.includes(key)?'skipped':pending?'waiting':'not started')
+  const status=state?.stages?.[key]?.status||(!plan.includes(key)?'not requested':pending?'waiting':'not started')
   const glyph=status==='completed'?icon('check'):status==='warning'?'!':status==='failed'?icon('x'):String(i+1).padStart(2,'0')
-  return '<button class="step '+(plan.includes(key)?'planned ':'')+(key===selected?'current ':'')+(p.target===key?'targeted ':'')+(state?status:'')+'" data-step="'+key+'" title="'+esc(title+' · '+status)+'" aria-label="'+esc(title+' · '+status)+'"><span class="node">'+glyph+'</span>'+title+'</button>'
+  const runLabel='Run '+title
+  return '<div class="step-row"><button type="button" class="step '+(plan.includes(key)?'planned ':'')+(key===selected?'current ':'')+(target===key?'targeted ':'')+(state?esc(status):'')+'" data-step="'+key+'" title="'+esc(title+' · '+status)+'" aria-label="'+esc(title+' · '+status)+'"><span class="node">'+glyph+'</span>'+title+'</button><button type="button" class="bare step-play" data-play="'+key+'" aria-describedby="stage-help" title="'+esc(runLabel)+'" aria-label="'+esc(runLabel)+'" '+(pending||submitting?'disabled':'')+'>'+icon('play')+'</button></div>'
  }).join('')
  $all('[data-step]').forEach(b=>b.onclick=()=>{
    selected=b.dataset.step;flow()
    if(state){selected==='simulate'&&state.stages?.simulate?switchView('output'):inspectLogs(selected)}
  })
+ $all('[data-play]').forEach(b=>{b.onclick=handle(()=>startBuild(b.dataset.play))})
  const [k,name,tool,desc]=stages[keys.indexOf(selected)]||stages[0],item=state?.stages?.[k]
  const limited=k==='verify'&&p.platform!=='sky130hd'
- $('stageinfo').innerHTML='<h3>'+tool+(item?' · '+esc(item.status):'')+'</h3>'+esc(item?.reason||desc)+(limited?'<p class="warning">'+(p.platform==='gf180'?'DRC and LVS are unsupported. Static IR drop is skipped.':'No LVS deck. This kit is predictive.')+'</p>':'')+(!state&&p.target!==k?'<button class="link" id="until">Run through this stage</button>':item?'<button class="link" id="stageDetails">Inspect stage →</button>':'')
+ $('stageinfo').innerHTML='<h3>'+tool+(item?' · '+esc(item.status):'')+'</h3>'+esc(item?.reason||desc)+(limited?'<p class="warning">'+(p.platform==='gf180'?'DRC and LVS are unsupported. Static IR drop is skipped.':'No LVS deck. This kit is predictive.')+'</p>':'')+(item?'<button class="link" id="stageDetails">Inspect stage →</button>':'')
  if(state?.command&&state.stage===k)$('stageinfo').insertAdjacentHTML('beforeend','<p>Running '+esc(state.command.tool)+' · '+esc(state.command.version)+'</p>')
  if(item?.checks)$('stageinfo').insertAdjacentHTML('beforeend',Object.entries(item.checks).map(([k,v])=>'<div class="'+(v.startsWith('passed')?'':'warning')+'">'+esc(k.toUpperCase())+' · '+esc(v)+'</div>').join(''))
  if(k==='gds'&&state?.packaged&&state?.status==='completed'&&state.target==='gds'){
@@ -262,7 +269,6 @@ function flow(){
   if(gds){$('stageinfo').insertAdjacentHTML('beforeend','<button id="getGds" class="link">'+icon('download')+'Download GDSII</button>')
    button('getGds',async()=>download(await getFile(gds.path),p.top+'.gds'))}
  }
- if($('until'))button('until',()=>{p.target=$('target').value=k;dirty();flow()})
  if($('stageDetails'))button('stageDetails',()=>stageDetail(k))
 }
 function stageDetail(k){
@@ -358,8 +364,9 @@ function render(){
  if(view==='log'){
   const keyword=$('search').value.toLowerCase(),filter=$('stagefilter').value,level=$('severity').value
   const source=allEvents.length?allEvents:state.events||[]
-  const list=source.filter(e=>(!keyword||[e.message,e.tool,e.stage].join(' ').toLowerCase().includes(keyword))&&(!filter||e.stage===filter)&&(!level||level===e.severity)&&(raw||keyword||e.stage==='simulate'||e.type!=='raw'||e.severity!=='info')&&(raw||e.type!=='artifact'))
-  const text=list.slice(-1000).map(e=>'<div class="entry '+(e.severity==='info'?(e.type==='raw'?'raw':''):e.severity==='fatal'?'error':e.severity)+'"><time>'+new Date(e.time).toLocaleTimeString('en-GB')+'</time><span title="'+esc(e.tool)+'">'+esc(e.message)+(e.category?'<br><small>'+esc(e.category)+'</small>':'')+(e.guidance?'<br><small>'+esc(e.guidance)+'</small>':'')+'</span></div>').join('')
+  const list=source.filter(e=>(!keyword||[e.message,e.tool,logOrigin(e),e.stage].join(' ').toLowerCase().includes(keyword))&&(!filter||e.stage===filter)&&(!level||level===e.severity)&&(raw||keyword||e.stage==='simulate'||e.type!=='raw'||e.severity!=='info')&&(raw||e.type!=='artifact')&&(raw||keyword||level||e.stage!=='simulate'||e.type!=='raw'||e.severity!=='info'||!simulatorBookkeeping(e.message)))
+  const sourceLabel=e=>e.severity!=='info'?[e.stage&&label(e.stage),logOrigin(e),e.category].filter(Boolean).join(' · '):e.category
+  const text=list.slice(-1000).map(e=>'<div class="entry '+(e.severity==='info'?(e.type==='raw'?'raw':''):e.severity==='fatal'?'error':e.severity)+'"><time>'+new Date(e.time).toLocaleTimeString('en-GB')+'</time><span title="'+esc(e.tool)+'">'+esc(e.message)+(sourceLabel(e)?'<br><small>'+esc(sourceLabel(e))+'</small>':'')+(e.guidance?'<br><small>'+esc(e.guidance)+'</small>':'')+'</span></div>').join('')
   const waiting=!finished&&!source.length
   box.innerHTML=intro+(waiting?empty(state.status==='queued'?'Waiting for a worker':'Starting the worker','Azure may take a few minutes to load the tools. This page reconnects automatically.'):text||empty('No matching events',finished?'Change filters or enable Raw to inspect tool output.':'Waiting for the next event.'))
   if(list.length>1000)box.insertAdjacentHTML('afterbegin','<div class="meta">Last 1,000 matches · Download the complete log above.</div>')
@@ -422,13 +429,13 @@ button('raw',()=>{manualView=true;raw=!raw;$('raw').setAttribute('aria-pressed',
 for(const id of ['search','stagefilter','severity'])$(id).oninput=()=>{manualView=true;render()}
 
 
-async function watch(id){
+async function watch(id,target=p.target){
  const token=++generation
  stream?.abort();stream=new AbortController()
  const signal=stream.signal
  $('stagefilter').value=$('severity').value=$('search').value=''
  allEvents=[];transcript=null;outputError=false;raw=false;$('raw').setAttribute('aria-pressed',false)
- state={id,status:'queued',target:p.target,platform:p.platform};flow();switchView('log',false)
+ state={id,status:'queued',target,platform:p.platform};flow();switchView('log',false)
  let failures=0
  while(token===generation){
   try{
@@ -447,11 +454,6 @@ async function watch(id){
      const next=JSON.parse(line.slice(6))
      if(next.stage&&next.stage!==state.stage)selected=next.stage
      state=next;failures=0
-     if(state.design&&!p.changed){
-      const d=state.design
-      $('clock').placeholder=d.clockPorts.length===1?d.clockPorts[0]:'Auto'
-      $('periodLabel').textContent=d.kind==='combinational'?'Limit (ns)':'Period (ns)'
-     }
      flow();render()
      if(!active(state)){
       reader.cancel().catch(()=>{})
@@ -470,12 +472,13 @@ async function watch(id){
   }catch(e){
    if(signal.aborted||token!==generation)return
    if(!active(state)){notice('The run finished. Reopen History to retry loading the full log.');return}
-   if(++failures>=4){notice('Lost the job connection. Use History to reconnect.');state=null;flow();render();return}
+   if(++failures>=4){notice('The connection to the run was interrupted. It may still be running. Open History to reconnect.');state=null;flow();render();return}
   }
   await new Promise(resolve=>setTimeout(resolve,1500))
  }
 }
-button('run',async()=>{
+async function startBuild(target){
+ if(submitting||active(state)||!keys.includes(target))return
  notice('')
  if(editTimer){clearTimeout(editTimer);editTimer=null;dirty()}
  detect();save()
@@ -483,19 +486,24 @@ button('run',async()=>{
  if(pair)return offerPair(pair)
  if(p.files.some(f=>/^\s*AND TB\s*\\?\s*$/im.test(f.text)))throw Error('Put the design and testbench in separate files. Remove the line “AND TB” and select Testbench for the second file.')
  if(p.files.some(f=>/^(?:\s*&#(?:x20|32);)|^\s*\\\x60timescale\b/im.test(f.text)))throw Error('The pasted text contains HTML or Markdown formatting. Paste plain Verilog with spaces, without HTML entities or extra backslashes.')
- if(p.target==='simulate'&&!p.files.some(f=>f.kind==='tb'))throw Error('Add a testbench or choose RTL validation.')
+ if(target==='simulate'&&!p.files.some(f=>f.kind==='tb'))throw Error('Add a testbench or choose RTL validation.')
  if(p.files.some(f=>!f.text.trim()))throw Error('Complete or remove empty source files.')
- if(!p.top)throw Error('Select the top module in Configuration.')
- if(p.files.some(f=>f.kind==='tb')&&!p.bench)throw Error('Select the testbench module in Configuration.')
- if(p.files.reduce((n,f)=>n+new TextEncoder().encode(f.text).length,0)>262144)throw Error('The project exceeds the 256 KiB source limit.')
- const current=p
- $('run').disabled=true
+ if(!p.top)throw Error('Select the top module in Project setup.')
+ if(p.files.some(f=>f.kind==='tb')&&!p.bench)throw Error('Select the testbench module in Project setup.')
+ const current=p,runScope=scope,snapshot=JSON.stringify({...current,target})
+ const input=JSON.parse(snapshot);input.files=starterBuildFiles(input.files)
+ if(input.files.reduce((n,f)=>n+new TextEncoder().encode(f.text).length,0)>262144)throw Error('The project exceeds the 256 KiB source limit.')
+ submitting=true;flow()
  try{
-  const {id}=await call('/jobs',p)
-  current.last=id;current.changed=false;save()
-  if(current===p){watch(id);if(matchMedia('(max-width: 930px)').matches)document.querySelector('.console').scrollIntoView({block:'center'})}
- }finally{$('run').disabled=false}
-})
+  const {id}=await call('/jobs',input)
+  if(runScope!==scope||current!==p)return
+  const editedAfterSubmit=JSON.stringify({...current,target})!==snapshot
+  current.last=id;current.changed=editedAfterSubmit;save()
+  selected=target;watch(id,target)
+  if(matchMedia('(max-width: 930px)').matches)document.querySelector('.console').scrollIntoView({block:'center'})
+ }finally{submitting=false;flow()}
+}
+button('run',()=>startBuild(p.target))
 button('stop',async()=>{
  $('stop').disabled=true
  try{const result=await call('/jobs/'+state.id+'/cancel',{});state.status=result.status;flow();render()}
@@ -515,7 +523,7 @@ button('history',async()=>{
   else{item.last=j.id;projects.push(item);close();choose(item)}
  })
 })
-button('guide',()=>modal('Build guide','<h3>Start with the counter</h3><p>Run Simulation to check reset and 16 increments. Output shows testbench messages when a run finishes. Open Waveform to inspect signals. Use Logs to inspect warnings. Select Final GDSII for a SKY130 layout and read each verification result in Details.</p><h3>Bring your own design</h3><p>Upload your RTL and testbench together to open a new project from the starter. You can also create a blank project. Choose up to 16 self-contained .v or .sv files, 256 KiB total. Use the menu beside a file to mark a testbench. Your filenames are preserved. The compiler may use a separate copy named after the module. Check the top module and time setting. Wafermind traces the clock connections after elaboration. Sequential and mixed designs use the detected clock and reserve 10% of its period at each interface. Clockless designs use a direct input-to-output limit of 80% of the time setting. Use Timing and waveform settings to enable VCD capture or assign multiple clocks, clock groups and port timing. Internally generated clocks require separate review.</p><h3>Run and resume</h3><p>Use Run through to choose the last stage. Simulation is skipped without a testbench. Compatible successful runs are reused when you extend a target. Changed source, timing settings, platform or tool release starts a fresh flow. A snapshot in History retains your earlier inputs.</p><h3>Scope and retention</h3><p>Anyone can build. Guests access their runs from this browser only. Each run has a 15 minute worker limit. Projects and reports go to Azure East Asia. Downloads are available for up to 7 days. Keep a copy of important results. Do not upload proprietary or restricted designs.</p><p>Partial SystemVerilog support. External includes, file I/O and system commands are restricted. GF180MCU supports layout generation. This integration has no DRC or LVS decks for it and skips static IR drop because via resistance data are invalid. ASAP7 is predictive and has no LVS deck in this flow. Its counter produced DRC markers. SKY130 verification uses the included open decks. Results are experimental and require independent engineering review.</p>'))
+button('guide',()=>modal('Build guide','<h3>Start with the counter</h3><p>Run Simulation to check reset and 16 increments. Output shows testbench messages when a run finishes. Open Waveform to inspect signals. Use Logs to inspect warnings. Select Final GDSII for a SKY130 layout and read each verification result in Details.</p><h3>Bring your own design</h3><p>Upload your RTL and testbench together to open a new project from the starter. You can also create a blank project. Choose up to 16 self-contained .v or .sv files, 256 KiB total. Use the menu beside a file to mark a testbench. Your filenames are preserved. The compiler may use a separate copy named after the module. Select the top module and, for simulation, the testbench. Write simulation clocks and delays in the testbench. Wafermind traces clock connections for the physical build after elaboration. Sequential and mixed designs use the detected clock and reserve 10% of its period at each interface. Clockless designs use a direct input-to-output limit of 80% of the time setting. Use Timing and waveform settings to enable VCD capture or assign multiple clocks, clock groups and port timing. Internally generated clocks require separate review.</p><h3>Run and resume</h3><p>Run build goes to your selected end stage. Use the play button beside a stage to run up to it without changing that default. The service can reuse compatible earlier results; it builds missing prerequisites first. A physical run can skip simulation if there is no testbench. Changed source, timing settings, platform or tool release starts a fresh flow. A snapshot in History retains your earlier inputs.</p><h3>Scope and retention</h3><p>Anyone can build. Guests access their runs from this browser only. Each run has a 15 minute worker limit. Projects and reports go to Azure East Asia. Downloads are available for up to 7 days. Keep a copy of important results. Do not upload proprietary or restricted designs.</p><p>Partial SystemVerilog support. External includes, file I/O and system commands are restricted. GF180MCU supports layout generation. This integration has no DRC or LVS decks for it and skips static IR drop because via resistance data are invalid. ASAP7 is predictive and has no LVS deck in this flow. Its counter produced DRC markers. SKY130 verification uses the included open decks. Results are experimental and require independent engineering review.</p>'))
 button('admin',async()=>{
  const data=await call('/admin')
  const cells=(xs,tag)=>'<tr>'+xs.map(v=>'<'+tag+'>'+esc(v)+'</'+tag+'>').join('')+'</tr>'

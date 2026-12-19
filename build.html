@@ -9,8 +9,8 @@
   <link rel="canonical" href="https://wafermind.site/build.html">
   <link rel="icon" href="assets/wafermind-icon.svg" type="image/svg+xml">
   <link rel="preload" href="assets/geist.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="assets/build/build.css?v=4">
-  <script type="module" src="assets/build/build.js?v=7"></script>
+  <link rel="stylesheet" href="assets/build/build.css?v=5">
+  <script type="module" src="assets/build/build.js?v=8"></script>
 </head>
 <body>
   <a class="skip" href="#editor">Skip to the editor</a>
@@ -45,13 +45,12 @@
         </div></div>
         <div id="files"></div>
         <div class="fileActions"><button id="testgen" class="link" hidden>+ Create testbench</button></div>
-        <div class="section"><h2>Configuration</h2>
-          <label>Process kit<select id="platform"><option value="sky130hd">SKY130 HD · 130 nm</option><option value="gf180">GF180MCU · 180 nm</option><option value="asap7">ASAP7 · Predictive</option></select></label>
+        <div class="section"><h2>Project setup</h2>
+          <label>Process kit (physical build)<select id="platform"><option value="sky130hd">SKY130 HD · 130 nm</option><option value="gf180">GF180MCU · 180 nm</option><option value="asap7">ASAP7 · Predictive</option></select></label>
           <label>Top module<input id="top" list="modules" autocomplete="off" spellcheck="false" required></label>
           <datalist id="modules"></datalist>
           <label id="benchLabel">Testbench module<input id="bench" list="modules" autocomplete="off" spellcheck="false"></label>
-          <div class="pair"><label>Clock input<input id="clock" placeholder="Auto" title="Inferred from elaborated logic. Used as a hint for starter testbenches." spellcheck="false"></label><label><span id="periodLabel">Time (ns)</span><input id="period" type="number" step="any" min=".01" max="100000"></label></div>
-          <button class="link" id="timingSettings">Timing &amp; waveform settings</button>
+          <button class="link" id="timingSettings">Advanced timing &amp; waveforms</button>
           <small id="aliases" style="overflow-wrap:anywhere"></small>
         </div>
         <div class="sidefoot"><button class="link" id="guide"><i data-icon="help"></i>Build guide</button></div>
@@ -79,7 +78,7 @@
       </div>
       <aside class="panel pipeline">
         <div class="panelhead"><h2>Design flow</h2><span class="tag" id="progress" role="status">Ready</span></div>
-        <div class="target"><label>Run through<select id="target"></select></label><progress value="0" max="10" hidden></progress></div>
+        <div class="target"><label>Run build to<select id="target"></select></label><p class="pipelinehint" id="stage-help">Use a stage’s play button to stop there. Missing prerequisites run first.</p><progress value="0" max="10" hidden></progress></div>
         <div id="steps"></div>
         <div id="stageinfo"></div>
       </aside>

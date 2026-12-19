@@ -10,7 +10,7 @@ export const example={
   "files": [
     {
       "name": "counter.v",
-      "text": "module counter (\n  input  wire       clk,\n  input  wire       reset,\n  output reg  [7:0] count\n);\n  always @(posedge clk) begin\n    if (reset)\n      count <= 8'd0;\n    else\n      count <= count + 8'd1;\n  end\nendmodule\n",
+      "text": "`timescale 1ns/1ps\nmodule counter (\n  input  wire       clk,\n  input  wire       reset,\n  output reg  [7:0] count\n);\n  always @(posedge clk) begin\n    if (reset)\n      count <= 8'd0;\n    else\n      count <= count + 8'd1;\n  end\nendmodule\n",
       "kind": "rtl"
     },
     {
@@ -19,4 +19,13 @@ export const example={
       "kind": "tb"
     }
   ]
+}
+
+// Existing drafts may contain the original stock RTL. Scope this fix to its
+// exact, untouched content and keep the editor and export files as written.
+const legacyCounter=example.files[0].text.split('\n').slice(1).join('\n')
+export function starterBuildFiles(files){
+ return files.map(f=>f.kind==='rtl'&&f.name===example.files[0].name&&
+  f.text.replaceAll('\r\n','\n')===legacyCounter
+  ?{...f,text:example.files[0].text}:f)
 }

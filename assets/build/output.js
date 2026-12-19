@@ -5,15 +5,31 @@ export function liveOutput(events){
  if(start<0)return ''
  return events.slice(start+1).filter(e=>e.stage==='simulate'&&e.type==='raw').map(e=>e.message).join('\n')
 }
+export function simulatorBookkeeping(line){
+ return /^VCD info: dumpfile .* opened for output\.$/.test(line)||
+  /^.*\.s?v:\d+: \$finish called at \d+(?: \([^)]+\))?$/.test(line)
+}
 export function displayOutput(text){
- return text.replace(/\r\n?/g,'\n').split('\n').filter(line=>
-  !/^VCD info: dumpfile .* opened for output\.$/.test(line)&&
-  !/^.*\.s?v:\d+: \$finish called at \d+(?: \([^)]+\))?$/.test(line)
- ).join('\n').replace(/\n+$/,'')
+ return text.replace(/\r\n?/g,'\n').split('\n').filter(line=>!simulatorBookkeeping(line))
+  .join('\n').replace(/\n+$/,'')
+}
+export function logOrigin(e){
+ if(/^\[(?:WARNING|ERROR) (?:IFP|EST|PDN)-\d+\]/.test(e.message))return 'OpenROAD'
+ if(e.stage==='synth'&&/^Warning: Ignoring module .+ because it contains processes/.test(e.message))return 'Yosys'
+ return e.tool||''
 }
 export function diagnostics(events){
- const raw=events.filter(e=>e.type==='raw')
- const errors=raw.filter(e=>['error','fatal'].includes(e.severity)||/\b(?:syntax error|error|fatal|invalid module item)\b/i.test(e.message))
+ const errors=events.filter(e=>{
+  if(e.type!=='raw')return false
+  const text=e.message.trim()
+  // When stdout is explicitly known to be from vvp, prose in a $display
+  // is not a compiler error. Preserve actual VVP runtime diagnostics.
+  const runtimeOut=/^vvp(?:\b|$)/i.test(e.tool||'')&&e.stream==='stdout'
+  const directive=/^(?:fatal|error)(?::|\s+\[[^\]]+\]:)/i.test(text)
+  const compiler=/^%Error(?:[-:]|\b)/i.test(text)||
+   /^\S+?\.s?v:\d+(?::\d+)?:\s*(?:syntax error|error\b|fatal\b|invalid module item)/i.test(text)
+  return directive||compiler||(!runtimeOut&&['error','fatal'].includes(e.severity))
+ })
  return [...new Set(errors.map(e=>e.message.replaceAll('/tmp/design/source/','')))].slice(0,6).join('\n')
 }
 export function runWarnings(stages){

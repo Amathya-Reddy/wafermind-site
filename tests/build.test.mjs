@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {highlight,esc,waveTime,busValue} from '../assets/build/views.js'
-import {liveOutput,displayOutput,diagnostics,runWarnings,sourceKind,sameSources,pastedPair,declaredModules,moduleFilenames,designSummary} from '../assets/build/output.js'
-import {example} from '../assets/build/example.js'
+import {liveOutput,displayOutput,diagnostics,runWarnings,sourceKind,sameSources,pastedPair,declaredModules,moduleFilenames,designSummary,simulatorBookkeeping,logOrigin} from '../assets/build/output.js'
+import {example,starterBuildFiles} from '../assets/build/example.js'
 const read=path=>readFile(new URL('../'+path,import.meta.url),'utf8')
 for(const name of ['index','lab','build','founder','account']){
  test(name+' places Build directly after Lab',async()=>{
@@ -105,4 +105,31 @@ test('stream real command events and fatal diagnostics',()=>{
  assert.equal(liveOutput([{type:'command',stage:'simulate',message:'Starting vvp · simulation.log'},{type:'raw',stage:'simulate',message:'PASS toggle'}]),'PASS toggle')
  assert.equal(diagnostics([{type:'raw',severity:'fatal',message:'time exceeded'}]),'time exceeded')
  assert.match(designSummary({kind:'sequential',clockPorts:['a','b'],clockPeriodsNs:{a:10,b:20},clockGroups:[['a'],['b']],unresolvedClocks:[]}),/a 10 ns · b 20 ns · 2 clock groups/)
+})
+test('stock RTL and testbench share a time unit; exact legacy copies alone are normalized',()=>{
+ const [rtl,tb]=example.files
+ assert.ok(rtl.text.startsWith('`timescale 1ns/1ps\n'))
+ assert.ok(tb.text.startsWith('`timescale 1ns/1ps\n'))
+ const legacy={...rtl,text:rtl.text.split('\n').slice(1).join('\n')}
+ const edited={...legacy,text:legacy.text+'// keep this edit\n'}
+ assert.equal(starterBuildFiles([legacy,tb,edited])[0].text,rtl.text)
+ assert.ok(legacy.text.startsWith('module counter'))
+ assert.equal(starterBuildFiles([legacy,tb,edited])[2],edited)
+})
+
+test('testbench prose is not a failure summary but tool diagnostics are retained',()=>{
+ const out=message=>({stage:'simulate',tool:'vvp',stream:'stdout',type:'raw',severity:'info',message})
+ assert.equal(diagnostics([out('error counter = 0'),out('there are no fatal errors')]),'')
+ assert.equal(diagnostics([out('FATAL: counter_tb.v:6: expected 1')]),'FATAL: counter_tb.v:6: expected 1')
+ assert.match(diagnostics([{type:'raw',severity:'info',message:'%Error: mux.sv:4: Missing pin'}]),/Missing pin/)
+})
+
+test('routine VVP output and physical tool origins are recognized without discarding warnings',()=>{
+ assert.ok(simulatorBookkeeping('VCD info: dumpfile trace.vcd opened for output.'))
+ assert.ok(simulatorBookkeeping('counter_tb.v:17: $finish called at 180000 (1ps)'))
+ assert.ok(!simulatorBookkeeping('FATAL: counter_tb.v:10: reset failed'))
+ for(const code of ['IFP-0028','EST-0027','PDN-1051']){
+  assert.equal(logOrigin({stage:'floorplan',tool:'make',message:'[WARNING '+code+'] review'}),'OpenROAD')
+ }
+ assert.equal(logOrigin({stage:'synth',tool:'make',message:"Warning: Ignoring module test because it contains processes (run 'proc' command first)."}),'Yosys')
 })

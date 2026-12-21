@@ -308,6 +308,12 @@ function issuePanel(box,intro,report){
  const {groups,rows,warnings,errors}=report,d=state.design
  const expected=runWarnings(state.stages)
  const partial=!allEvents.length||expected>warnings+(report.groups.some(g=>g.code==='STA')?1:0)||Object.values(state.stages||{}).some(s=>s.reusedFrom)
+ const totalWarnings=Math.max(expected,warnings)
+ const totalErrors=Math.max(errors,Object.values(state.stages||{}).reduce((sum,step)=>sum+(step.errors||0),0))
+ const heading=partial&&!groups.length?(active(state)?'Live diagnostics':'Run diagnostics'):groups.length+' diagnostic group'+(groups.length===1?'':'s')
+ const coverage=active(state)?'Live groups show recent messages. Totals include earlier stages. The full log loads when the build finishes.':
+  allEvents.length?'Some stage warnings are missing from this log. Check the original run for reused stages.':
+  state.packaged?'Showing recent messages until the full log loads.':'Only recent messages are available for this run.'
  const timing=d?.clockPorts?.length?d.clockPorts.map(n=>n+' · '+(d.clockPeriodsNs?.[n]??'unset')+' ns').join(' / '):
   d?.kind==='combinational'&&d.combinationalOutputs?.length?'Input to output · '+d.pathBudgetNs+' ns max':''
  if(!groups.some(g=>g.kind===issueFilter))issueFilter=''
@@ -322,9 +328,13 @@ function issuePanel(box,intro,report){
    (g.samples.length?'<pre>'+esc(g.samples.join('\n'))+'</pre>':'')+
    '<button data-drill="'+i+'">Inspect logs</button></details>'
  }).join('')
- const table=rows.map((r,i)=>'<tr><td><button data-trace="'+i+'">'+esc(label(r.stage))+'</button></td><td>'+esc(r.inputs??'–')+' / '+esc(r.outputs??'–')+'</td><td class="'+(r.problem||r.status==='failed'?'error':'')+'">'+esc(r.detail)+'</td></tr>').join('')
- box.innerHTML=intro+'<div class="diagnostics"><div class="diagtitle"><h3>'+groups.length+' diagnostic group'+(groups.length===1?'':'s')+'</h3><span>'+warnings+' warning events · '+errors+' error events</span></div>'+
-  (partial?'<p class="partial">Partial log or reused stages. Counts reflect available messages. The worker recorded '+esc(expected)+' warnings.</p>':'')+
+ const stageCount=k=>{
+  const count=state.stages?.[k]?.warnings||0
+  return count?' · '+esc(count)+' warning'+(count===1?'':'s'):''
+ }
+ const table=rows.map((r,i)=>'<tr><td><button data-trace="'+i+'">'+esc(label(r.stage))+'</button></td><td>'+esc(r.inputs??'–')+' / '+esc(r.outputs??'–')+'</td><td class="'+(r.problem||r.status==='failed'?'error':'')+'">'+esc(r.detail)+stageCount(r.stage)+'</td></tr>').join('')
+ box.innerHTML=intro+'<div class="diagnostics"><div class="diagtitle"><h3>'+esc(heading)+'</h3><span>'+esc(totalWarnings)+' warning'+(totalWarnings===1?'':'s')+' · '+esc(totalErrors)+' error'+(totalErrors===1?'':'s')+'</span></div>'+
+  (partial?'<p class="partial">'+esc(coverage)+'</p>':'')+
   (groups.length?'<div class="diagfilters"><button data-kind="" aria-pressed="'+(!issueFilter)+'">All</button>'+filters+'</div>'+cards:'')+
   '<h3>Stage handoffs</h3>'+(timing?'<p>'+esc(timing)+'</p>':'')+notes+
   (table?'<table><thead><tr><th>Stage</th><th>In / out</th><th>Evidence</th></tr></thead><tbody>'+table+'</tbody></table>':'')+
@@ -406,7 +416,7 @@ function render(){
  }
  if(!state)lastReport=null
  const report=lastReport?.data
- $('issueCount').textContent=report?.groups.length||''
+ $('issueCount').textContent=report?.groups.length||(runWarnings(state?.stages)?'•':'')
  if(!state){
   if(view==='issues')return issuePanel(box)
   box.innerHTML=view==='log'?empty('Ready to build','Run through '+label(p.target).toLowerCase()+' to see live tool output here. Change the target in Design flow to go further.'):empty('No run selected','Start a build or open a previous run from History.',view==='visual'?'wave':'folder');return

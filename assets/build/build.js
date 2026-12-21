@@ -1,3 +1,4 @@
+import {analyzeRun,categories,platformNote,validateClocks,detectedTemplate} from './diagnostics.js?v=1'
 import {$,esc,bytes,icon,modal,highlight,waveform,layout} from './views.js?v=2'
 import {liveOutput,displayOutput,diagnostics,runWarnings,sourceKind,sameSources,pastedPair,verilogCode,declaredModules,moduleFilenames,designSummary,simulatorBookkeeping,logOrigin} from './output.js?v=4'
 import {example,starterBuildFiles} from './example.js?v=2'
@@ -26,6 +27,7 @@ const guestKey='wm-build-session-v1'
 let guest=localStorage.getItem(guestKey)
 if(!guest){guest=uuid().replaceAll('-','')+uuid().replaceAll('-','');localStorage.setItem(guestKey,guest)}
 let user=null,scope='guest',projects=[],p,file,state,view='log',selected,raw=false,stream,allEvents=[],artifactStage='',generation=0,editTimer
+let issueFilter='',lastReport=null
 let transcript=null,outputError=false,manualView=false,submitting=false
 const blank=[{kind:'rtl',name:'top.v',text:'`timescale 1ns/1ps\nmodule top (input wire clk);\n\nendmodule\n'}]
 const local=()=> 'wm-build-drafts-v1:'+scope
@@ -52,7 +54,7 @@ function loadDrafts(){
  choose(projects.find(x=>x.project===saved?.current)||projects[0])
 }
 function choose(item){
- generation++;stream?.abort();clearTimeout(editTimer);editTimer=null;p=item;p.waveform??=true;state=null;allEvents=[];artifactStage='';selected=p.target;file=p.files[0]
+ generation++;stream?.abort();clearTimeout(editTimer);editTimer=null;p=item;issueFilter='';p.waveform??=true;state=null;allEvents=[];artifactStage='';selected=p.target;file=p.files[0]
  $('title').textContent=p.name
  for(const key of ['platform','bench','top','target'])$(key).value=p[key]
  notice('');detect();save();renderFiles();showFile(file);flow();switchView('log')
@@ -111,7 +113,7 @@ function checkName(n,old,files=p.files){
  if(!/^[a-zA-Z_][\w.-]{0,70}\.s?v$/.test(n)||n.includes('..')||files.some(f=>f!==old&&f.name.toLowerCase()===n.toLowerCase()))throw Error('Choose a unique .v or .sv filename without spaces or paths.')
 }
 function dirty(){
- if(state&&!p.changed){p.changed=true;if(view==='output')render()}
+ if(state&&!p.changed){p.changed=true;if(view==='output'||view==='issues')render()}
  $('saved').textContent=p.changed?'Edited since run':'Saved in this browser'
  save();if(p.changed)$('saved').textContent='Edited since run'
 }
@@ -225,14 +227,17 @@ for(const key of ['platform','top','bench','target'])$(key).onchange=()=>{
 button('timingSettings',()=>{
  const config={clocks:p.clocks||{},clockGroups:p.clockGroups||[],ioClocks:p.ioClocks||{}}
  const hint={clocks:{fast:10,slow:20},clockGroups:[['fast'],['slow']],ioClocks:{a:'fast',b:'slow',x:'fast',y:'slow'}}
+ const detected=state?.design?.clockPorts?.length>1&&!p.changed?'<p>Use detected ports to start a template. Fill in null values and group the clocks before applying.</p><button id="fillClocks">Use detected ports</button>':''
  const clockHint=state?.design?.clockPorts?.length===1?state.design.clockPorts[0]:'Auto'
  const settings='<h3>Physical timing only</h3><p>A simulator follows the delays and clock in your Verilog testbench. These settings set timing goals for a hardware build; they do not change simulation time.</p><div class="pair"><label>Clock port (optional)<input id="physicalClock" value="'+esc(p.clock||'')+'" placeholder="'+esc(clockHint)+'" spellcheck="false"></label><label>Timing target (ns)<input id="physicalPeriod" type="number" min=".01" max="100000" step="any" value="'+esc(p.period??10)+'"></label></div>'
- modal('Advanced timing and waveforms','<label class="row"><input id="waveCapture" type="checkbox" style="width:auto" '+(p.waveform?'checked':'')+'> Capture VCD when simulating</label>'+settings+'<h3>Multiple clocks</h3><p>Leave the fields empty for automatic detection of one clock or a combinational path. For multiple clocks, set periods in ns, group synchronous clocks together and assign each data port to a clock. Separate groups are asynchronous.</p><details><summary>Show example</summary><pre class="preview">'+esc(JSON.stringify(hint,null,2))+'</pre></details><label>Clock configuration (JSON)<textarea spellcheck="false" id="clockConfig" style="width:100%;min-height:10rem;font:13px monospace">'+esc(JSON.stringify(config,null,2))+'</textarea></label><div class="row"><button id="clearClocks">Use auto detection</button><button class="primary" id="applyTiming">Apply settings</button></div>')
+ modal('Advanced timing and waveforms','<label class="row"><input id="waveCapture" type="checkbox" style="width:auto" '+(p.waveform?'checked':'')+'> Capture VCD when simulating</label>'+settings+'<h3>Multiple clocks</h3><p>Leave the fields empty for automatic detection of one clock or a combinational path. For multiple clocks, set periods in ns, group synchronous clocks together and assign each data port to a clock. Separate groups are asynchronous.</p><details><summary>Show example</summary><pre class="preview">'+esc(JSON.stringify(hint,null,2))+'</pre></details>'+detected+'<label>Clock configuration (JSON)<textarea spellcheck="false" id="clockConfig" style="width:100%;min-height:10rem;font:13px monospace">'+esc(JSON.stringify(config,null,2))+'</textarea></label><div class="row"><button id="clearClocks">Use auto detection</button><button class="primary" id="applyTiming">Apply settings</button></div>')
+ if(detected)button('fillClocks',()=>{$('clockConfig').value=JSON.stringify(detectedTemplate(state.design,config),null,2)})
  button('clearClocks',()=>{$('clockConfig').value=JSON.stringify({clocks:{},clockGroups:[],ioClocks:{}},null,2)})
  button('applyTiming',()=>{
   let q
   try{q=JSON.parse($('clockConfig').value)}catch{throw Error('Invalid JSON. Check quotes, braces and commas.')}
   if(!q||!Array.isArray(q.clockGroups)||[q.clocks,q.ioClocks].some(x=>!x||typeof x!=='object'||Array.isArray(x)))throw Error('Provide clocks, clockGroups and ioClocks as shown in the example.')
+  validateClocks(q)
   const clock=$('physicalClock').value.trim(),period=Number($('physicalPeriod').value)
   if(!Number.isFinite(period)||period<.01||period>100000)throw Error('Use a physical timing target from 0.01 to 100,000 ns.')
   Object.assign(p,{clock,period,waveform:$('waveCapture').checked,clocks:q.clocks,clockGroups:q.clockGroups,ioClocks:q.ioClocks})
@@ -240,6 +245,7 @@ button('timingSettings',()=>{
  })
 })
 function flow(){
+ $('kitNote').textContent=keys.indexOf(p.target)>=keys.indexOf('synth')?platformNote(p.platform):''
  const target=state?.target||p.target,through=keys.indexOf(target),plan=state?.plan||keys.slice(0,through+1).filter(k=>k!=='simulate'||p.files.some(f=>f.kind==='tb'))
  const pending=!!active(state)
  $('run').hidden=pending;$('run').disabled=submitting;$('stop').hidden=!pending;$('stop').disabled=state?.status==='stopping'
@@ -291,11 +297,52 @@ $all('[data-view]').forEach(b=>b.onclick=()=>switchView(b.dataset.view))
 function empty(heading,text,key='terminal'){
  return '<div class="empty">'+icon(key)+'<div><strong>'+esc(heading)+'</strong>'+esc(text)+'</div></div>'
 }
-function renderOutput(box,files,finished,intro){
+function issuePanel(box,intro,report){
+ const notes='<p>'+esc(platformNote(state?.platform||p.platform))+' Check availability is separate from the results of a run.</p>'
+ if(!state){
+  box.innerHTML='<div class="diagnostics"><h3>Before you build</h3>'+notes+
+   '<p>Physical builds detect a direct clock from RTL. For clockless paths the flow sets a maximum delay of 80% of the timing target. With multiple clocks, enter periods, groups and data port assignments in Timing settings.</p>'+
+   '<p>Run a build to inspect stage handoffs and grouped messages here.</p></div>'
+  return
+ }
+ const {groups,rows,warnings,errors}=report,d=state.design
+ const expected=runWarnings(state.stages)
+ const partial=!allEvents.length||expected>warnings+(report.groups.some(g=>g.code==='STA')?1:0)||Object.values(state.stages||{}).some(s=>s.reusedFrom)
+ const timing=d?.clockPorts?.length?d.clockPorts.map(n=>n+' · '+(d.clockPeriodsNs?.[n]??'unset')+' ns').join(' / '):
+  d?.kind==='combinational'&&d.combinationalOutputs?.length?'Input to output · '+d.pathBudgetNs+' ns max':''
+ if(!groups.some(g=>g.kind===issueFilter))issueFilter=''
+ const filters=Object.entries(categories).map(([k,text])=>{
+  const count=groups.filter(g=>g.kind===k).length
+  return count?'<button data-kind="'+k+'" aria-pressed="'+(issueFilter===k)+'">'+text+' '+count+'</button>':''
+ }).join('')
+ const cards=groups.map((g,i)=>{
+  if(issueFilter&&issueFilter!==g.kind)return ''
+  return '<details class="finding '+g.kind+'"><summary><b>'+esc(g.title)+'</b><span>×'+g.count+'</span></summary>'+
+   '<small>'+esc([categories[g.kind],g.code,...Array.from(g.stages,label)].join(' · '))+'</small><p>'+esc(g.help)+'</p>'+
+   (g.samples.length?'<pre>'+esc(g.samples.join('\n'))+'</pre>':'')+
+   '<button data-drill="'+i+'">Inspect logs</button></details>'
+ }).join('')
+ const table=rows.map((r,i)=>'<tr><td><button data-trace="'+i+'">'+esc(label(r.stage))+'</button></td><td>'+esc(r.inputs??'–')+' / '+esc(r.outputs??'–')+'</td><td class="'+(r.problem||r.status==='failed'?'error':'')+'">'+esc(r.detail)+'</td></tr>').join('')
+ box.innerHTML=intro+'<div class="diagnostics"><div class="diagtitle"><h3>'+groups.length+' diagnostic group'+(groups.length===1?'':'s')+'</h3><span>'+warnings+' warning events · '+errors+' error events</span></div>'+
+  (partial?'<p class="partial">Partial log or reused stages. Counts reflect available messages. The worker recorded '+esc(expected)+' warnings.</p>':'')+
+  (groups.length?'<div class="diagfilters"><button data-kind="" aria-pressed="'+(!issueFilter)+'">All</button>'+filters+'</div>'+cards:'')+
+  '<h3>Stage handoffs</h3>'+(timing?'<p>'+esc(timing)+'</p>':'')+notes+
+  (table?'<table><thead><tr><th>Stage</th><th>In / out</th><th>Evidence</th></tr></thead><tbody>'+table+'</tbody></table>':'')+
+  '<p>File counts cover declared inputs and outputs. A checked handoff confirms the stage produced the expected files. Review timing and physical checks separately.</p></div>'
+ $all('[data-kind]').forEach(b=>b.onclick=()=>{issueFilter=b.dataset.kind;render()})
+ $all('[data-trace]').forEach(b=>b.onclick=()=>inspectLogs(rows[b.dataset.trace].stage,'',true))
+ $all('[data-drill]').forEach(b=>b.onclick=()=>{
+  const g=groups[b.dataset.drill]
+  inspectLogs(g.stages.size===1?[...g.stages][0]:'','',true)
+  $('search').value=g.query;render();$('results').scrollTop=0
+ })
+}
+
+function renderOutput(box,files,finished,intro,report){
  const events=allEvents.length?allEvents:state.events||[]
  const log=files.find(a=>a.path==='transcript/simulation.log')
  const text=displayOutput(transcript??liveOutput(events))
- const warningCount=runWarnings(state.stages)
+ const warningCount=Math.max(runWarnings(state.stages),report.warnings)
  const failed=state.status==='failed'
  const failedStage=Object.keys(state.stages||{}).find(k=>state.stages[k].status==='failed')
  const title=failed?label(failedStage||state.stage||state.target)+' failed':state.status==='completed'?(state.target==='gds'?'GDSII exported · Signoff not established':state.target==='verify'?'Verification finished · Review each check':label(state.target)+' complete'):state.status==='cancelled'?'Run cancelled':label(state.stage||state.target)+' · '+state.status
@@ -309,7 +356,7 @@ function renderOutput(box,files,finished,intro){
  const timing=state.stages?.timing
  const transcriptAction=log&&finished&&state.packaged?'<button data-download="'+files.indexOf(log)+'" title="Download simulator transcript" aria-label="Download simulator transcript">'+icon('download')+'</button>':''
  const summary='<div class="outhead"><strong class="'+(failed?'error':finished&&state.status==='completed'?'done':'')+'">'+esc(title)+'</strong>'+
-  (warningCount?'<button class="warnlink" id="showWarnings">'+warningCount+' warning'+(warningCount===1?'':'s')+'</button>':'')+
+  (warningCount||report.groups.length?'<button class="warnlink" id="showWarnings">'+(report.groups.length?report.groups.length+' group'+(report.groups.length===1?'':'s'):'Diagnostics')+(warningCount?' · '+warningCount+' warning'+(warningCount===1?'':'s'):'')+'</button>':'')+
   (failed?'<button id="showFailure">Inspect logs</button>':'')+
   action(/\.vcd$/,'Waveform')+action(/\/1_2_yosys\.v$/,'Netlist')+action(/\/synth_stat\.txt$/,'Synthesis report')+action(/^layout\.json$/,'Layout')+
   (text?'<button id="expandOutput" title="Expand testbench output" aria-label="Expand testbench output">'+icon('expand')+'</button>':'')+transcriptAction+'</div>'
@@ -328,7 +375,7 @@ function renderOutput(box,files,finished,intro){
   (message?'<div class="meta">'+esc(message)+'</div>':'')+
   (text?'<pre class="outtext" aria-label="Testbench output">'+esc(text.slice(0,400000))+'</pre>':'')+
   (text.length>400000?'<div class="meta">Showing the first 400,000 characters. Download the simulator transcript for the full output.</div>':'')
- if($('showWarnings'))button('showWarnings',()=>inspectLogs('','warning'))
+ if($('showWarnings'))button('showWarnings',()=>{issueFilter='';switchView('issues')})
  if($('showFailure'))button('showFailure',()=>inspectLogs(failedStage||'','',true))
  if($('expandOutput'))button('expandOutput',()=>modal('Testbench output','<pre class="preview">'+esc(text.slice(0,400000))+'</pre>'+(text.length>400000?'<p>Preview truncated. Download the simulator transcript for the full output.</p>':''),true))
  if($('retryOutput'))button('retryOutput',()=>loadOutput(state.id,generation))
@@ -354,13 +401,21 @@ async function loadOutput(id,token){
 function render(){
  const box=$('results'),files=state?.artifacts||[],finished=state&&!active(state)
  $('filters').hidden=!state||view!=='log';$('count').textContent=files.length||''
+ if(state&&(!lastReport||lastReport.run!==state||lastReport.full!==allEvents)){
+  lastReport={run:state,full:allEvents,data:analyzeRun(state,allEvents.length?allEvents:state.events||[])}
+ }
+ if(!state)lastReport=null
+ const report=lastReport?.data
+ $('issueCount').textContent=report?.groups.length||''
  if(!state){
+  if(view==='issues')return issuePanel(box)
   box.innerHTML=view==='log'?empty('Ready to build','Run through '+label(p.target).toLowerCase()+' to see live tool output here. Change the target in Design flow to go further.'):empty('No run selected','Start a build or open a previous run from History.',view==='visual'?'wave':'folder');return
  }
  const checks=Object.entries(state.stages?.verify?.checks||{})
  const problems=checks.filter(([,v])=>!v.startsWith('passed'))
  const intro=(p.changed?'<div class="warning">Previous run · The draft has changed. Rebuild to refresh these results.</div>':'')+(!active(state)&&!state.packaged&&state.status!=='cancelled'?'<div class="warning">No archive available. Rebuild to generate fresh files.</div>':'')+(state.error?'<div class="error">'+esc(state.error)+'</div>':'')+(problems.length?'<div class="warning">'+problems.map(([k,v])=>esc(k.toUpperCase()+' · '+v)).join(' / ')+'</div>':'')
- if(view==='output')return renderOutput(box,files,finished,intro+checks.filter(([,v])=>v.startsWith('passed')).map(([k,v])=>'<div class="meta">'+esc(k.toUpperCase()+' · '+v)+'</div>').join(''))
+ if(view==='issues')return issuePanel(box,intro,report)
+ if(view==='output')return renderOutput(box,files,finished,intro+checks.filter(([,v])=>v.startsWith('passed')).map(([k,v])=>'<div class="meta">'+esc(k.toUpperCase()+' · '+v)+'</div>').join(''),report)
  if(view==='log'){
   const keyword=$('search').value.toLowerCase(),filter=$('stagefilter').value,level=$('severity').value
   const source=allEvents.length?allEvents:state.events||[]
@@ -434,7 +489,7 @@ async function watch(id,target=p.target){
  stream?.abort();stream=new AbortController()
  const signal=stream.signal
  $('stagefilter').value=$('severity').value=$('search').value=''
- allEvents=[];transcript=null;outputError=false;raw=false;$('raw').setAttribute('aria-pressed',false)
+ issueFilter='';allEvents=[];transcript=null;outputError=false;raw=false;$('raw').setAttribute('aria-pressed',false)
  state={id,status:'queued',target,platform:p.platform};flow();switchView('log',false)
  let failures=0
  while(token===generation){
@@ -463,7 +518,8 @@ async function watch(id,target=p.target){
        const log=await (await getFile('events.jsonl',id)).text()
        if(token!==generation)return
        allEvents=log.trim().split('\n').filter(Boolean).map(s=>JSON.parse(s))
-       if(view==='log'||view==='output'&&(state.status==='failed'||transcript===null))render()
+       if(['issues','output','log'].includes(view))render()
+       else $('issueCount').textContent=analyzeRun(state,allEvents).groups.length||''
       }
       return
      }
@@ -492,6 +548,7 @@ async function startBuild(target){
  if(p.files.some(f=>f.kind==='tb')&&!p.bench)throw Error('Select the testbench module in Project setup.')
  const current=p,runScope=scope,snapshot=JSON.stringify({...current,target})
  const input=JSON.parse(snapshot);input.files=starterBuildFiles(input.files)
+ validateClocks({clocks:input.clocks||{},clockGroups:input.clockGroups||[],ioClocks:input.ioClocks||{}})
  if(input.files.reduce((n,f)=>n+new TextEncoder().encode(f.text).length,0)>262144)throw Error('The project exceeds the 256 KiB source limit.')
  submitting=true;flow()
  try{

@@ -96,3 +96,25 @@ button.step-play:focus-visible{outline-offset:-2px}
 #steps .step-row:last-child .step:before{display:none}
 .pipelinehint{margin-top:8px;color:var(--muted);font-size:11px;line-height:1.4}
 @media(max-width:720px){.step-row{grid-template-columns:minmax(0,1fr) 46px}button.step-play{width:44px;height:44px}.step-row .step{min-height:44px}}
+/* Diagnostics share the console scroll region with the logs. */
+#issueCount{font:11px var(--mono);color:var(--warn)}
+.diagnostics{font-size:12.5px;line-height:1.55;overflow-wrap:anywhere}
+.diagnostics h3{margin:15px 0 6px}.diagnostics h3:first-child{margin-top:0}
+.diagnostics p,.diagnostics small,.diagtitle span{color:var(--muted);margin:4px 0 9px}
+.diagtitle,.diagfilters{display:flex;align-items:baseline;gap:6px 12px;flex-wrap:wrap}
+.diagtitle{justify-content:space-between}.diagtitle span,.diagnostics small{font-size:11.5px}
+.diagfilters{gap:5px;margin:4px 0 12px}
+.diagnostics button{font-size:11.5px;padding:4px 8px;min-height:26px;white-space:normal}
+.diagfilters button[aria-pressed=true]{background:var(--teal);border-color:var(--aqua);color:var(--aqua)}
+.diagnostics .partial,.finding summary span{color:var(--warn)}
+.finding{border-block-end:1px solid var(--line);padding:8px 0}
+.finding summary{cursor:pointer;color:var(--text)}.finding summary span{float:right;font:12px var(--mono)}
+.finding summary b{font-weight:550}.finding.stop summary,.finding.handoff summary{color:var(--err)}
+.finding.info summary,.finding.info summary span{color:var(--muted)}
+.finding pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;padding:8px 10px;background:var(--bg);font:11.5px/1.6 var(--mono)}
+.diagnostics table{border-collapse:collapse;width:100%;font-size:12px}
+.diagnostics th,.diagnostics td{padding:6px 8px 6px 0;text-align:left;border-bottom:1px solid var(--line)}
+.diagnostics th{color:var(--muted);font-weight:500}.diagnostics td:nth-child(2),.diagnostics th:nth-child(2){white-space:nowrap}
+.diagnostics td button{background:none;border:0;color:var(--aqua);padding:0;text-align:left}
+@container(max-width:690px){.tabstrip #views button i{display:none}.tabstrip #views button{padding-inline:7px}}
+@container(max-width:490px){.tabstrip #views button{padding-inline:5px;font-size:11px}#issueCount,#count{display:none}.tabstrip #views{scrollbar-width:thin}}

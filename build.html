@@ -9,8 +9,8 @@
   <link rel="canonical" href="https://wafermind.site/build.html">
   <link rel="icon" href="assets/wafermind-icon.svg" type="image/svg+xml">
   <link rel="preload" href="assets/geist.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="assets/build/build.css?v=5">
-  <script type="module" src="assets/build/build.js?v=8"></script>
+  <link rel="stylesheet" href="assets/build/build.css?v=6">
+  <script type="module" src="assets/build/build.js?v=9"></script>
 </head>
 <body>
   <a class="skip" href="#editor">Skip to the editor</a>
@@ -51,6 +51,7 @@
           <datalist id="modules"></datalist>
           <label id="benchLabel">Testbench module<input id="bench" list="modules" autocomplete="off" spellcheck="false"></label>
           <button class="link" id="timingSettings">Advanced timing &amp; waveforms</button>
+          <small id="kitNote"></small>
           <small id="aliases" style="overflow-wrap:anywhere"></small>
         </div>
         <div class="sidefoot"><button class="link" id="guide"><i data-icon="help"></i>Build guide</button></div>
@@ -67,6 +68,7 @@
         <section class="panel console" aria-label="Run results">
           <div class="tabstrip"><div class="row" id="views">
             <button data-view="output" aria-pressed="false"><i data-icon="play"></i>Output</button>
+            <button data-view="issues" aria-pressed="false">Diagnostics <span id="issueCount"></span></button>
             <button data-view="log" aria-pressed="true"><i data-icon="terminal"></i>Logs</button>
             <button data-view="files"><i data-icon="folder"></i>Artifacts <span id="count"></span></button>
             <button data-view="visual"><i data-icon="wave"></i>Viewer</button>

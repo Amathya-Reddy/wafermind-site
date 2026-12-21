@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import * as views from '../assets/build/views.js'
 import * as outputs from '../assets/build/output.js'
+import * as diag from '../assets/build/diagnostics.js'
 import * as starter from '../assets/build/example.js'
 
 // Exercise the real UI handlers using a disposable DOM/storage model and a fake job API.
@@ -42,7 +43,7 @@ const modal=(title,html)=>{
   ids.set(m[1],el({value:m[0].match(/value="([^"]*)"/)?.[1]??''}))
  }
 }
-const ctx=vm.createContext({...outputs,...starter,$,modal,esc,highlight,bytes,icon,document,structuredClone,TextEncoder,TextDecoderStream,
+const ctx=vm.createContext({...outputs,...diag,...starter,$,modal,esc,highlight,bytes,icon,document,structuredClone,TextEncoder,TextDecoderStream,
  setTimeout,clearTimeout,matchMedia:()=>({matches:false}),crypto:{randomUUID},AbortController,
  window:{addEventListener:(name,f)=>listeners.set(name,f)},
  localStorage:{getItem:k=>local.get(k),setItem:(k,v)=>{writes++;local.set(k,v)}},

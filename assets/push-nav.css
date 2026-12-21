@@ -1,0 +1,55 @@
+/* This control only exists while the server has confirmed primary access. */
+#wm-push-log{display:inline-flex;align-items:center;justify-content:center;align-self:center;flex:none;cursor:pointer;white-space:nowrap;width:auto;height:32px;aspect-ratio:auto;letter-spacing:normal;margin:0;padding:0 10px;border:1px solid #336257;border-radius:7px;font:540 13px/1 Geist,Arial,sans-serif;color:#87eed7;background:#102c2c}
+#wm-push-log::after{display:none}
+#wm-push-log:hover,#wm-push-log:focus-visible{background:#18413f;color:white;transform:none}
+#wm-push-log:focus-visible{outline:2px solid #87eed7;outline-offset:2px}
+body:has(#wm-push-panel:focus-within){overscroll-behavior:none}
+@media(max-width:1210px){
+ header:has(#wm-push-log) #lab-tools,header:has(#wm-push-log) #lab-tools nav,header:has(#wm-push-log)>nav{gap:16px}
+ header:has(#wm-push-log) #help span{display:none}
+}
+@media(max-width:980px){
+ header:has(#wm-push-log) #help span{display:inline}
+ header:has(#wm-push-log) #lab-tools nav{gap:20px}
+ .account-page .site-head:has(#wm-push-log) nav{gap:4px}
+ .account-page .site-head:has(#wm-push-log) nav a{padding-inline:8px}
+}
+@media(min-width:721px) and (max-width:850px){
+ .mast:has(#wm-push-log)>.row{gap:4px}
+ .mast:has(#wm-push-log)>.row>*{padding-inline:8px}
+}
+@media(max-width:740px){
+ #wm-push-log{font-size:12px;padding-inline:7px;height:29px}
+ .wafer-reference .mast:has(#wm-push-log) nav{gap:3px}
+ .wafer-reference .mast:has(#wm-push-log) nav a{padding-inline:5px}
+ header:has(#wm-push-log)>nav{gap:12px}
+ .account-page .site-head:has(#wm-push-log) nav a{padding-inline:5px}
+}
+@media(max-width:630px){
+ .account-page .site-head:has(#wm-push-log){height:auto}
+ .account-page .site-head:has(#wm-push-log) .top{grid-template-columns:1fr auto;grid-template-rows:46px 40px;gap:0}
+ .account-page .site-head:has(#wm-push-log) nav{grid-area:2/1/3/3;justify-content:center}
+ .account-page .site-head:has(#wm-push-log) .account-link{grid-area:1/2}
+ header:has(#wm-push-log) #help span{display:none}
+ header:has(#wm-push-log) #lab-tools nav{gap:12px}
+ body:has(#lab-tools) header:has(#wm-push-log) .brand,.wafer-reference .mast:has(#wm-push-log) .brand{font-size:0;gap:0}
+}
+@media(max-width:480px){
+ body:has(#lab-tools) header:has(#wm-push-log)>nav{gap:clamp(6px,2.2vw,11px)}
+ body:has(#lab-tools) header:has(#wm-push-log) nav a{font-size:12px}
+ body:has(#lab-tools) header:has(#wm-push-log)>nav a{padding:0}
+ header.mast:has(#wm-push-log)>.row{gap:4px}
+ header.mast:has(#wm-push-log)>.row>*{font-size:12px;padding-inline:8px}
+ .wafer-reference .mast:has(#wm-push-log) nav a{padding-inline:3px}
+}
+@media(max-width:390px){
+ #wm-push-log{font-size:11px;padding-inline:5px}
+ body:has(#lab-tools) header:has(#wm-push-log)>nav a{font-size:11px}
+ header.mast:has(#wm-push-log):has(#admin) .brand{font-size:0;gap:0}
+ .wafer-reference .mast:has(#wm-push-log) nav a{padding-inline:2px}
+}
+@media(max-width:355px){
+ header.mast:has(#wm-push-log)>nav{gap:7px}
+ body:has(#lab-tools) header:has(#wm-push-log)>nav{gap:5px}
+ .wafer-reference .mast:has(#wm-push-log) nav a{padding-inline:1px}
+}

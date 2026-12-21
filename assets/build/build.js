@@ -58,7 +58,6 @@ function choose(item){
  $('title').textContent=p.name
  for(const key of ['platform','bench','top','target'])$(key).value=p[key]
  notice('');detect();save();renderFiles();showFile(file);flow();switchView('log')
- if(p.last)watch(p.last)
 }
 function modules(){
  return p.files.flatMap(f=>declaredModules(f.text).map(name=>({name,kind:f.kind})))
@@ -113,7 +112,7 @@ function checkName(n,old,files=p.files){
  if(!/^[a-zA-Z_][\w.-]{0,70}\.s?v$/.test(n)||n.includes('..')||files.some(f=>f!==old&&f.name.toLowerCase()===n.toLowerCase()))throw Error('Choose a unique .v or .sv filename without spaces or paths.')
 }
 function dirty(){
- if(state&&!p.changed){p.changed=true;if(view==='output'||view==='issues')render()}
+ if(p.last&&!p.changed){p.changed=true;if(view==='output'||view==='issues')render()}
  $('saved').textContent=p.changed?'Edited since run':'Saved in this browser'
  save();if(p.changed)$('saved').textContent='Edited since run'
 }
@@ -216,6 +215,7 @@ $('editor').onkeydown=e=>{if(e.key==='Tab'&&!e.shiftKey){e.preventDefault();docu
 button('expand',()=>document.querySelector('.editorpanel').classList.toggle('expanded'))
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelector('.editorpanel').classList.remove('expanded')})
 window.addEventListener('pagehide',()=>{if(p&&editTimer!=null){clearTimeout(editTimer);editTimer=null;detect();dirty()}})
+window.addEventListener('pageshow',e=>{if(e.persisted)loadDrafts()})
 $('target').innerHTML=options;$('stagefilter').innerHTML='<option value="">All stages</option>'+options
 for(const key of ['platform','top','bench','target'])$(key).onchange=()=>{
  p[key]=$(key).value.trim()
@@ -419,7 +419,7 @@ function render(){
  $('issueCount').textContent=report?.groups.length||(runWarnings(state?.stages)?'•':'')
  if(!state){
   if(view==='issues')return issuePanel(box)
-  box.innerHTML=view==='log'?empty('Ready to build','Run through '+label(p.target).toLowerCase()+' to see live tool output here. Change the target in Design flow to go further.'):empty('No run selected','Start a build or open a previous run from History.',view==='visual'?'wave':'folder');return
+  box.innerHTML=view==='log'?empty('Ready to build','Click Run build or a stage’s play button to start. Open History to view previous runs.'):empty('No run selected','Start a build or open a previous run from History.',view==='visual'?'wave':'folder');return
  }
  const checks=Object.entries(state.stages?.verify?.checks||{})
  const problems=checks.filter(([,v])=>!v.startsWith('passed'))
@@ -588,6 +588,7 @@ button('history',async()=>{
   const existing=projects.find(x=>x.project===item.project)
   if(existing){existing.last=j.id;close();choose(existing);notice('Viewing run '+j.id.slice(0,8)+'. The editor keeps your latest draft. Use Copy in History to restore the exact inputs.')}
   else{item.last=j.id;projects.push(item);close();choose(item)}
+  watch(j.id,j.target)
  })
 })
 button('guide',()=>modal('Build guide','<h3>Start with the counter</h3><p>Run Simulation to check reset and 16 increments. Output shows testbench messages when a run finishes. Open Waveform to inspect signals. Use Logs to inspect warnings. Select Final GDSII for a SKY130 layout and read each verification result in Details.</p><h3>Bring your own design</h3><p>Upload your RTL and testbench together to open a new project from the starter. You can also create a blank project. Choose up to 16 self-contained .v or .sv files, 256 KiB total. Use the menu beside a file to mark a testbench. Your filenames are preserved. The compiler may use a separate copy named after the module. Select the top module and, for simulation, the testbench. Write simulation clocks and delays in the testbench. Wafermind traces clock connections for the physical build after elaboration. Sequential and mixed designs use the detected clock and reserve 10% of its period at each interface. Clockless designs use a direct input-to-output limit of 80% of the time setting. Use Timing and waveform settings to enable VCD capture or assign multiple clocks, clock groups and port timing. Internally generated clocks require separate review.</p><h3>Run and resume</h3><p>Run build goes to your selected end stage. Use the play button beside a stage to run up to it without changing that default. The service can reuse compatible earlier results; it builds missing prerequisites first. A physical run can skip simulation if there is no testbench. Changed source, timing settings, platform or tool release starts a fresh flow. A snapshot in History retains your earlier inputs.</p><h3>Scope and retention</h3><p>Anyone can build. Guests access their runs from this browser only. Each run has a 15 minute worker limit. Projects and reports go to Azure East Asia. Downloads are available for up to 7 days. Keep a copy of important results. Do not upload proprietary or restricted designs.</p><p>Partial SystemVerilog support. External includes, file I/O and system commands are restricted. GF180MCU supports layout generation. This integration has no DRC or LVS decks for it and skips static IR drop because via resistance data are invalid. ASAP7 is predictive and has no LVS deck in this flow. Its counter produced DRC markers. SKY130 verification uses the included open decks. Results are experimental and require independent engineering review.</p>'))

@@ -12,9 +12,11 @@ import * as starter from '../assets/build/example.js'
 const source=readFileSync(new URL('../assets/build/build.js',import.meta.url),'utf8').replace(/^import.*$/gm,'').replace(/^account\(\)\.catch.*/m,'')
 assert.ok(source.includes('data-play'))
 const html=readFileSync(new URL('../build.html',import.meta.url),'utf8')
-test('stage play, default build, edit persistence and physical timing use the correct entry handlers',async()=>{
+function openBuild(draft){
 const {esc,highlight,bytes,icon}=views
 const ids=new Map(),listeners=new Map(),local=new Map()
+if(draft)local.set('wm-build-drafts-v1:guest',JSON.stringify({projects:[draft],current:draft.project}))
+const requests=[]
 let writes=0,submissions=[],waiting=[],pendingEvents=[]
 function el(props={}) {
  return {value:'',checked:false,hidden:false,disabled:false,textContent:'',scrollTop:0,scrollLeft:0,selectionStart:0,scrollHeight:0,
@@ -34,6 +36,10 @@ const document={addEventListener(){}, querySelector(sel){return sel==='progress'
   document[key]=nodes
   return nodes
  }
+ if(sel==='[data-open],[data-copy]'){
+  document.openRun=el({dataset:{open:'0'},hasAttribute:()=>false})
+  return [document.openRun]
+ }
  return []}}
 const modal=(title,html)=>{
  $('modal').open=true
@@ -48,12 +54,17 @@ const ctx=vm.createContext({...outputs,...diag,...starter,$,modal,esc,highlight,
  window:{addEventListener:(name,f)=>listeners.set(name,f)},
  localStorage:{getItem:k=>local.get(k),setItem:(k,v)=>{writes++;local.set(k,v)}},
  fetch:async (url,opts)=>{
+  requests.push([opts.method,new URL(url).pathname])
   if(url.endsWith('/jobs')&&opts.method==='POST'){
    const payload=JSON.parse(opts.body),id='job'+submissions.length
    submissions.push(payload)
    await new Promise(resolve=>waiting.push(resolve))
    return new Response(JSON.stringify({id}))
   }
+  if(url.endsWith('/jobs')&&opts.method==='GET'){
+   return Response.json({jobs:submissions.map((input,i)=>({...input,id:'job'+i,status:'completed',created:1234}))})
+  }
+  if(url.endsWith('/input'))return Response.json(submissions[Number(url.match(/job(\d+)/)[1])])
   if(url.endsWith('/events')){
    const i=Number(url.match(/job(\d+)/)[1]),target=submissions[i].target
    return new Response(new ReadableStream({start(c){pendingEvents[i]=()=>{c.enqueue(new TextEncoder().encode('data: '+JSON.stringify({id:'job'+i,status:'completed',target,plan:[target],stages:{[target]:{status:'completed'}},platform:'sky130hd'})+'\n\n'));c.close()}}}))
@@ -65,6 +76,46 @@ vm.runInContext(source,ctx)
 const play=k=>document.play.find(b=>b.dataset.play===k)
 const getDraft=()=>JSON.parse(local.get('wm-build-drafts-v1:guest')).projects[0]
 const openFinish=i=>new Promise((resolve,reject)=>setImmediate(()=>{try{assert.equal(typeof pendingEvents[i],'function');pendingEvents[i]();setImmediate(resolve)}catch(e){reject(e)}}))
+return {$,document,listeners,requests,play,getDraft,openFinish,submissions,waiting,writes:()=>writes}
+}
+
+test('a saved draft opens idle and inspecting a stage does not start or reconnect a run',()=>{
+ const draft={...starter.example,last:'job0'}
+ const {$,document,requests,getDraft,listeners}=openBuild(draft)
+ assert.deepEqual(requests,[])
+ assert.equal($('progress').textContent,'Ready')
+ assert.equal($('run').hidden,false)
+ assert.equal($('stop').hidden,true)
+ assert.equal($('editor').value,draft.files[0].text)
+ document.step.find(b=>b.dataset.step==='simulate').click()
+ $('editor').value+='\n// new edit'
+ $('editor').oninput()
+ listeners.get('pagehide')()
+ assert.equal(getDraft().changed,true)
+ assert.equal(getDraft().last,draft.last)
+ assert.deepEqual(requests,[])
+})
+
+test('returning to Build stays idle until History explicitly opens an existing run',async()=>{
+ const {$,document,listeners,requests,waiting,openFinish}=openBuild()
+ const run=$('run').click()
+ waiting.shift()()
+ await run
+ await openFinish(0)
+ requests.length=0
+ listeners.get('pageshow')({persisted:true})
+ assert.equal($('progress').textContent,'Ready')
+ assert.deepEqual(requests,[])
+ await $('history').click()
+ await document.openRun.click()
+ await openFinish(0)
+ assert.deepEqual(requests,[['GET','/jobs'],['GET','/jobs/job0/input'],['GET','/jobs/job0/events']])
+ assert.match($('results').innerHTML,/Simulation complete/)
+})
+
+test('stage play, default build, edit persistence and physical timing use the correct entry handlers',async()=>{
+const {$,document,listeners,requests,play,getDraft,openFinish,submissions,waiting,writes}=openBuild()
+assert.deepEqual(requests,[])
 assert.equal(play('place').disabled,false)
 assert.equal(document.play.length,10)
 assert.match($('steps').innerHTML,/aria-label="Run Placement"/)
@@ -90,11 +141,10 @@ waiting.shift()()
 await doing
 await openFinish(1)
 assert.equal(getDraft().changed,true)
-let seen=writes
 await new Promise(r=>setTimeout(r,250))
-seen=writes
+const seen=writes()
 listeners.get('pagehide')()
-assert.equal(writes,seen)
+assert.equal(writes(),seen)
 $('editor').value+='\n// final pending edit'
 $('editor').oninput()
 listeners.get('pagehide')()

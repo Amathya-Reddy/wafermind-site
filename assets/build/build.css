@@ -113,8 +113,8 @@ button.step-play:focus-visible{outline-offset:-2px}
 .finding.info summary,.finding.info summary span{color:var(--muted)}
 .finding pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;padding:8px 10px;background:var(--bg);font:11.5px/1.6 var(--mono)}
 .diagnostics table{border-collapse:collapse;width:100%;font-size:12px}
-.diagnostics th,.diagnostics td{padding:6px 8px 6px 0;text-align:left;border-bottom:1px solid var(--line)}
-.diagnostics th{color:var(--muted);font-weight:500}.diagnostics td:nth-child(2),.diagnostics th:nth-child(2){white-space:nowrap}
+.diagnostics th,.diagnostics td{white-space:normal;padding:6px 8px 6px 0;text-align:left;border-bottom:1px solid var(--line)}
+.diagnostics th:first-child{width:32%}.diagnostics th{color:var(--muted);font-weight:500}.diagnostics td:nth-child(2),.diagnostics th:nth-child(2){white-space:nowrap}
 .diagnostics td button{background:none;border:0;color:var(--aqua);padding:0;text-align:left}
 @container(max-width:690px){.tabstrip #views button i{display:none}.tabstrip #views button{padding-inline:7px}}
 @container(max-width:490px){.tabstrip #views button{padding-inline:5px;font-size:11px}#issueCount,#count{display:none}.tabstrip #views{scrollbar-width:thin}}

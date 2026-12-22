@@ -81,6 +81,7 @@ const ctx=vm.createContext({stages,renderSteps,...outputs,...diag,...starter,cre
    const payload=JSON.parse(opts.body),id='job'+submissions.length
    submissions.push(payload)
    await new Promise(resolve=>waiting.push(resolve))
+   if(storage.rejectJob)return Response.json({error:'Request rejected'},{status:400})
    return new Response(JSON.stringify({id}))
   }
   if(url.endsWith('/jobs')&&opts.method==='GET'){
@@ -146,6 +147,10 @@ assert.match($('steps').innerHTML,/aria-label="Run Placement"/)
 assert.equal($('target').value,'simulate')
 const choosing=play('place').onclick()
 assert.equal(play('place').disabled,true)
+assert.equal($('progress').textContent,'Submitting')
+assert.equal($('run-label').textContent,'Submitting…')
+assert.match($('results').innerHTML,/Submitting build to Placement/)
+assert.doesNotMatch($('results').innerHTML,/Ready to build/)
 await play('route').onclick()
 assert.equal(submissions.length,1)
 assert.equal(submissions[0].target,'place')
@@ -158,6 +163,8 @@ assert.match($('results').innerHTML,/Placement complete/)
 assert.equal($('target').value,'simulate')
 const doing=$('run').onclick()
 assert.equal(submissions[1].target,'simulate')
+assert.match($('results').innerHTML,/Submitting build to Simulation/)
+assert.doesNotMatch($('results').innerHTML,/Placement complete/)
 // Edits made while the submission is waiting must not be treated as tested.
 $('editor').value+='\n// edited while waiting'
 $('editor').oninput()
@@ -324,4 +331,28 @@ test('an explicit run still works in a storage-restricted tab and does not clear
  assert.deepEqual(requests,[['POST','/jobs'],['GET','/jobs/job0/events']])
  assert.equal($('draft-warning').hidden,false)
  assert.match($('results').innerHTML,/Simulation complete/)
+})
+
+
+test('a rejected resubmission restores the previous result and enables manual retry',async()=>{
+ const storage={}
+ const {$,waiting,openFinish,play,submissions}=openBuild(null,storage)
+ const accepted=$('run').click()
+ waiting.shift()()
+ await accepted
+ await openFinish(0)
+ assert.match($('results').innerHTML,/Simulation complete/)
+ storage.rejectJob=true
+ const refused=play('gds').click()
+ assert.equal($('progress').textContent,'Submitting')
+ assert.match($('results').innerHTML,/Submitting build to Final GDSII/)
+ assert.doesNotMatch($('steps').innerHTML,/Simulation · completed/)
+ waiting.shift()()
+ await refused
+ assert.equal($('notice').textContent,'Request rejected')
+ assert.equal($('run').disabled,false)
+ assert.equal(play('gds').disabled,false)
+ assert.equal($('progress').textContent,'Complete')
+ assert.match($('results').innerHTML,/Simulation complete/)
+ assert.equal(submissions.length,2)
 })

@@ -6,7 +6,7 @@ import { once } from 'node:events'
 import { chromium } from 'playwright'
 import { candidate, fingerprint, serve } from './site-candidate.mjs'
 import { isolate } from './test-network.mjs'
-import { checkWorkbench } from './test-build-browser.mjs'
+import { checkWorkbench, checkPhysicalOutput } from './test-build-browser.mjs'
 import { checkTour } from './test-lab-browser.mjs'
 
 const files = candidate()
@@ -216,6 +216,7 @@ try {
     await delayedTree(browser)
     await recovery(browser)
     await checkWorkbench(browser, base)
+    await checkPhysicalOutput(browser, base)
     await checkTour(browser, base)
     for (const width of [1366, 390, 320]) await smoke(browser, width)
   } finally {

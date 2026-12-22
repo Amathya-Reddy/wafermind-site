@@ -18,7 +18,7 @@ const uuid=()=>crypto.randomUUID()
 const drafts=createDraftStore(()=>localStorage,uuid)
 let identityVersion=0,user=null,scope='guest',projects=[],p,file,state,view='log',selected,raw=false,allEvents=[],artifactStage='',editTimer
 let issueFilter='',lastReport=null
-let transcript=null,outputError=false,manualView=false,submitting=false
+let transcript=null,liveTranscript='',outputError=false,manualView=false,submitting=false,submissionTarget
 const blank=[{kind:'rtl',name:'top.v',text:'`timescale 1ns/1ps\nmodule top (input wire clk);\n\nendmodule\n'}]
 const notice=msg=>{$('notice').textContent=msg||'';$('notice').hidden=!msg}
 const handle=fn=>async (...args)=>{try{await fn(...args)}catch(e){notice(e.message);if($('modal').open){const el=document.createElement('p');el.className='error';el.textContent=e.message;$('modalbody').append(el)}}}
@@ -250,31 +250,36 @@ button('timingSettings',()=>{
  })
 })
 function flow(){
+ // Keep the previous result available if the new submission is rejected.
+ const run=submitting?null:state
  $('kitNote').textContent=keys.indexOf(p.target)>=keys.indexOf('synth')?platformNote(p.platform):''
- const target=state?.target||p.target,through=keys.indexOf(target),plan=state?.plan||keys.slice(0,through+1).filter(k=>k!=='simulate'||p.files.some(f=>f.kind==='tb'))
- const pending=!!active(state)
- $('run').hidden=pending;$('run').disabled=submitting;$('stop').hidden=!pending;$('stop').disabled=state?.status==='stopping'
- $('download').disabled=!state?.packaged||!state?.artifacts?.length||pending
+ const target=submitting?submissionTarget:run?.target||p.target
+ const through=keys.indexOf(target)
+ const plan=run?.plan||keys.slice(0,through+1).filter(k=>k!=='simulate'||p.files.some(f=>f.kind==='tb'))
+ const pending=!!active(run)
+ $('run-label').textContent=submitting?'Submitting…':'Run build'
+ $('run').hidden=pending;$('run').disabled=submitting;$('stop').hidden=!pending;$('stop').disabled=run?.status==='stopping'
+ $('download').disabled=!run?.packaged||!run?.artifacts?.length||pending
  $('saveLog').disabled=$('download').disabled
- $('progress').textContent=state?p.changed?'Prior run':state.status==='completed'?'Complete':state.status:'Ready'
+ $('progress').textContent=submitting?'Submitting':run?p.changed?'Prior run':run.status==='completed'?'Complete':run.status:'Ready'
  const progress=document.querySelector('progress')
- progress.hidden=!state;progress.max=plan.length||1;progress.value=Object.values(state?.stages||{}).filter(s=>['completed','warning','skipped'].includes(s.status)).length
+ progress.hidden=!run;progress.max=plan.length||1;progress.value=Object.values(run?.stages||{}).filter(s=>['completed','warning','skipped'].includes(s.status)).length
  renderSteps($('steps'), {
-   selected, target, plan, state, pending, submitting,
+   selected, target, plan, state:run, pending:pending||submitting, submitting,
    inspect(key) {
      selected=key
      flow()
-     if(state){selected==='simulate'&&state.stages?.simulate?switchView('output'):inspectLogs(selected)}
+     if(run){selected==='simulate'&&run.stages?.simulate?switchView('output'):inspectLogs(selected)}
    },
    run:handle(key=>startBuild(key)),
  })
- const [k,name,tool,desc]=stages[keys.indexOf(selected)]||stages[0],item=state?.stages?.[k]
+ const [k,name,tool,desc]=stages[keys.indexOf(selected)]||stages[0],item=run?.stages?.[k]
  const limited=k==='verify'&&p.platform!=='sky130hd'
  $('stageinfo').innerHTML='<h3>'+tool+(item?' · '+esc(item.status):'')+'</h3>'+esc(item?.reason||desc)+(limited?'<p class="warning">'+(p.platform==='gf180'?'DRC and LVS are unsupported. Static IR drop is skipped.':'No LVS deck. This kit is predictive.')+'</p>':'')+(item?'<button class="link" id="stageDetails">Inspect stage →</button>':'')
- if(state?.command&&state.stage===k)$('stageinfo').insertAdjacentHTML('beforeend','<p>Running '+esc(state.command.tool)+' · '+esc(state.command.version)+'</p>')
+ if(run?.command&&run.stage===k)$('stageinfo').insertAdjacentHTML('beforeend','<p>Running '+esc(run.command.tool)+' · '+esc(run.command.version)+'</p>')
  if(item?.checks)$('stageinfo').insertAdjacentHTML('beforeend',Object.entries(item.checks).map(([k,v])=>'<div class="'+(v.startsWith('passed')?'':'warning')+'">'+esc(k.toUpperCase())+' · '+esc(v)+'</div>').join(''))
- if(k==='gds'&&state?.packaged&&state?.status==='completed'&&state.target==='gds'){
-  const gds=state.artifacts.find(a=>a.path.endsWith('/6_final.gds'))
+ if(k==='gds'&&run?.packaged&&run?.status==='completed'&&run.target==='gds'){
+  const gds=run.artifacts.find(a=>a.path.endsWith('/6_final.gds'))
   if(gds){$('stageinfo').insertAdjacentHTML('beforeend','<button id="getGds" class="link">'+icon('download')+'Download GDSII</button>')
    button('getGds',async()=>download(await getFile(gds.path),p.top+'.gds'))}
  }
@@ -354,7 +359,7 @@ function issuePanel(box,intro,report){
 function renderOutput(box,files,finished,intro,report){
  const events=allEvents.length?allEvents:state.events||[]
  const log=files.find(a=>a.path==='transcript/simulation.log')
- const text=displayOutput(transcript??liveOutput(events))
+ const text=displayOutput(transcript??(allEvents.length?liveOutput(events):liveTranscript))
  const warningCount=Math.max(runWarnings(state.stages),report.warnings)
  const failed=state.status==='failed'
  const failedStage=Object.keys(state.stages||{}).find(k=>state.stages[k].status==='failed')
@@ -375,9 +380,9 @@ function renderOutput(box,files,finished,intro,report){
   (text?'<button id="expandOutput" title="Expand testbench output" aria-label="Expand testbench output">'+icon('expand')+'</button>':'')+transcriptAction+'</div>'
  let message=''
  if(!text){
-  if(log&&transcript===null&&!outputError)message='Loading testbench output…'
-  else if(!finished)message='The run is in progress. Open Logs for live tool messages.'
-  else if(log&&!outputError)message='The testbench printed no text. Add $display or $monitor to print values.'+(files.some(a=>a.path.endsWith('.vcd'))?' Open Waveform to inspect signals.':'')
+  if(!finished)message=log?'The saved transcript will be available after packaging. Open Logs for live tool messages.':'The run is in progress. Open Logs for live tool messages.'
+  else if(log&&state.packaged&&transcript===null&&!outputError)message='Loading testbench output…'
+  else if(log&&state.packaged&&!outputError)message='The testbench printed no text. Add $display or $monitor to print values.'+(files.some(a=>a.path.endsWith('.vcd'))?' Open Waveform to inspect signals.':'')
   else if(!failed&&state.status==='completed'&&!state.plan?.includes('simulate'))message=state.target==='validate'?'Validation checks the RTL only. Choose Simulation and run with a testbench to see signal values.':'This run skipped simulation. Add a testbench to see signal values.'
   else if(failed&&!errors&&!intro)message='Open Logs to see where the run stopped.'
  }
@@ -412,7 +417,14 @@ async function loadOutput(id,token){
  if(view==='output')render()
 }
 function render(){
- const box=$('results'),files=state?.artifacts||[],finished=state&&!active(state)
+ const box=$('results')
+ if(submitting){
+  $('filters').hidden=true
+  $('count').textContent=$('issueCount').textContent=''
+  box.innerHTML=empty('Submitting build to '+label(submissionTarget),'Waiting for Azure to confirm the request. This can take a moment.')
+  return
+ }
+ const files=state?.artifacts||[],finished=state&&!active(state)
  $('filters').hidden=!state||view!=='log';$('count').textContent=files.length||''
  if(state&&(!lastReport||lastReport.run!==state||lastReport.full!==allEvents)){
   lastReport={run:state,full:allEvents,data:analyzeRun(state,allEvents.length?allEvents:state.events||[])}
@@ -455,7 +467,7 @@ function render(){
   const a=state.stages||{},time=a.timing
   box.innerHTML=intro+'<div class="meta">'+esc(state.status)+' · '+esc(state.id.slice(0,8))+' · '+esc(state.platform)+' · '+esc(label(state.target))+'</div>'+
   (state.start?'<p class="meta">'+date(state.start)+' → '+(state.end?date(state.end):'running')+' · '+state.seconds+' s · '+state.cpuSeconds+' CPU s · '+bytes(state.peakBytes||0)+' peak · '+state.cores+' vCPU / '+state.memoryGiB+' GiB</p>':'')+
-  (time?.timing?'<p>Timing · '+esc(time.timing)+' · WNS '+esc(time.wns??'–')+' ns · TNS '+esc(time.tns??'–')+' ns</p>':'')+
+  (time?.timing?'<p>Timing · '+esc(time.timing)+(Number.isFinite(time.worstSlack)?' · Worst setup slack '+esc(time.worstSlack)+' ns':'')+' · WNS '+esc(time.wns??'–')+' ns · TNS '+esc(time.tns??'–')+' ns</p>':'')+
   Object.entries(a.verify?.checks||{}).map(([k,v])=>'<p>'+esc(k.toUpperCase())+' · '+esc(v)+'</p>').join('')+
   '<div class="scroll"><table><tr><th>Stage</th><th>Status</th><th>Time</th><th>Warnings</th><th>Errors</th></tr>'+Object.entries(a).map(([k,v])=>'<tr><td><button class="link" data-stat="'+k+'">'+label(k)+'</button></td><td>'+esc(v.reusedFrom?'Reused':v.status)+'</td><td>'+esc(v.seconds??'–')+' s</td><td>'+v.warnings+'</td><td>'+v.errors+'</td></tr>').join('')+'</table></div>'
   $all('[data-stat]').forEach(b=>b.onclick=()=>stageDetail(b.dataset.stat))
@@ -498,21 +510,25 @@ for(const id of ['search','stagefilter','severity'])$(id).oninput=()=>{manualVie
 
 
 const runs=createRunController(client,{
- busy(value){submitting=value;flow()},
+ busy(value){submitting=value;flow();render()},
  begin(id,target){
   $('stagefilter').value=$('severity').value=$('search').value=''
-  issueFilter='';allEvents=[];transcript=null;outputError=false;raw=false;$('raw').setAttribute('aria-pressed',false)
+  issueFilter='';allEvents=[];transcript=null;liveTranscript='';outputError=false;raw=false;$('raw').setAttribute('aria-pressed',false)
   state={id,status:'queued',target,platform:p.platform};flow();switchView('log',false)
  },
  progress(next){
   if(next.stage&&next.stage!==state.stage)selected=next.stage
+  // The server sends a moving window of events. Keep simulator output when
+  // later place-and-route messages roll it out of view.
+  const sample=liveOutput(next.events||[])
+  if(sample)liveTranscript=sample
   state=next
   flow();render()
  },
  async finished(id,token,next){
   if(!manualView)switchView('output',false)
-  if(next.artifacts?.some(a=>a.path==='transcript/simulation.log'))loadOutput(id,token)
-  if(!next.artifacts?.length)return
+  if(next.packaged&&next.artifacts?.some(a=>a.path==='transcript/simulation.log'))loadOutput(id,token)
+  if(!next.packaged||!next.artifacts?.length)return
   const log=await (await getFile('events.jsonl',id)).text()
   if(token!==runs.generation)return
   allEvents=log.trim().split('\n').filter(Boolean).map(s=>JSON.parse(s))
@@ -543,6 +559,7 @@ async function startBuild(target){
  const input=JSON.parse(snapshot);input.files=starterBuildFiles(input.files)
  validateClocks({clocks:input.clocks||{},clockGroups:input.clockGroups||[],ioClocks:input.ioClocks||{}})
  if(input.files.reduce((n,f)=>n+new TextEncoder().encode(f.text).length,0)>262144)throw Error('The project exceeds the 256 KiB source limit.')
+ submissionTarget=target
  const result=await runs.submit(input)
  if(!result||runScope!==scope||current!==p)return
  const editedAfterSubmit=JSON.stringify({...current,target})!==snapshot

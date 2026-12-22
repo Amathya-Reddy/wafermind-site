@@ -98,7 +98,7 @@ test('preserve draft identity while explaining compilation aliases',async()=>{
  const s=await read('src/features/build/build.js')
  assert.doesNotMatch(s,/f\.name\s*=\s*names\[i\]/)
  assert.match(s,/Compiler copies only/)
- assert.match(s,/!state\?\.packaged/)
+ assert.match(s,/!run\?\.packaged/)
  assert.match(s,/Signoff not established/)
 })
 test('stream real command events and fatal diagnostics',()=>{

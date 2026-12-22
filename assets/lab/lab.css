@@ -1,23 +1,9 @@
-@font-face {
-  font-family: Geist;
-  font-display: swap;
-  font-style: normal;
-  font-weight: 100 900;
-  src: url('../geist.ttf') format('truetype');
-}
-@font-face {
-  font-family: Plex;
-  font-display: swap;
-  font-weight: 500;
-  src: url('plex.woff2') format('woff2');
-}
 :root {
-  color-scheme: dark;
-  --bg: #080e17;
+  --bg: var(--site-bg);
   --card: #101a27;
   --muted: #98a9bc;
   --edge: #233140;
-  --bright: #51efd0;
+  --bright: var(--focus-color);
   --base: clamp(28px, 4.3vw, 86px);
   --header: 72px;
   font:
@@ -26,9 +12,6 @@
   color: #f0f5fb;
   background: var(--bg);
   font-synthesis: none;
-}
-* {
-  box-sizing: border-box;
 }
 html,
 body,
@@ -42,7 +25,7 @@ body,
 button,
 a,
 select {
-  font-family: Geist, Arial, sans-serif;
+  font-family: var(--site-font);
 }
 button,
 a {
@@ -70,10 +53,6 @@ a {
 a:hover,
 button:hover {
   color: var(--bright);
-}
-:focus-visible {
-  outline: 2px solid var(--bright);
-  outline-offset: 3px;
 }
 button:disabled {
   opacity: 0.39;
@@ -1413,17 +1392,6 @@ dialog::backdrop {
 }
 
 /* Wafermind's main destinations and the Lab controls share one masthead. */
-.skip {
-  position: absolute;
-  top: -120px;
-  left: 1rem;
-  background: var(--bg);
-  padding: 1rem;
-  z-index: 20;
-}
-.skip:focus {
-  top: 1rem;
-}
 main:focus {
   outline: none;
 }

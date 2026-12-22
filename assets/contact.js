@@ -1,4 +1,4 @@
-import {firebaseConfig} from './semtoura-firebase-config.js';
+import { contactStore } from './firebase-client.js?v=1'
 
 const form=document.getElementById('contact-form');
 const visitor=document.getElementById('visitor-name');
@@ -6,7 +6,6 @@ const note=document.getElementById('visitor-message');
 const count=document.getElementById('message-length');
 const send=document.getElementById('send-now');
 const status=document.getElementById('contact-result');
-const base='https://www.gstatic.com/firebasejs/12.7.0/';
 let pending=false,attempt;
 
 function report(message,error=false){
@@ -25,8 +24,7 @@ for(const field of [visitor,note]){
 }
 // The Lite SDK commits directly. There is no persistent queue of visitor drafts.
 async function deliver(name,message){
-  const [app,db]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-firestore-lite.js')]);
-  const store=db.getFirestore(app.initializeApp(firebaseConfig));
+  const {db,store}=await contactStore();
   if(attempt?.name!==name||attempt?.message!==message){
     attempt={name,message,ref:db.doc(db.collection(store,'founderMessagesV1'))};
   }

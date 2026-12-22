@@ -1,0 +1,21 @@
+{
+  "name": "wafermind-site",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.12"
+  },
+  "scripts": {
+    "sync:pages": "node tools/pages.mjs",
+    "test": "node tools/check-site.mjs",
+    "test:rtl": "node tools/test-rtl.mjs",
+    "test:rules": "node tools/test-rules.mjs",
+    "test:browser": "node tools/test-browser.mjs",
+    "validate": "npm test && npm run test:rtl && npm run test:rules && npm run test:browser"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
+    "firebase": "13.5.1",
+    "playwright": "1.66.1"
+  }
+}

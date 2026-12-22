@@ -1,3 +1,4 @@
+import { resolution } from './resolution.js'
 import { stops, stopAt, findStops, visits } from './stops.js'
 import { pad, pathMap, landmark, jumpOptions } from './path-map.js'
 import { runtime } from './tour.js?v=path1'
@@ -377,17 +378,9 @@ export function mountPath({ main, initial, signal, art, icon, show, dialog }) {
         : chapter.lesson.steps[k][0]
     if (phase.textContent !== label) phase.textContent = label
   }
+  const quality = resolution(canvas, { pixels: 850000, density: 1.65 })
   d.ro = new ResizeObserver(() => {
-    const w = canvas.clientWidth,
-      h = canvas.clientHeight
-    if (!w || !h) return
-    const factor = Math.min(
-      devicePixelRatio,
-      1.65,
-      Math.sqrt((watching() ? 2100000 : 850000) / (w * h)),
-    )
-    canvas.width = Math.round(w * factor)
-    canvas.height = Math.round(h * factor)
+    quality.resize(canvas.clientWidth, canvas.clientHeight, devicePixelRatio, watching())
     dirty = true
   })
   d.ro.observe(canvas)
@@ -425,7 +418,10 @@ export function mountPath({ main, initial, signal, art, icon, show, dialog }) {
           )
         } else tour.advance(dt)
       }
+      const started = performance.now()
+      quality.fit(tour.playing)
       player.draw({ ...orbit, cinema })
+      if (tour.playing) quality.record(performance.now() - started)
       if (cinema) {
         const s = stopAt(tour.frame.time)
         if (s !== recent) remember(s)

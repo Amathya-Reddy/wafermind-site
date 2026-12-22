@@ -1,10 +1,11 @@
+import { resolution } from './resolution.js'
 import { dieId, simulate, pins, results, testVectors } from './circuit.js'
 import { testIndex, pressed } from './process3d.js'
 import { maskSet, film } from './passes.js'
 import { programme, mountFilm } from './film-ui.js'
 import { playMovie, leaveMovie, watching } from './movie.js?v=tour1'
 import { screenTour } from './screening.js?v=path1'
-import { mountPath } from './path.js'
+import { mountPath } from './path.js?v=2'
 import { stops } from './stops.js'
 import { bindOrbit } from './orbit.js'
 import { match } from './physical.js'
@@ -730,12 +731,9 @@ function lab(resumeAt) {
       }
     },
   })
+  const quality = resolution(canvas)
   d.ro = new ResizeObserver(() => {
-    let w = canvas.clientWidth,
-      h = canvas.clientHeight,
-      k = Math.min(devicePixelRatio, 1.6, Math.sqrt((watching() ? 2100000 : 880000) / (w * h)))
-    canvas.width = Math.round(w * k)
-    canvas.height = Math.round(h * k)
+    quality.resize(canvas.clientWidth, canvas.clientHeight, devicePixelRatio, watching())
     update()
   })
   d.ro.observe(canvas)
@@ -746,6 +744,8 @@ function lab(resumeAt) {
       const { tour, draw } = d.screening
       if ((tour.playing || d.dirty) && canvas.width && canvas.height && !document.hidden) {
         tour.advance(((now - d.last) * rate) / 1000)
+        const started = performance.now()
+        quality.fit(tour.playing)
         draw({
           yaw: d.yaw - home.yaw,
           pitch: d.pitch - home.pitch,
@@ -753,6 +753,7 @@ function lab(resumeAt) {
           adjusted: d.adjusted,
           moving: d.moving,
         })
+        if (tour.playing) quality.record(performance.now() - started)
         d.dirty = d.moving = false
       }
       d.last = now
@@ -774,6 +775,8 @@ function lab(resumeAt) {
           }
         }
       }
+      const started = performance.now()
+      quality.fit(d.playing)
       const t = d.t
       journeyUI.paint(t)
       const state = journeyUI.state
@@ -793,6 +796,7 @@ function lab(resumeAt) {
         center: shot ? camera.center : d.center,
         focus: d.focus,
       })
+      if (d.playing) quality.record(performance.now() - started)
       const ph = Math.min(2, Math.floor(t * 3))
       if (!shot && (ph !== d.old || d.dirty)) {
         $('.vtitle small').textContent =

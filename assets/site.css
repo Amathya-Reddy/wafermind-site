@@ -1,0 +1,32 @@
+/* Shared typography and keyboard controls. Feature styles retain their local palettes. */
+@font-face {
+  font-family: Geist;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url(geist.ttf) format('truetype');
+}
+@font-face {
+  font-family: Plex;
+  font-weight: 500;
+  font-display: swap;
+  src: url(lab/plex.woff2) format('woff2');
+}
+:root {
+  color-scheme: dark;
+  --site-bg: #080e17;
+  --site-font: Geist, Arial, sans-serif;
+  --focus-color: #51efd0;
+  --focus-gap: 3px;
+}
+* { box-sizing: border-box }
+:focus-visible { outline: 2px solid var(--focus-color); outline-offset: var(--focus-gap) }
+.skip {
+  position: absolute;
+  z-index: 40;
+  top: -120px;
+  left: 12px;
+  padding: 12px;
+  background: var(--site-bg);
+  color: white;
+}
+.skip:focus { top: 12px }

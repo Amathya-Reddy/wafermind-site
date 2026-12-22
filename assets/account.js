@@ -1,4 +1,4 @@
-import { createAccount } from './account-session.js'
+import { createAccount } from './account-session.js?v=2'
 import { createInbox } from './wafermind-inbox.js?v=mail1'
 const $ = (id) => document.getElementById(id)
 const session = createAccount()

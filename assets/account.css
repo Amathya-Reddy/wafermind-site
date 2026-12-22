@@ -1,11 +1,4 @@
-@font-face {
-  font-family: Geist;
-  src: url(geist.ttf) format('truetype');
-  font-display: swap;
-  font-weight: 100 900;
-}
 :root {
-  color-scheme: dark;
   font-family: Geist, system-ui, sans-serif;
   --ink: #e9f1ec;
   --muted: #a8b8be;
@@ -17,10 +10,9 @@
   --copper: #ffbb8a;
   --mint: #a9f1df;
   --accent: var(--mint);
+  --focus-color: var(--mint);
+  --focus-gap: 4px;
   --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
-}
-* {
-  box-sizing: border-box;
 }
 body {
   margin: 0;
@@ -44,30 +36,12 @@ button:disabled {
   cursor: default;
   opacity: 0.58;
 }
-button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-summary:focus-visible {
-  outline: 2px solid var(--mint);
-  outline-offset: 4px;
-}
 [hidden] {
   display: none !important;
 }
 .frame {
   width: min(1440px, calc(100% - 110px));
   margin-inline: auto;
-}
-.skip {
-  position: absolute;
-  z-index: 30;
-  left: 13px;
-  top: -80px;
-  background: var(--base);
-  padding: 10px;
-}
-.skip:focus {
-  top: 10px;
 }
 .site-head {
   height: 70px;

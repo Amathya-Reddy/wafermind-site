@@ -1,7 +1,7 @@
-@font-face{font-family:Geist;src:url(geist.ttf) format("truetype");font-weight:100 900;font-display:swap}
 :root{
-  color-scheme:dark;
   --mint:#83edda;
+  --focus-color:var(--mint);
+  --focus-gap:4px;
   --paper:#f4f7fc;
   --edge:clamp(1.3rem,5vw,7rem);
   --nav:clamp(4.75rem,10svh,6.3rem);
@@ -9,7 +9,6 @@
   background:#080f19;
   color:var(--paper)
 }
-*{box-sizing:border-box}
 [hidden]{display:none!important}
 body{
   margin:0;min-height:100svh;overflow-x:clip;
@@ -18,9 +17,7 @@ body{
 }
 a{color:inherit;text-decoration:none}
 button,a{-webkit-tap-highlight-color:transparent}
-:focus-visible{outline:2px solid var(--mint);outline-offset:4px}
-.skip,.sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
-.skip:focus{z-index:5;top:6px;left:6px;clip-path:none;width:auto;height:auto;padding:.6rem;background:#142731}
+.sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
 header,.brand,nav,.name p,#avatar-controls,button{display:flex;align-items:center}
 header{margin:0 var(--edge);justify-content:space-between;height:var(--nav);border-bottom:1px solid #c7edff1c;position:relative;z-index:1}
 .brand{font-size:1.32rem;letter-spacing:-.048em;gap:.65rem;font-weight:620}

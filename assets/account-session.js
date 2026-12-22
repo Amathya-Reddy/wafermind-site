@@ -1,5 +1,5 @@
 import { mailbox } from './wafermind-mail.js?v=mail1'
-import { firebaseConfig } from './semtoura-firebase-config.js'
+import { authentication, firebaseConfig, firestore } from './firebase-client.js?v=1'
 
 export function createAccount({ win = window, config = firebaseConfig, load = defaultBackend } = {}) {
   const listeners = new Set()
@@ -122,12 +122,7 @@ export function createAccount({ win = window, config = firebaseConfig, load = de
   }
 }
 async function defaultBackend(config) {
-  const base = 'https://www.gstatic.com/firebasejs/12.7.0/'
-  const [app, auth, db] = await Promise.all(
-    ['firebase-app.js', 'firebase-auth.js', 'firebase-firestore.js'].map((file) => import(base + file)),
-  )
-  const project = app.initializeApp(config)
-  const session = auth.getAuth(project)
+  const [{ project, auth, session }, db] = await Promise.all([authentication(config), firestore()])
   const store = db.getFirestore(project)
   return {
     mail: mailbox(db, store),

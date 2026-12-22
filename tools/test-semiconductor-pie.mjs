@@ -1,4 +1,5 @@
 // Run against a local server with Playwright installed. No live account needed.
+import { isolate } from './test-network.mjs'
 import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
 import { domains, sourceNodes, resolve, records, tree } from '../assets/knowledge/catalog.js?v=pie2'
@@ -18,7 +19,8 @@ async function open(touch = false) {
     isMobile: touch,
     reducedMotion: 'reduce',
   })
-  p.setDefaultTimeout(5500)
+  await isolate(p, base, errors)
+  p.setDefaultTimeout(12000)
   p.on('pageerror', (e) => errors.push(e.message))
   p.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text())

@@ -1,33 +1,37 @@
 name: Build workbench checks
 on:
   push:
-    paths:
-      - 'build.html'
-      - 'assets/build/**'
-      - 'tests/build.test.mjs'
-      - '.github/workflows/build-workbench.yml'
   pull_request:
-    paths:
-      - 'build.html'
-      - 'assets/build/**'
-      - 'tests/build.test.mjs'
-      - '.github/workflows/build-workbench.yml'
 permissions:
   contents: read
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
-      - name: Fetch the exact public revision
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Check syntax and run all offline suites
+        run: npm test
+      - name: Verify RTL simulations and expected rejections locally
         run: |
-          git init -q .
-          git fetch --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          git checkout --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - name: Verify Build behavior and module syntax
-        run: |
-          node --version
-          node --check assets/build/build.js
-          node --check assets/build/output.js
-          node --test tests/build.test.mjs
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends iverilog
+          npm run test:rtl
+      - name: Install locked test dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Verify rules in a disposable Firestore emulator
+        run: npm run test:rules
+      - name: Install Chromium for the local candidate
+        run: npx --no-install playwright install --with-deps --only-shell chromium
+      - name: Check desktop and mobile routes without publishing
+        run: npm run test:browser

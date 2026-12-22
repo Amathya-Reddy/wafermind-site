@@ -1,0 +1,14 @@
+---
+import { routes, navigation, type Page } from '../lib/routes'
+interface Props { page: Page }
+const { page } = Astro.props
+const size = page === 'founder' ? 32 : page === 'build' ? 33 : 34
+const links = navigation.filter(key => key !== 'account' || page === 'index')
+---
+<a class="brand" href="/"><img src="/assets/wafer.svg" width={size} height={size} alt="" />Wafermind</a>
+<nav aria-label="Main navigation">
+  {links.map(key => <a href={routes[key].path} aria-current={key === page ? 'page' : undefined}>{routes[key].label}</a>)}
+</nav>
+{page === 'build' && <div class="row"><button id="admin" hidden>Admin</button><a id="account" href={routes.account.path}>Sign in</a></div>}
+{page === 'account' && <a class="account-link" href={routes.account.path} aria-current="page">Account</a>}
+<slot />

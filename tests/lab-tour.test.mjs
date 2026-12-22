@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { route } from '../assets/lab/course.js'
-import { vectors, simulate } from '../assets/lab/circuit.js'
-import { film, passes } from '../assets/lab/passes.js'
-import { Tour, chapters, runtime, locate, sceneFor, captions, framing } from '../assets/lab/tour.js'
-import { bindOrbit } from '../assets/lab/orbit.js'
+import { route } from '../src/features/lab/course.js'
+import { vectors, simulate } from '../src/features/lab/circuit.js'
+import { film, passes } from '../src/features/lab/passes.js'
+import { Tour, chapters, runtime, locate, sceneFor, captions, framing } from '../src/features/lab/tour.js'
+import { bindOrbit } from '../src/features/lab/orbit.js'
 
 test('one timeline visits all 27 processes across six sectors without gaps or loops', () => {
   assert.equal(chapters.length, 27)

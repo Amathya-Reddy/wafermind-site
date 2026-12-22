@@ -2,8 +2,8 @@
 import { isolate } from './test-network.mjs'
 import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
-import { domains, sourceNodes, resolve, records, tree } from '../assets/knowledge/catalog.js?v=pie2'
-import { url } from '../assets/knowledge/ui.js'
+import { domains, sourceNodes, resolve, records, tree } from '../src/features/knowledge/catalog.js'
+import { url } from '../src/features/knowledge/ui.js'
 const { chromium } = createRequire(import.meta.url)('playwright')
 const base = process.argv[2] || 'http://127.0.0.1:8000/'
 const browser = await chromium.launch({
@@ -253,7 +253,7 @@ try {
     [...links].map((key) => [key, resolve(key) === tree ? 'Semiconductor Pie' : resolve(key).name]),
   )
   console.log('Verified all', links.size, 'current and source tree records in the browser')
-  await p.goto(base + 'lab.html')
+  await p.goto(base + 'lab/')
   await p.waitForSelector('.sector')
   assert.equal(await p.locator('.sector').count(), 6)
   await p.locator('.sector').first().click()

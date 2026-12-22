@@ -1,0 +1,19 @@
+<aside class="sidebar panel">
+  <div class="panelhead"><h2>Project files</h2><div class="row">
+    <button id="newfile" title="Create source file" aria-label="Create source file" class="bare" data-icon="plus"></button>
+    <button id="upload" title="Upload Verilog files" aria-label="Upload Verilog files" class="bare" data-icon="upload"></button>
+    <input id="picker" type="file" multiple accept=".v,.sv" hidden>
+  </div></div>
+  <div id="files"></div>
+  <div class="fileActions"><button id="testgen" class="link" hidden>+ Create testbench</button></div>
+  <div class="section"><h2>Project setup</h2>
+    <label>Process kit (physical build)<select id="platform"><option value="sky130hd">SKY130 HD · 130 nm</option><option value="gf180">GF180MCU · 180 nm</option><option value="asap7">ASAP7 · Predictive</option></select></label>
+    <label>Top module<input id="top" list="modules" autocomplete="off" spellcheck="false" required></label>
+    <datalist id="modules"></datalist>
+    <label id="benchLabel">Testbench module<input id="bench" list="modules" autocomplete="off" spellcheck="false"></label>
+    <button class="link" id="timingSettings">Advanced timing &amp; waveforms</button>
+    <small id="kitNote"></small>
+    <small id="aliases" style="overflow-wrap:anywhere"></small>
+  </div>
+  <div class="sidefoot"><button class="link" id="guide"><i data-icon="help"></i>Build guide</button></div>
+</aside>

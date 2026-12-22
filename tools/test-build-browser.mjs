@@ -33,7 +33,7 @@ export async function checkWorkbench(browser, base) {
     return route.abort()
   })
   try {
-    await page.goto(base + 'build.html')
+    await page.goto(base + 'build/')
     await page.locator('[data-step="simulate"]').click()
     assert.deepEqual(requests, [])
     await page.locator('[data-play="simulate"]').click()

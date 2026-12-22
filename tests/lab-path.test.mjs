@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { stops, stopAt, findStops, visits, sectorsStart, maskStarts } from '../assets/lab/stops.js'
-import { chapters, runtime, locate } from '../assets/lab/tour.js?v=path1'
-import { film, passes } from '../assets/lab/passes.js'
-import { pathMap, landmark } from '../assets/lab/path-map.js'
+import { stops, stopAt, findStops, visits, sectorsStart, maskStarts } from '../src/features/lab/stops.js'
+import { chapters, runtime, locate } from '../src/features/lab/tour.js'
+import { film, passes } from '../src/features/lab/passes.js'
+import { pathMap, landmark } from '../src/features/lab/path-map.js'
 
 test('all 256 map buttons are in film order, including the last sector', () => {
   const html = pathMap(Array(6).fill('sector.webp'))

@@ -10,7 +10,7 @@ export async function checkTour(browser, base) {
   await isolate(page, base, errors)
   page.setDefaultTimeout(15000)
   try {
-    await page.goto(base + 'lab.html#path/1')
+    await page.goto(base + 'lab/#path/1')
     await page.locator('#full').click()
     await page.locator('html.cinema').waitFor()
     await page.keyboard.press('Space')

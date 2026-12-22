@@ -4,7 +4,7 @@ import {pathToFileURL} from 'node:url'
 import {readFileSync as read} from 'node:fs'
 const dir=path.resolve(process.argv[2] ?? 'results')
 const repo=path.resolve(process.argv[3] ?? '.')
-const {displayOutput,diagnostics,sourceKind,declaredModules,moduleFilenames}=await import(pathToFileURL(path.join(repo,'assets/build/output.js')))
+const {displayOutput,diagnostics,sourceKind,declaredModules,moduleFilenames}=await import(pathToFileURL(path.join(repo,'src/features/build/output.js')))
 const {cases}=JSON.parse(read(path.join(dir,'summary.json')))
 for (const row of cases) {
  const fixture=(f)=>read(path.join(dir,row.name,f),'utf8')

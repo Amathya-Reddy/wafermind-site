@@ -1,0 +1,17 @@
+# GitHub Pages serves the compiled static site from the root.
+exclude:
+  - src
+  - tools
+  - tests
+  - node_modules
+  - dist
+  - astro.config.mjs
+  - tsconfig.json
+  - package.json
+  - package-lock.json
+  - firebase.json
+  - firestore.rules
+  - README.md
+  - AGENTS.md
+  - ACCOUNT.md
+  - SEMICONDUCTOR_PIE.md

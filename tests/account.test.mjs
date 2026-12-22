@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createAccount } from '../assets/account-session.js'
+import { createAccount } from '../src/features/account-session.js'
 const turn = () => new Promise((done) => setTimeout(done, 0))
 const device = () => new EventTarget()
 test('a delayed administrator lookup cannot promote the next account', async () => {

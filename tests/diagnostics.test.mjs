@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {analyzeRun,validateClocks,detectedTemplate,platformNote,handoffs} from '../assets/build/diagnostics.js'
+import {analyzeRun,validateClocks,detectedTemplate,platformNote,handoffs} from '../src/features/build/diagnostics.js'
 const warn=(message,stage='route')=>({message,stage,severity:'warning'})
 test('count every occurrence, retain affected stages and keep unknown warnings visible',()=>{
  const events=Array.from({length:20},(_,i)=>warn('[WARNING DRT-0349] layer '+i,i<10?'route':'verify'))

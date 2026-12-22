@@ -1,0 +1,12 @@
+---
+import Site from '../layouts/Site.astro'
+import LabNavigation from '../components/lab/LabNavigation.tsx'
+---
+<Site page="lab">
+  <LabNavigation slot="tools" client:load />
+  <main id="main" tabindex="-1">
+    <noscript>Enable JavaScript to run Fab Atlas. You can also browse the <a href="/">semiconductor atlas</a>.</noscript>
+  </main>
+  <dialog></dialog>
+  <script>import "../features/lab/main.js"</script>
+</Site>

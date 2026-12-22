@@ -1,0 +1,11 @@
+---
+import Site from '../layouts/Site.astro'
+import Inbox from '../components/account/Inbox.astro'
+import AccountCard from '../components/account/AccountCard.tsx'
+---
+<Site page="account">
+  <main id="main" tabindex="-1" class="frame account-shell">
+    <AccountCard client:load />
+    <Inbox />
+  </main>
+</Site>

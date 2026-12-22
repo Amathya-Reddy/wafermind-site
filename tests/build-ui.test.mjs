@@ -3,19 +3,23 @@ import test from 'node:test'
 import vm from 'node:vm'
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
-import * as views from '../assets/build/views.js'
-import * as outputs from '../assets/build/output.js'
-import * as diag from '../assets/build/diagnostics.js'
-import {createCodeOverlay} from '../assets/build/editor.js'
-import {createJobsClient} from '../assets/build/jobs.js'
-import {createRunController,active} from '../assets/build/run-controller.js'
-import {createDraftStore} from '../assets/build/drafts.js'
-import * as starter from '../assets/build/example.js'
+import * as views from '../src/features/build/views.js'
+import * as outputs from '../src/features/build/output.js'
+import * as diag from '../src/features/build/diagnostics.js'
+import {createCodeOverlay} from '../src/features/build/editor.js'
+import {createJobsClient} from '../src/features/build/jobs.ts'
+import {createRunController,active} from '../src/features/build/run-controller.ts'
+import {createDraftStore} from '../src/features/build/drafts.js'
+import * as starter from '../src/features/build/example.js'
 
 // Exercise the real UI handlers using a disposable DOM/storage model and a fake job API.
-const source=readFileSync(new URL('../assets/build/build.js',import.meta.url),'utf8').replace(/^import.*$/gm,'').replace(/^account\(\)\.catch.*/m,'')
-assert.ok(source.includes('data-play'))
-const html=readFileSync(new URL('../build.html',import.meta.url),'utf8')
+const source=readFileSync(new URL('../src/features/build/build.js',import.meta.url),'utf8').replace(/^import.*$/gm,'').replace(/^account\(\)\.catch.*/m,'')
+import { stages } from '../src/features/build/stages.ts'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import StepList from '../src/components/build/StepList.tsx'
+assert.ok(source.includes('renderSteps'))
+const html=readFileSync(new URL('../dist/build/index.html',import.meta.url),'utf8')
 const verified = uid => ({uid, emailVerified:true, getIdToken:async()=>'test'})
 const guestKey = 'wm-build-drafts-v1:guest'
 function openBuild(draft, storage={}){
@@ -56,7 +60,12 @@ const modal=(title,html)=>{
   ids.set(m[1],el({value:m[0].match(/value="([^"]*)"/)?.[1]??''}))
  }
 }
-const ctx=vm.createContext({...outputs,...diag,...starter,createCodeOverlay,createJobsClient,createRunController,active,createDraftStore,$,modal,esc,highlight,bytes,icon,document,structuredClone,TextEncoder,TextDecoderStream,
+function renderSteps(node,props) {
+ node.innerHTML=renderToStaticMarkup(createElement(StepList,props))
+ for (const b of document.querySelectorAll('[data-step]')) b.onclick=()=>props.inspect(b.dataset.step)
+ for (const b of document.querySelectorAll('[data-play]')) b.onclick=()=>props.run(b.dataset.play)
+}
+const ctx=vm.createContext({stages,renderSteps,...outputs,...diag,...starter,createCodeOverlay,createJobsClient,createRunController,active,createDraftStore,$,modal,esc,highlight,bytes,icon,document,structuredClone,TextEncoder,TextDecoderStream,
  setTimeout,clearTimeout,matchMedia:()=>({matches:false}),crypto:{randomUUID},AbortController,
  window:{addEventListener:(name,f)=>listeners.set(name,f)},
  get localStorage(){

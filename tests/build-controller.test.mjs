@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createRunController } from '../assets/build/run-controller.js'
+import { createRunController } from '../src/features/build/run-controller.ts'
 
 const feed = (...records) => new Response(records.map(event => 'data: ' + JSON.stringify(event) + '\n\n').join('')).body
 function scenario(client, finish = () => {}) {

@@ -9,13 +9,13 @@ import {
   terminals,
   dieScale,
   programFor,
-} from '../assets/lab/passes.js'
-import { filmFrame } from '../assets/lab/fabrication.js'
-import { programme } from '../assets/lab/film-ui.js'
-import { route } from '../assets/lab/course.js'
-import { frame, byLayer, intersection, subtract, width, height } from '../assets/lab/physical.js'
-import { pins } from '../assets/lab/netlist.js'
-import { mechanism } from '../assets/lab/models.js'
+} from '../src/features/lab/passes.js'
+import { filmFrame } from '../src/features/lab/fabrication.js'
+import { programme } from '../src/features/lab/film-ui.js'
+import { route } from '../src/features/lab/course.js'
+import { frame, byLayer, intersection, subtract, width, height } from '../src/features/lab/physical.js'
+import { pins } from '../src/features/lab/netlist.js'
+import { mechanism } from '../src/features/lab/models.js'
 
 test('the full run and the guided process sequence use each of the 20 exposures exactly once', () => {
   assert.equal(passes.length, 20)
@@ -198,7 +198,7 @@ test('native fullscreen uses the document root, tracks browser exit, and leaves 
   globalThis.document = doc
   globalThis.window = win
   try {
-    const { playMovie, leaveMovie, watching } = await import('../assets/lab/movie.js')
+    const { playMovie, leaveMovie, watching } = await import('../src/features/lab/movie.js')
     playMovie()
     assert.equal(requested, 1)
     assert.equal(doc.fullscreenElement, host)

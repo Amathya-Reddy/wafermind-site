@@ -6,16 +6,34 @@
     "node": ">=24.12"
   },
   "scripts": {
-    "sync:pages": "node tools/pages.mjs",
-    "test": "node tools/check-site.mjs",
+    "predev": "node tools/assets.mjs",
+    "dev": "astro dev",
+    "precheck": "node tools/assets.mjs",
+    "check": "astro check",
+    "prebuild": "node tools/assets.mjs",
+    "build": "astro build",
+    "sync:pages": "npm run build && node tools/publish.mjs",
+    "test": "npm run build && node tools/check-site.mjs",
     "test:rtl": "node tools/test-rtl.mjs",
     "test:rules": "node tools/test-rules.mjs",
     "test:browser": "node tools/test-browser.mjs",
-    "validate": "npm test && npm run test:rtl && npm run test:rules && npm run test:browser"
+    "validate": "npm run check && npm test && npm run test:rtl && npm run test:rules && npm run test:browser",
+    "check:pages": "node tools/publish.mjs --check"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "6.0.0",
     "firebase": "13.5.1",
-    "playwright": "1.66.1"
+    "playwright": "1.66.1",
+    "tsx": "4.23.16"
+  },
+  "dependencies": {
+    "@astrojs/check": "0.9.12",
+    "@astrojs/react": "7.1.11",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "astro": "7.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "5.9.3"
   }
 }

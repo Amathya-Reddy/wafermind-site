@@ -1,0 +1,18 @@
+---
+import Site from '../layouts/Site.astro'
+import TopicSearch from '../components/home/TopicSearch.tsx'
+---
+<Site page="index">
+  <div id="lab-tools" slot="tools">
+    <nav aria-label="Knowledge navigation">
+      <a href="#wheel" id="wheel-link">Domain wheel</a>
+      <a href="#topics" id="index-link">Topic index</a>
+    </nav>
+    <button type="button" id="help" aria-label="Search topics" title="Search topics (/)"><span>Search</span></button>
+  </div>
+  <main id="main" tabindex="-1">
+    <noscript>Enable JavaScript to explore Semiconductor Pie and the topic tree.</noscript>
+  </main>
+  <TopicSearch client:load />
+  <script>import "../features/knowledge/main.ts"</script>
+</Site>

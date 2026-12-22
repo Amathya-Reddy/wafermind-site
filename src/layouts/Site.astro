@@ -1,0 +1,45 @@
+---
+import Navigation from '../components/Navigation.astro'
+import { routes, type Page } from '../lib/routes'
+interface Props { page: Page }
+const { page } = Astro.props
+const info = routes[page]
+const styles: Record<Page, string[]> = {
+  index: ['lab/lab', 'lab-navigation', 'knowledge/atlas'],
+  lab: ['lab/lab', 'lab/journey', 'lab-navigation', 'lab/path'],
+  build: ['build/build'],
+  founder: ['style', 'lab-navigation', 'contact'],
+  account: ['account', 'inbox', 'lab-navigation'],
+}
+const header = page === 'account' ? 'site-head' : ['build', 'founder'].includes(page) ? 'mast' : undefined
+const body = page === 'account' ? 'account-page' : page === 'founder' ? 'wafer-reference' : undefined
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content={page === 'account' ? '#0a0c12' : page === 'founder' ? '#080f19' : '#080e17'} />
+    <title>{info.title} · Wafermind</title>
+    {info.description && <meta name="description" content={info.description} />}
+    {page === 'account' && <meta name="robots" content="noindex" />}
+    <link rel="canonical" href={new URL(info.path, Astro.site)} />
+    <link rel="icon" href="/assets/wafermind-icon.svg" type="image/svg+xml" />
+    {page !== 'account' && <link rel="preload" href="/assets/geist.ttf" as="font" type="font/ttf" crossorigin="anonymous" />}
+    {['site', ...styles[page], 'push-nav'].map(name => <link rel="stylesheet" href={'/assets/' + name + '.css'} />)}
+    <script is:inline>
+      if (location.pathname.endsWith('/index.html')) {
+        history.replaceState(history.state, '', location.pathname.slice(0, -10) + location.search + location.hash)
+      }
+    </script>
+    <script>import '../features/push-menu.js'</script>
+  </head>
+  <body class={body}>
+    <a class="skip" href={page === 'build' ? '#editor' : '#main'}>{page === 'build' ? 'Skip to the editor' : 'Skip to content'}</a>
+    <header class={header}>
+      {page === 'account' ? <div class="frame top"><Navigation page={page} /></div> :
+        <Navigation page={page}><slot name="tools" /></Navigation>}
+    </header>
+    <slot />
+  </body>
+</html>

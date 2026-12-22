@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { domains } from '../assets/knowledge/catalog.js?v=pie2'
-import { processor, sampleModel } from '../assets/knowledge/silicon.js'
+import { domains } from '../src/features/knowledge/catalog.js'
+import { processor, sampleModel } from '../src/features/knowledge/silicon.js'
 
 function inspect(points) {
   assert.ok(points instanceof Float32Array)

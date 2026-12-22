@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {roleGate, updates, fetchUpdates} from '../assets/push-history.js'
+import {roleGate, updates, fetchUpdates} from '../src/features/push-history.js'
 
 const sample = {
   path:'dynamic/pages/pages-build-deployment', head_branch:'main', id:8,
@@ -73,8 +73,8 @@ test('request omits cookies and credentials and surfaces temporary errors',async
 })
 test('all primary pages use the gated entry point without a static menu',()=>{
   for(const name of ['index','lab','build','founder','account']){
-    const page=readFileSync(new URL('../'+name+'.html',import.meta.url),'utf8')
-    assert.equal(page.match(/src="assets\/push-menu\.js/g)?.length,1)
+    const page=readFileSync(new URL('../dist/'+(name==='index'?'':name+'/')+'index.html',import.meta.url),'utf8')
+    assert.equal(page.match(/src="\/bundles\/Site\.[^"]+\.js/g)?.length,1)
     assert.doesNotMatch(page,/wm-push-log|>Push Log</)
   }
 })

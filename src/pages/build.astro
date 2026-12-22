@@ -1,0 +1,28 @@
+---
+import Site from '../layouts/Site.astro'
+import ProjectToolbar from '../components/build/ProjectToolbar.astro'
+import ProjectFiles from '../components/build/ProjectFiles.astro'
+import SourceEditor from '../components/build/SourceEditor.astro'
+import RunResults from '../components/build/RunResults.astro'
+import Pipeline from '../components/build/Pipeline.astro'
+import BuildDialog from '../components/build/BuildDialog.astro'
+---
+<Site page="build">
+  <main>
+    <ProjectToolbar />
+    <div class="workspace">
+      <ProjectFiles />
+      <div class="middle">
+        <SourceEditor />
+        <RunResults />
+      </div>
+      <Pipeline />
+    </div>
+    <footer>
+      <span id="privacy">Drafts stay in this browser. Run files are retained for 7 days.</span>
+      <span>Experimental flow · Review reports before use</span>
+    </footer>
+  </main>
+  <BuildDialog />
+  <script>import '../features/build/build.js'</script>
+</Site>

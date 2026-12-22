@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createJobsClient } from '../assets/build/jobs.js'
-import { readJobEvents } from '../assets/build/events.js'
+import { createJobsClient } from '../src/features/build/jobs.ts'
+import { readJobEvents } from '../src/features/build/events.ts'
 
 function chunks(text) {
   return new ReadableStream({

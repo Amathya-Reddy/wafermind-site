@@ -5,8 +5,8 @@ import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 
-import { pages } from './pages.mjs'
-export { pages }
+import { pages, aliases } from './pages.mjs'
+export { pages, aliases }
 const mime = {
   html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml',
   png: 'image/png', webp: 'image/webp', ttf: 'font/ttf', woff2: 'font/woff2', txt: 'text/plain'
@@ -14,7 +14,9 @@ const mime = {
 const licenses = new Set(['assets/vendor/LICENSE', 'assets/geist-license.txt', 'assets/lab/licenses.txt',
   'assets/lab/SKY130-LICENSE.txt'])
 
-export function candidate(root = '.') {
+export const resolvePath = path => path.endsWith('/') ? path + 'index.html' : path
+
+export function candidate(root = 'dist') {
   const files = new Map()
   const add = path => {
     const file = join(root, path)
@@ -31,10 +33,11 @@ export function candidate(root = '.') {
       else throw Error('Unapproved asset type: ' + path)
     }
   }
-  for (const page of pages) add(page)
+  for (const page of [...pages, ...aliases]) add(page)
   walk('assets')
+  walk('bundles')
   for (const file of licenses) if (!files.has('/' + file)) throw Error('Missing license: ' + file)
-  if (readFileSync(join(root, 'CNAME'), 'utf8').trim() !== 'wafermind.site') throw Error('Unexpected CNAME')
+  if (readFileSync('CNAME', 'utf8').trim() !== 'wafermind.site') throw Error('Unexpected CNAME')
   return files
 }
 
@@ -49,9 +52,12 @@ export function fingerprint(files) {
 export async function serve(files) {
   const server = createServer((request, response) => {
     const path = request.url.split('?')[0]
-    const body = files.get(path === '/' ? '/index.html' : path)
+    if (files.has(path + '/index.html')) {
+      return response.writeHead(301, { Location: path + '/' + request.url.slice(path.length) }).end()
+    }
+    const body = files.get(resolvePath(path))
     if (!body || request.method !== 'GET') return response.writeHead(404).end()
-    const type = path === '/' ? 'html' : path.split('.').pop()
+    const type = path.endsWith('/') ? 'html' : path.split('.').pop()
     response.writeHead(200, { 'Content-Type': mime[type] || 'text/plain', 'Cache-Control': 'no-store' })
     response.end(body)
   })

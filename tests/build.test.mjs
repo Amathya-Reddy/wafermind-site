@@ -1,15 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {highlight,esc,waveTime,busValue} from '../assets/build/views.js'
-import {liveOutput,displayOutput,diagnostics,runWarnings,sourceKind,sameSources,pastedPair,declaredModules,moduleFilenames,designSummary,simulatorBookkeeping,logOrigin} from '../assets/build/output.js'
-import {example,starterBuildFiles} from '../assets/build/example.js'
+import {highlight,esc,waveTime,busValue} from '../src/features/build/views.js'
+import {liveOutput,displayOutput,diagnostics,runWarnings,sourceKind,sameSources,pastedPair,declaredModules,moduleFilenames,designSummary,simulatorBookkeeping,logOrigin} from '../src/features/build/output.js'
+import {example,starterBuildFiles} from '../src/features/build/example.js'
 const read=path=>readFile(new URL('../'+path,import.meta.url),'utf8')
 for(const name of ['index','lab','build','founder','account']){
  test(name+' places Build directly after Lab',async()=>{
-  const src=await read(name+'.html'),nav=src.match(/<nav aria-label="Main navigation">([\s\S]*?)<\/nav>/)[1]
-  assert.match(nav,/>Lab<\/a>\s*<a href="build\.html"(?: aria-current="page")?>Build<\/a>/)
-  assert.equal(nav.match(/build\.html/g).length,1)
+  const src=await read('dist/'+(name==='index'?'':name+'/')+'index.html'),nav=src.match(/<nav aria-label="Main navigation">([\s\S]*?)<\/nav>/)[1]
+  assert.match(nav,/>Lab<\/a>\s*<a href="\/build\/"(?: aria-current="page")?>Build<\/a>/)
+  assert.equal(nav.match(/\/build\//g).length,1)
  })
 }
 test('editor treats source strings and comments as text',()=>{
@@ -24,7 +24,7 @@ test('counter includes an independent testbench and reset check',()=>{
  assert.equal(example.target,'simulate')
 })
 test('public workspace carries no billing data or administrator email',async()=>{
- for(const f of ['build.html','assets/build/build.js','assets/build/example.js','assets/build/views.js','assets/build/output.js']){
+ for(const f of ['dist/build/index.html','src/features/build/build.js','src/features/build/example.js','src/features/build/views.js','src/features/build/output.js']){
   assert.doesNotMatch(await read(f),/estimatedUSD|LIMIT_USD|CPU_RATE|MEM_RATE|STORAGE_KEY|@gmail\.com|\bcredits?\b|\bbudget\b/i)
  }
 })
@@ -95,7 +95,7 @@ test('timing summary describes an actual constrained path or detected clock',()=
 })
 
 test('preserve draft identity while explaining compilation aliases',async()=>{
- const s=await read('assets/build/build.js')
+ const s=await read('src/features/build/build.js')
  assert.doesNotMatch(s,/f\.name\s*=\s*names\[i\]/)
  assert.match(s,/Compiler copies only/)
  assert.match(s,/!state\?\.packaged/)

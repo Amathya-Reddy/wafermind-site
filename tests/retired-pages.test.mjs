@@ -1,3 +1,4 @@
+import { pages as entries } from '../tools/pages.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
@@ -7,23 +8,23 @@ test('discontinued pages, redirect scripts and location artwork are absent from 
     'tour.html',
     'atlas.html',
     'atlas-models.html',
-    'assets/site-redirect.js',
-    'assets/cemtoura.js',
+    'src/features/site-redirect.js',
+    'src/features/cemtoura.js',
     'assets/cemtoura-planet.webp',
     'assets/semtoura-orbit.webp',
-    'assets/atlas-gallery.js',
-    'assets/semtoura-encounters.js',
+    'src/features/atlas-gallery.js',
+    'src/features/semtoura-encounters.js',
     'assets/specimens/junction-mesa.webp',
   ])
     assert.equal(existsSync(path), false, path)
 
-  const pages = readdirSync('.').filter((path) => path.endsWith('.html'))
-  const pie = readdirSync('assets/knowledge').map((name) => 'assets/knowledge/' + name)
+  const pages = entries.map(path => 'dist/' + path)
+  const pie = readdirSync('src/features/knowledge').map((name) => 'src/features/knowledge/' + name)
   for (const path of [
     ...pages,
     ...pie,
-    'assets/account.js',
-    'assets/account-session.js',
+    'src/components/account/AccountCard.tsx',
+    'src/features/account-session.js',
     'assets/account.css',
   ]) {
     const source = readFileSync(path, 'utf8')
@@ -36,7 +37,7 @@ test('discontinued pages, redirect scripts and location artwork are absent from 
 })
 
 test('the homepage and account have no automatic page redirects', () => {
-  for (const file of ['index.html', 'account.html', 'assets/knowledge/main.js', 'assets/account.js']) {
+  for (const file of ['dist/index.html', 'dist/account/index.html', 'src/features/knowledge/main.ts', 'src/components/account/AccountCard.tsx']) {
     assert.doesNotMatch(
       readFileSync(file, 'utf8'),
       /location\.(?:replace|assign)\(|location(?:\.href)?\s*=(?!=)|http-equiv=["']refresh/i,

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { chunksOf } from '../assets/build/editor.js'
-import { highlight } from '../assets/build/views.js'
+import { chunksOf } from '../src/features/build/editor.js'
+import { highlight } from '../src/features/build/views.js'
 
 const line = '\tassign count = a + 1; // RTL\n'
 const input = line.repeat(70)

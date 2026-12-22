@@ -18,13 +18,13 @@ On desktop, hover previews a sector, click or Enter opens it, arrow keys move fo
 
 ## Motion on the wheel
 
-The WebGL scene draws a rotating processor, flowing particle fields and a point cloud for the selected domain. On small phones the first selection replaces the processor with the domain model inside the ring. A module worker builds the eight particle previews from the domain geometry in `assets/knowledge/silicon.js`. The canvas ignores pointer input so links and keyboard focus stay on the SVG.
+The WebGL scene draws a rotating processor, flowing particle fields and a point cloud for the selected domain. On small phones the first selection replaces the processor with the domain model inside the ring. A module worker builds the eight particle previews from the domain geometry in `src/features/knowledge/silicon.js`. The canvas ignores pointer input so links and keyboard focus stay on the SVG.
 
 Pause motion saves the preference on this device. Reduced motion starts with static artwork. Search, background tabs and navigation away from the wheel suspend rendering. Browsers without WebGL keep the illustrations with a simpler 2D particle field. The View in tree links open the selected topic directly.
 
 ## Migration audit
 
-The original tree in `assets/atlas-data.js` remains the source for the 231 existing IDs, descriptions and citations. Its root is available in the 3D tree. The 11 former branch IDs open the relevant domain and show the source overview and direct links to former children, including those moved to another domain. Each row counts the original branch itself and its descendants, including aliases.
+The original tree in `src/features/atlas-data.js` remains the source for the 231 existing IDs, descriptions and citations. Its root is available in the 3D tree. The 11 former branch IDs open the relevant domain and show the source overview and direct links to former children, including those moved to another domain. Each row counts the original branch itself and its descendants, including aliases.
 
 | Original branch | Original IDs | Destination by domain number |
 | --- | ---: | --- |
@@ -45,7 +45,7 @@ All 231 original IDs resolve. No original record was dropped. The source has 47 
 
 ## Extending the catalog
 
-- Define domain metadata, workflow, tools and resource IDs in `assets/knowledge/domains.js`. Illustrations, typography, icons, books and exercises use existing Wafermind assets.
+- Define domain metadata, workflow, tools and resource IDs in `src/features/knowledge/domains.js`. Illustrations, typography, icons, books and exercises use existing Wafermind assets.
 - Attach a new group or topic by ID in `concepts.js`. Use the parent ID as the key. A child row holds an ID, label, summary and optional reference ID. The catalog constructs parent links, counts and the search index from the tree.
 - Keep moves, aliases and alternate search terms in `catalog.js`. Give every group meaningful cross-domain connections in `links.js`. More specific topic links take precedence. Add a worked example to `examples.js` and verified publications to `resources.js`. Literature and patent searches are explicitly labeled.
 - Preserve existing IDs in place. Adding learning content does not require updating account or Firestore data.

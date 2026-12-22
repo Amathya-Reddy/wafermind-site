@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
-import { route } from '../assets/lab/course.js'
+import { route } from '../src/features/lab/course.js'
 import {
   domains,
   records,
@@ -11,12 +11,12 @@ import {
   domainOf,
   search,
   trail,
-} from '../assets/knowledge/catalog.js?v=pie2'
-import { DomainPage, TopicPage, TopicIndex } from '../assets/knowledge/pages.js'
-import { connections, direct } from '../assets/knowledge/links.js'
-import { examples } from '../assets/knowledge/examples.js'
-import { researchLinks, courses } from '../assets/knowledge/resources.js'
-import { additions } from '../assets/knowledge/concepts.js'
+} from '../src/features/knowledge/catalog.js'
+import { DomainPage, TopicPage, TopicIndex } from '../src/features/knowledge/pages.js'
+import { connections, direct } from '../src/features/knowledge/links.js'
+import { examples } from '../src/features/knowledge/examples.js'
+import { researchLinks, courses } from '../src/features/knowledge/resources.js'
+import { additions } from '../src/features/knowledge/concepts.js'
 
 test('one 8-domain hierarchy owns every topic once and derives its displayed counts', () => {
   assert.deepEqual(
@@ -92,7 +92,7 @@ test('RRAM has one record, with direct paths into all seven other fields', () =>
 test('all local route targets and learning resources exist', () => {
   const pages = [TopicIndex()]
   for (const d of domains) {
-    assert.ok(existsSync(d.image))
+    assert.ok(existsSync('dist' + d.image))
     assert.ok(route.some((l) => l.id === d.lab))
     assert.ok(d.path.every((k) => resolve(k).domain === d.id))
     assert.ok(courses[d.course])
@@ -108,8 +108,8 @@ test('all local route targets and learning resources exist', () => {
     for (const [, link] of page.matchAll(/href="([^"]+)"/g)) {
       if (link.startsWith('https://')) continue
       const [file, hash] = link.split('#')
-      if (file) assert.ok(existsSync(file), file)
-      if (!hash || hash === 'tree' || hash === 'wheel' || file === 'lab.html') continue
+      if (file) assert.ok(existsSync('dist' + file), file)
+      if (!hash || hash === 'tree' || hash === 'wheel' || file === '/lab/') continue
       assert.ok(resolve(hash.replace(/^(domain\/|wheel\/|tree\/|atlas-)/, '')), link)
     }
   }

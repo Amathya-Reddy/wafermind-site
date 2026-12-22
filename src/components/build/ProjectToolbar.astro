@@ -1,0 +1,21 @@
+<section class="toolbar">
+  <div class="row projectName">
+    <span class="chip" data-icon="chip"></span>
+    <div><div class="eyebrow">BUILD &nbsp; / &nbsp; PROJECT</div>
+      <button id="projects" aria-label="Switch or create a project"><strong id="title">8-bit counter</strong><i data-icon="down"></i></button>
+    </div>
+    <button class="bare" id="rename" aria-label="Rename project" title="Rename project" data-icon="edit"></button>
+  </div>
+  <span id="saved" class="subtle" role="status"></span>
+  <div class="row actions">
+    <button id="history"><i data-icon="history"></i>History</button>
+    <button id="run" class="primary"><i data-icon="play"></i>Run build</button>
+    <button id="stop" class="danger" hidden><i data-icon="stop"></i>Cancel run</button>
+  </div>
+</section>
+<div id="draft-warning" hidden>
+  <span id="draft-message" role="status"></span>
+  <button id="retry-save" type="button">Retry save</button>
+  <button id="export-drafts" type="button">Download drafts</button>
+</div>
+<div id="notice" role="alert" hidden></div>

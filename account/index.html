@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0a0c12">
+    <title>Account · Wafermind</title>
+    
+    <meta name="robots" content="noindex">
+    <link rel="canonical" href="https://wafermind.site/account/">
+    <link rel="icon" href="/assets/wafermind-icon.svg" type="image/svg+xml">
+    
+    <link rel="stylesheet" href="/assets/site.css"><link rel="stylesheet" href="/assets/account.css"><link rel="stylesheet" href="/assets/inbox.css"><link rel="stylesheet" href="/assets/lab-navigation.css"><link rel="stylesheet" href="/assets/push-nav.css">
+    <script>
+      if (location.pathname.endsWith('/index.html')) {
+        history.replaceState(history.state, '', location.pathname.slice(0, -10) + location.search + location.hash)
+      }
+    </script>
+    <script type="module" src="/bundles/Site.astro_astro_type_script_index_0_lang.C6q-Esw3.js"></script>
+  </head>
+  <body class="account-page">
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-head">
+      <div class="frame top"><a class="brand" href="/"><img src="/assets/wafer.svg" width="34" height="34" alt="">Wafermind</a>
+<nav aria-label="Main navigation">
+  <a href="/">Home</a><a href="/lab/">Lab</a><a href="/build/">Build</a><a href="/founder/">Founder</a>
+</nav>
+
+<a class="account-link" href="/account/" aria-current="page">Account</a>
+</div>
+    </header>
+    
+  <main id="main" tabindex="-1" class="frame account-shell">
+    <style>astro-island,astro-slot,astro-static-slot{display:contents}</style><script>(function(){let e=async e=>{await(await e())()};(self.Astro||(self.Astro={})).load=e,window.dispatchEvent(new Event(`astro:load`))})();</script><script>(function(){function e(t){"@babel/helpers - typeof";return e=typeof Symbol==`function`&&typeof Symbol.iterator==`symbol`?function(e){return typeof e}:function(e){return e&&typeof Symbol==`function`&&e.constructor===Symbol&&e!==Symbol.prototype?`symbol`:typeof e},e(t)}function t(t,n){if(e(t)!=`object`||!t)return t;var r;if(typeof Symbol<`u`&&(r=t[Symbol.toPrimitive])!==void 0){var i=r.call(t,n||`default`);if(e(i)!=`object`)return i;throw TypeError(`@@toPrimitive must return a primitive value.`)}return(n===`string`?String:Number)(t)}function n(n){var r=t(n,`string`);return e(r)==`symbol`?r:r+``}function r(e,t,r){return(t=n(t))in e?Object.defineProperty(e,t,{value:r,enumerable:!0,configurable:!0,writable:!0}):e[t]=r,e}let i=/* @__PURE__ */ new Set([`__proto__`,`constructor`,`prototype`]);{let e={0:e=>a(e),1:e=>n(e),2:e=>new RegExp(e),3:e=>new Date(e),4:e=>new Map(n(e)),5:e=>new Set(n(e)),6:e=>BigInt(e),7:e=>new URL(e),8:e=>new Uint8Array(e),9:e=>new Uint16Array(e),10:e=>new Uint32Array(e),11:e=>1/0*e},t=t=>{let[n,r]=t;return n in e?e[n](r):void 0},n=e=>e.map(t),a=e=>typeof e!=`object`||!e?e:Object.fromEntries(Object.entries(e).map(([e,n])=>[e,t(n)]));class o extends HTMLElement{constructor(...e){super(...e),r(this,`Component`,void 0),r(this,`hydrator`,void 0),r(this,`hydrate`,async()=>{var e;if(!this.hydrator||!this.isConnected)return;let t=(e=this.parentElement)==null?void 0:e.closest(`astro-island[ssr]`);if(t){t.addEventListener(`astro:hydrate`,this.hydrate,{once:!0});return}let n=this.querySelectorAll(`astro-slot`),r={},i=this.querySelectorAll(`template[data-astro-template]`);for(let e of i){let t=e.closest(this.tagName);t!=null&&t.isSameNode(this)&&(r[e.getAttribute(`data-astro-template`)||`default`]=e.innerHTML,e.remove())}for(let e of n){let t=e.closest(this.tagName);t!=null&&t.isSameNode(this)&&(r[e.getAttribute(`name`)||`default`]=e.innerHTML)}let o;try{o=this.hasAttribute(`props`)?a(JSON.parse(this.getAttribute(`props`))):{}}catch(e){let t=this.getAttribute(`component-url`)||`<unknown>`,n=this.getAttribute(`component-export`);throw n&&(t+=` (export ${n})`),console.error(`[hydrate] Error parsing props for component ${t}`,this.getAttribute(`props`),e),e}await this.hydrator(this)(this.Component,o,r,{client:this.getAttribute(`client`)}),this.removeAttribute(`ssr`),this.dispatchEvent(new CustomEvent(`astro:hydrate`))}),r(this,`unmount`,()=>{this.isConnected||this.dispatchEvent(new CustomEvent(`astro:unmount`))})}disconnectedCallback(){document.removeEventListener(`astro:after-swap`,this.unmount),document.addEventListener(`astro:after-swap`,this.unmount,{once:!0})}connectedCallback(){if(!this.hasAttribute(`await-children`)||document.readyState===`interactive`||document.readyState===`complete`)this.childrenConnectedCallback();else{let e=()=>{document.removeEventListener(`DOMContentLoaded`,e),t.disconnect(),this.childrenConnectedCallback()},t=new MutationObserver(()=>{var t;((t=this.lastChild)==null?void 0:t.nodeType)===Node.COMMENT_NODE&&this.lastChild.nodeValue===`astro:end`&&(this.lastChild.remove(),e())});t.observe(this,{childList:!0}),document.addEventListener(`DOMContentLoaded`,e)}}async childrenConnectedCallback(){let e=this.getAttribute(`before-hydration-url`);e&&await import(e),this.start()}getRetryImportUrl(e){let t=new URL(e,document.baseURI);return t.searchParams.set(`astro-retry`,Date.now().toString()),t.toString()}async importWithRetry(e){try{return await import(e)}catch(t){return await new Promise(e=>setTimeout(e,1e3)),import(this.getRetryImportUrl(e))}}handleHydrationError(e){let t=this.getAttribute(`component-url`),n=new CustomEvent(`astro:hydration-error`,{cancelable:!0,bubbles:!0,composed:!0,detail:{error:e,componentUrl:t}});this.dispatchEvent(n)&&console.error(`[astro-island] Error hydrating ${t}`,e)}async start(){let e=JSON.parse(this.getAttribute(`opts`)),t=this.getAttribute(`client`);if(Astro[t]===void 0)window.addEventListener(`astro:${t}`,()=>this.start(),{once:!0});else try{await Astro[t](async()=>{let e=this.getAttribute(`renderer-url`);try{let[t,{default:n}]=await Promise.all([this.importWithRetry(this.getAttribute(`component-url`)),e?this.importWithRetry(e):Promise.resolve({default:()=>()=>{}})]),r=this.getAttribute(`component-export`)||`default`;if(r.includes(`.`)){this.Component=t;for(let e of r.split(`.`)){if(i.has(e)||!this.Component||typeof this.Component!=`object`&&typeof this.Component!=`function`||!Object.hasOwn(this.Component,e))throw Error(`Invalid component export path: ${r}`);this.Component=this.Component[e]}}else{if(i.has(r))throw Error(`Invalid component export path: ${r}`);this.Component=t[r]}return this.hydrator=n,this.hydrate}catch(e){return this.handleHydrationError(e),()=>{}}},e,this)}catch(e){this.handleHydrationError(e)}}attributeChangedCallback(){this.hydrate()}}r(o,`observedAttributes`,[`props`]),customElements.get(`astro-island`)||customElements.define(`astro-island`,o)}})();</script><astro-island uid="Z193f7S" prefix="r1" component-url="/bundles/AccountCard.ll7n2QVt.js" component-export="default" renderer-url="/bundles/client.g5KueAMz.js" props="{}" ssr client="load" opts="{&quot;name&quot;:&quot;AccountCard&quot;,&quot;value&quot;:true}" await-children><section class="account-card signing-in" aria-labelledby="account-title"><h1 id="account-title">Sign in to Wafermind</h1><p class="account-intro" id="account-intro">Use Google or your email address.</p><a href="#inbox" id="inbox-link" class="button primary" hidden="">Open inbox ↓</a><p id="account-identity" hidden=""></p><p id="account-error" role="alert" hidden=""></p><p id="account-notice" role="status" hidden=""></p><div id="signin-options" hidden=""><button type="button" id="google-signin" disabled=""><span class="google-logo" aria-hidden="true"></span><span id="google-caption">Sign in with Google</span></button><details id="email-option"><summary><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" fill="none"><rect x="2" y="4" width="20" height="16" rx="3"></rect><path d="m3 6 9 7 9-7"></path></svg>Continue with email</summary><form id="account-form" method="post"><label for="account-email">Email</label><input type="email" id="account-email" autoComplete="username" required="" maxLength="320"/><label for="account-password">Password</label><input type="password" id="account-password" autoComplete="current-password" minLength="0" required=""/><p id="signup-hint" hidden="">Use at least 12 characters. We’ll email you a link to verify your address.</p><div class="account-actions"><button type="submit" class="button primary" id="account-signin" disabled="">Sign in</button><button type="button" class="button secondary" id="account-mode">Create an account</button><button type="button" class="button secondary" id="account-reset">Reset password</button></div></form></details></div><section id="verify-account" class="verify-panel" aria-labelledby="verify-title" hidden=""><h2 id="verify-title">Verify your email</h2><p>Open the verification link in your email, then return here.</p><div class="account-actions"><button class="button primary" id="account-checked" type="button">I verified my email</button><button class="button secondary" id="account-resend" type="button">Resend verification</button></div></section><div class="account-actions"><button type="button" class="button secondary" id="account-signout" hidden="">Sign out</button><button type="button" class="button secondary" id="account-retry" hidden="">Retry</button></div><a class="account-home low-link" href="/">Back to Wafermind</a><noscript><p>Enable JavaScript to manage your account.</p></noscript></section><!--astro:end--></astro-island>
+    <section id="inbox" aria-labelledby="inbox-title" hidden>
+  <div class="inbox-heading">
+    <div><p class="eyebrow">FOUNDER / CONTACT ME</p><h2 id="inbox-title" tabindex="-1">Inbox</h2></div>
+    <div class="folders" role="group" aria-label="Message folders">
+      <button type="button" id="unread-messages" aria-pressed="true">Unread</button>
+      <button type="button" id="read-messages" aria-pressed="false">Read</button>
+    </div>
+  </div>
+  <p id="inbox-status" role="status"></p>
+  <button id="retry-mail" class="button secondary" type="button" hidden>Retry</button>
+  <div id="letters"></div>
+  <button id="more-mail" class="button secondary" type="button" hidden>Show more</button>
+</section>
+  </main>
+
+  </body>
+</html>

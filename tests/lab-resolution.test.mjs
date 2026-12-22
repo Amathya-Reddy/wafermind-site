@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { resolution } from '../assets/lab/resolution.js'
+import { resolution } from '../src/features/lab/resolution.js'
 
 test('sustained slow frames adapt the raster and pause restores full inspection resolution', () => {
   const canvas = {}

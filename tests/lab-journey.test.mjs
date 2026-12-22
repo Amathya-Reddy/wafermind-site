@@ -14,14 +14,14 @@ import {
   height,
   intersection,
   wiredCells,
-} from '../assets/lab/physical.js'
-import { stream } from '../assets/lab/gds.js'
-import { testIndex, vectorTime } from '../assets/lab/process3d.js'
+} from '../src/features/lab/physical.js'
+import { stream } from '../src/features/lab/gds.js'
+import { testIndex, vectorTime } from '../src/features/lab/process3d.js'
 // Run with Node 22+ using node --test tests/lab-journey.test.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { route, sectors, moments } from '../assets/lab/course.js'
-import { journey } from '../assets/lab/journey.js'
+import { route, sectors, moments } from '../src/features/lab/course.js'
+import { journey } from '../src/features/lab/journey.js'
 import {
   cells,
   conducting,
@@ -35,10 +35,10 @@ import {
   results,
   vectors,
   testVectors,
-} from '../assets/lab/circuit.js'
-import { board, packageView, transistor } from '../assets/lab/diagrams.js'
-import { mechanism, bins, gateCD } from '../assets/lab/models.js'
-import { evidence, instruments, guide, progress } from '../assets/lab/workbench.js'
+} from '../src/features/lab/circuit.js'
+import { board, packageView, transistor } from '../src/features/lab/diagrams.js'
+import { mechanism, bins, gateCD } from '../src/features/lab/models.js'
+import { evidence, instruments, guide, progress } from '../src/features/lab/workbench.js'
 
 test('all six sectors retain the sequence, lesson phases, catalogued parts and navigation', () => {
   assert.equal(sectors.length, 6)

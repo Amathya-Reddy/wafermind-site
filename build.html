@@ -9,8 +9,8 @@
   <link rel="canonical" href="https://wafermind.site/build.html">
   <link rel="icon" href="assets/wafermind-icon.svg" type="image/svg+xml">
   <link rel="preload" href="assets/geist.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="assets/build/build.css?v=7">
-  <script type="module" src="assets/build/build.js?v=11"></script>
+  <link rel="stylesheet" href="assets/build/build.css?v=8">
+  <script type="module" src="assets/build/build.js?v=12"></script>
   <link rel="stylesheet" href="assets/push-nav.css?v=1">
   <script type="module" src="assets/push-menu.js?v=1"></script>
 </head>
@@ -37,6 +37,11 @@
         <button id="stop" class="danger" hidden><i data-icon="stop"></i>Cancel run</button>
       </div>
     </section>
+    <div id="draft-warning" hidden>
+      <span id="draft-message" role="status"></span>
+      <button id="retry-save" type="button">Retry save</button>
+      <button id="export-drafts" type="button">Download drafts</button>
+    </div>
     <div id="notice" role="alert" hidden></div>
     <div class="workspace">
       <aside class="sidebar panel">

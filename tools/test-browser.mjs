@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { chromium } from 'playwright'
@@ -61,10 +62,45 @@ async function smoke(browser, width) {
   console.log('All five pages and manual Build behavior passed at width', width)
 }
 
+async function recovery(browser) {
+  const page = await browser.newPage({
+    viewport: { width: 320, height: 740 }, isMobile: true, hasTouch: true,
+    serviceWorkers: 'block', acceptDownloads: true,
+  })
+  page.setDefaultTimeout(10000)
+  page.on('pageerror', error => errors.push(error.message))
+  await isolate(page, base, errors)
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() { throw new DOMException('Storage denied', 'SecurityError') },
+    })
+  })
+  await page.goto(base + 'build.html')
+  await page.locator('#draft-warning').waitFor()
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
+  const source = 'module export_check; endmodule'
+  await page.locator('#editor').fill(source)
+  const [download] = await Promise.all([
+    page.waitForEvent('download'), page.locator('#export-drafts').click(),
+  ])
+  assert.equal(download.suggestedFilename(), 'wafermind-drafts.json')
+  const data = JSON.parse(await readFile(await download.path(), 'utf8'))
+  assert.deepEqual(Object.keys(data).sort(), ['current', 'projects'])
+  assert.equal(data.projects.length, 1)
+  assert.equal(data.projects[0].project, data.current)
+  assert.equal(data.projects[0].files[0].text, source)
+  assert.equal(data.projects[0].top, 'export_check')
+  assert.equal(await page.locator('#progress').innerText(), 'Ready')
+  assert.deepEqual(errors, [])
+  await page.close()
+  console.log('Blocked storage, mobile warning and local draft download passed')
+}
+
 try {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ['--enable-unsafe-swiftshader'] })
   try {
     console.log('Chromium', browser.version())
+    await recovery(browser)
     for (const width of [1366, 390, 320]) await smoke(browser, width)
   } finally {
     await browser.close()

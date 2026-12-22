@@ -6,16 +6,20 @@ import {randomUUID} from 'node:crypto'
 import * as views from '../assets/build/views.js'
 import * as outputs from '../assets/build/output.js'
 import * as diag from '../assets/build/diagnostics.js'
+import {createDraftStore} from '../assets/build/drafts.js'
 import * as starter from '../assets/build/example.js'
 
 // Exercise the real UI handlers using a disposable DOM/storage model and a fake job API.
 const source=readFileSync(new URL('../assets/build/build.js',import.meta.url),'utf8').replace(/^import.*$/gm,'').replace(/^account\(\)\.catch.*/m,'')
 assert.ok(source.includes('data-play'))
 const html=readFileSync(new URL('../build.html',import.meta.url),'utf8')
-function openBuild(draft){
+const verified = uid => ({uid, emailVerified:true, getIdToken:async()=>'test'})
+const guestKey = 'wm-build-drafts-v1:guest'
+function openBuild(draft, storage={}){
 const {esc,highlight,bytes,icon}=views
 const ids=new Map(),listeners=new Map(),local=new Map()
-if(draft)local.set('wm-build-drafts-v1:guest',JSON.stringify({projects:[draft],current:draft.project}))
+if(storage.raw)local.set(guestKey, storage.raw)
+if(draft)local.set(guestKey,JSON.stringify({projects:[draft],current:draft.project}))
 const requests=[]
 let writes=0,submissions=[],waiting=[],pendingEvents=[]
 function el(props={}) {
@@ -49,10 +53,16 @@ const modal=(title,html)=>{
   ids.set(m[1],el({value:m[0].match(/value="([^"]*)"/)?.[1]??''}))
  }
 }
-const ctx=vm.createContext({...outputs,...diag,...starter,$,modal,esc,highlight,bytes,icon,document,structuredClone,TextEncoder,TextDecoderStream,
+const ctx=vm.createContext({...outputs,...diag,...starter,createDraftStore,$,modal,esc,highlight,bytes,icon,document,structuredClone,TextEncoder,TextDecoderStream,
  setTimeout,clearTimeout,matchMedia:()=>({matches:false}),crypto:{randomUUID},AbortController,
  window:{addEventListener:(name,f)=>listeners.set(name,f)},
- localStorage:{getItem:k=>local.get(k),setItem:(k,v)=>{writes++;local.set(k,v)}},
+ get localStorage(){
+  if(storage.blocked)throw Error('Storage access denied')
+  return {
+   getItem(k){if(storage.readError&&k===guestKey)throw Error('Read denied');return local.get(k)??null},
+   setItem(k,v){if(storage.full)throw Error('Quota exceeded');writes++;local.set(k,v)}
+  }
+ },
  fetch:async (url,opts)=>{
   requests.push([opts.method,new URL(url).pathname])
   if(url.endsWith('/jobs')&&opts.method==='POST'){
@@ -64,6 +74,7 @@ const ctx=vm.createContext({...outputs,...diag,...starter,$,modal,esc,highlight,
   if(url.endsWith('/jobs')&&opts.method==='GET'){
    return Response.json({jobs:submissions.map((input,i)=>({...input,id:'job'+i,status:'completed',created:1234}))})
   }
+  if(url.endsWith('/input')&&storage.inputResponse)return storage.inputResponse
   if(url.endsWith('/input'))return Response.json(submissions[Number(url.match(/job(\d+)/)[1])])
   if(url.endsWith('/events')){
    const i=Number(url.match(/job(\d+)/)[1]),target=submissions[i].target
@@ -74,9 +85,10 @@ const ctx=vm.createContext({...outputs,...diag,...starter,$,modal,esc,highlight,
 })
 vm.runInContext(source,ctx)
 const play=k=>document.play.find(b=>b.dataset.play===k)
-const getDraft=()=>JSON.parse(local.get('wm-build-drafts-v1:guest')).projects[0]
+const getDraft=(scope='guest')=>JSON.parse(local.get('wm-build-drafts-v1:'+scope)).projects[0]
+const edit=text=>{$('editor').value=text;$('editor').oninput()}
 const openFinish=i=>new Promise((resolve,reject)=>setImmediate(()=>{try{assert.equal(typeof pendingEvents[i],'function');pendingEvents[i]();setImmediate(resolve)}catch(e){reject(e)}}))
-return {$,document,listeners,requests,play,getDraft,openFinish,submissions,waiting,writes:()=>writes}
+return {$,document,listeners,requests,play,getDraft,edit,local,changeAccount:ctx.changeAccount,openFinish,submissions,waiting,writes:()=>writes}
 }
 
 test('a saved draft opens idle and inspecting a stage does not start or reconnect a run',()=>{
@@ -158,3 +170,146 @@ assert.doesNotMatch(html,/id="(?:clock|period|physicalClock|physicalPeriod)"/)
 })
 
 
+
+test('immediate sign-in, account switch and sign-out save to the outgoing identity',async()=>{
+ const {$,getDraft,changeAccount,edit,requests}=openBuild({...starter.example,last:'prior'})
+ edit('module guest_edit; endmodule')
+ await changeAccount(verified('first'))
+ assert.equal(getDraft().top,'guest_edit')
+ assert.equal(getDraft().changed,true)
+ assert.equal($('editor').value,starter.example.files[0].text)
+ edit('module first_edit; endmodule')
+ await changeAccount(verified('second'))
+ assert.equal(getDraft('first').top,'first_edit')
+ assert.equal($('editor').value,starter.example.files[0].text)
+ edit('module second_edit; endmodule')
+ await changeAccount(null)
+ assert.equal(getDraft('second').top,'second_edit')
+ assert.equal($('editor').value,'module guest_edit; endmodule')
+ assert.equal($('progress').textContent,'Ready')
+ assert.deepEqual(requests,[['GET','/jobs'],['GET','/jobs']])
+})
+
+test('storage access denial or a full store at startup still permits idle editing and inspection',()=>{
+ for(const storage of [{blocked:true},{full:true}]){
+  const {$,listeners,edit,requests,document}=openBuild(null,storage)
+  assert.equal($('progress').textContent,'Ready')
+  assert.equal($('run').disabled,false)
+  document.step.find(b=>b.dataset.step==='simulate').click()
+  edit('module in_memory; endmodule')
+  listeners.get('pagehide')()
+  listeners.get('pageshow')({persisted:true})
+  assert.equal($('draft-warning').hidden,false)
+  assert.match($('draft-message').textContent,/Guest run history/)
+  assert.equal($('editor').value,'module in_memory; endmodule')
+  assert.equal($('saved').textContent,'Edits in memory only')
+  assert.deepEqual(requests,[])
+ }
+})
+
+test('quota errors keep separate pending edits and retry persists the latest version',async()=>{
+ const storage={}
+ const {$,changeAccount,edit,getDraft,requests,listeners}=openBuild({...starter.example,last:'prior'},storage)
+ storage.full=true
+ edit('module unsaved_guest; endmodule')
+ await changeAccount(verified('one'))
+ assert.equal($('editor').value,starter.example.files[0].text)
+ edit('module private_one; endmodule')
+ await changeAccount(null)
+ assert.equal($('editor').value,'module unsaved_guest; endmodule')
+ assert.equal($('saved').textContent,'Edits in memory only')
+ assert.equal(getDraft().top,starter.example.top)
+ storage.full=false
+ edit('module latest_guest; endmodule')
+ await $('retry-save').click()
+ assert.equal($('draft-warning').hidden,true)
+ assert.equal(getDraft().top,'latest_guest')
+ assert.equal(getDraft().changed,true)
+ await changeAccount(verified('one'))
+ assert.equal(getDraft('one').top,'private_one')
+ listeners.get('pagehide')()
+ assert.deepEqual(requests,[['GET','/jobs'],['GET','/jobs']])
+})
+
+test('bad JSON or invalid files never get replaced by the example or later edits',()=>{
+ for(const raw of ['{','null','{"projects":[{"project":"old","name":"old","files":[]}]}']){
+  const {$,local,edit,requests,listeners}=openBuild(null,{raw})
+  edit('module replacement; endmodule')
+  listeners.get('pagehide')()
+  assert.equal(local.get(guestKey),raw)
+  assert.match($('draft-message').textContent,/originals are untouched/)
+  assert.equal($('retry-save').hidden,true)
+  assert.deepEqual(requests,[])
+ }
+})
+
+test('a transient read error followed by recovery protects the stored version',async()=>{
+ const storage={readError:true}
+ const {$,local,edit,requests}=openBuild(starter.example,storage)
+ const original=local.get(guestKey)
+ storage.readError=false
+ edit('module recovered; endmodule')
+ await $('retry-save').click()
+ assert.equal(local.get(guestKey),original)
+ assert.equal($('draft-warning').hidden,false)
+ assert.match($('draft-message').textContent,/stored drafts changed/)
+ assert.deepEqual(requests,[])
+})
+
+test('another tab changing a draft prevents a stale overwrite',()=>{
+ const {$,local,edit,requests,listeners}=openBuild()
+ const newer=JSON.stringify({projects:[starter.example],current:starter.example.project})
+ local.set(guestKey,newer)
+ edit('module other_tab; endmodule')
+ listeners.get('pagehide')()
+ assert.equal(local.get(guestKey),newer)
+ assert.match($('draft-message').textContent,/stored drafts changed/)
+ assert.deepEqual(requests,[])
+})
+
+test('a delayed verification cannot replace a newer account or send a stale request',async()=>{
+ const {$,requests,changeAccount,edit}=openBuild()
+ let resolve
+ const first=changeAccount({...verified('first'),getIdToken:()=>new Promise(r=>resolve=r)})
+ edit('module switching; endmodule')
+ await changeAccount(verified('second'))
+ resolve('stale')
+ await first
+ assert.deepEqual(requests,[['GET','/jobs']])
+ assert.equal($('notice').hidden,true)
+ assert.equal($('editor').value,starter.example.files[0].text)
+ assert.equal($('admin').hidden,true)
+})
+
+test('an old History response cannot add a project after the user switches accounts',async()=>{
+ let complete
+ const ready=Promise.withResolvers()
+ const inputResponse={ok:true,json:async()=>{
+  ready.resolve()
+  return new Promise(resolve=>complete=resolve)
+ }}
+ const {$,document,changeAccount,local,submissions}=openBuild(null,{inputResponse})
+ submissions.push({...starter.example,name:'Older design',project:'from-history'})
+ await $('history').click()
+ const opening=document.openRun.click()
+ await ready.promise
+ await changeAccount(verified('other'))
+ complete(submissions[0])
+ await opening
+ const drafts=JSON.parse(local.get('wm-build-drafts-v1:other'))
+ assert.equal(drafts.projects.length,1)
+ assert.notEqual(drafts.current,'from-history')
+ assert.equal($('progress').textContent,'Ready')
+})
+
+test('an explicit run still works in a storage-restricted tab and does not clear the warning',async()=>{
+ const {$,requests,waiting,openFinish}=openBuild(null,{blocked:true})
+ assert.deepEqual(requests,[])
+ const run=$('run').click()
+ waiting.shift()()
+ await run
+ await openFinish(0)
+ assert.deepEqual(requests,[['POST','/jobs'],['GET','/jobs/job0/events']])
+ assert.equal($('draft-warning').hidden,false)
+ assert.match($('results').innerHTML,/Simulation complete/)
+})

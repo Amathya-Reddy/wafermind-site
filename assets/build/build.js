@@ -2,6 +2,7 @@ import {analyzeRun,categories,platformNote,validateClocks,detectedTemplate} from
 import {$,esc,bytes,icon,modal,highlight,waveform,layout} from './views.js?v=2'
 import {liveOutput,displayOutput,diagnostics,runWarnings,sourceKind,sameSources,pastedPair,verilogCode,declaredModules,moduleFilenames,designSummary,simulatorBookkeeping,logOrigin} from './output.js?v=4'
 import {example,starterBuildFiles} from './example.js?v=2'
+import {createDraftStore} from './drafts.js?v=1'
 import {firebaseConfig} from '../semtoura-firebase-config.js'
 const api='https://wafermind-api.whitecoast-4c11959e.eastasia.azurecontainerapps.io'
 const stages=[
@@ -23,38 +24,59 @@ const active=s=>s&&!['failed','completed','cancelled'].includes(s.status)
 const options=stages.map(([k,n])=>'<option value="'+k+'">'+n+'</option>').join('')
 const close=()=>$('modal').close()
 const uuid=()=>crypto.randomUUID()
-const guestKey='wm-build-session-v1'
-let guest=localStorage.getItem(guestKey)
-if(!guest){guest=uuid().replaceAll('-','')+uuid().replaceAll('-','');localStorage.setItem(guestKey,guest)}
-let user=null,scope='guest',projects=[],p,file,state,view='log',selected,raw=false,stream,allEvents=[],artifactStage='',generation=0,editTimer
+const drafts=createDraftStore(()=>localStorage,uuid)
+let identityVersion=0,user=null,scope='guest',projects=[],p,file,state,view='log',selected,raw=false,stream,allEvents=[],artifactStage='',generation=0,editTimer
 let issueFilter='',lastReport=null
 let transcript=null,outputError=false,manualView=false,submitting=false
 const blank=[{kind:'rtl',name:'top.v',text:'`timescale 1ns/1ps\nmodule top (input wire clk);\n\nendmodule\n'}]
-const local=()=> 'wm-build-drafts-v1:'+scope
 const notice=msg=>{$('notice').textContent=msg||'';$('notice').hidden=!msg}
 const handle=fn=>async (...args)=>{try{await fn(...args)}catch(e){notice(e.message);if($('modal').open){const el=document.createElement('p');el.className='error';el.textContent=e.message;$('modalbody').append(el)}}}
 const button=(id,fn)=>$(id).onclick=handle(fn)
 async function call(path,body,mode='json',signal){
- const actor=user
- const token=actor?'Bearer '+await actor.getIdToken():'Guest '+guest
- if(actor!==user)throw Error('Account changed. Retry the action.')
+ const actor=user,version=identityVersion
+ const token=actor?'Bearer '+await actor.getIdToken():'Guest '+drafts.guest.id
+ if(version!==identityVersion)throw Error('Account changed. Retry the action.')
  const r=await fetch(api+path,{method:body===undefined?'GET':'POST',body:body===undefined?undefined:JSON.stringify(body),headers:{Authorization:token,...(body===undefined?{}:{'Content-Type':'application/json'})},signal})
- if(actor!==user)throw Error('Account changed.')
+ if(version!==identityVersion)throw Error('Account changed.')
  if(!r.ok)throw Error((await r.json().catch(()=>null))?.error||'The service is unavailable. Please retry.')
- return mode==='stream'?r:mode==='blob'?r.blob():r.json()
+ const data=mode==='stream'?r:mode==='blob'?await r.blob():await r.json()
+ // Account changes can also happen while the response body is being read.
+ if(version!==identityVersion)throw Error('Account changed.')
+ return data
 }
+const draftMessages={
+ temporary:'Browser storage is full or unavailable. Download your drafts before leaving this page.',
+ unreadable:'Saved drafts could not be read. The originals are untouched. Download any new work before leaving.',
+ conflict:'The stored drafts changed or could not be checked. Download your edits before reloading.'
+}
+const draftData=()=>({projects,current:p.project})
 function save(){
- try{localStorage.setItem(local(),JSON.stringify({projects,current:p.project}));$('saved').textContent='Saved in this browser'}
- catch{$('saved').textContent='Draft storage full';notice('Browser storage is full. Download your sources before leaving.')}
+ const status=drafts.save(scope,draftData())
+ const sessionWarning=!user&&drafts.guest.temporary?'Guest run history is limited to this page.':''
+ $('saved').textContent=status==='saved'?(p.changed?'Edited since run':'Saved in this browser'):'Edits in memory only'
+ $('draft-message').textContent=[draftMessages[status],sessionWarning].filter(Boolean).join(' ')
+ $('draft-warning').hidden=status==='saved'&&!sessionWarning
+ $('retry-save').hidden=status!=='temporary'
 }
+function flushEdit(){
+ if(editTimer==null)return
+ clearTimeout(editTimer);editTimer=null
+ detect();dirty()
+}
+button('retry-save',()=>{if(editTimer!=null)flushEdit();else save()})
+button('export-drafts',()=>{
+ flushEdit()
+ const data=JSON.stringify(draftData(),null,2)
+ download(new Blob([data],{type:'application/json'}),'wafermind-drafts.json')
+})
 function loadDrafts(){
- let saved
- try{saved=JSON.parse(localStorage.getItem(local()))}catch{}
+ const saved=drafts.load(scope)
  projects=saved?.projects?.length?saved.projects:[{...structuredClone(example),project:uuid()}]
  choose(projects.find(x=>x.project===saved?.current)||projects[0])
 }
 function choose(item){
- generation++;stream?.abort();clearTimeout(editTimer);editTimer=null;p=item;issueFilter='';p.waveform??=true;state=null;allEvents=[];artifactStage='';selected=p.target;file=p.files[0]
+ flushEdit()
+ generation++;stream?.abort();p=item;issueFilter='';p.waveform??=true;state=null;allEvents=[];artifactStage='';selected=p.target;file=p.files[0]
  $('title').textContent=p.name
  for(const key of ['platform','bench','top','target'])$(key).value=p[key]
  notice('');detect();save();renderFiles();showFile(file);flow();switchView('log')
@@ -113,8 +135,7 @@ function checkName(n,old,files=p.files){
 }
 function dirty(){
  if(p.last&&!p.changed){p.changed=true;if(view==='output'||view==='issues')render()}
- $('saved').textContent=p.changed?'Edited since run':'Saved in this browser'
- save();if(p.changed)$('saved').textContent='Edited since run'
+ save()
 }
 function editFile(old,generated){
  modal(old?'File options':generated?'Generate testbench':'New file','<label>Filename<input id="filename" value="'+esc(old?.name||generated?.name||'module.v')+'"></label><label>Role<select id="role"><option value="rtl">RTL source</option><option value="tb">Testbench</option></select></label>'+(generated?'<p>Write the DUT connections, stimulus and assertions in this testbench before running.</p>':'')+'<div class="row"><button class="primary" id="apply">Save file</button>'+(old?'<button id="remove" class="danger">Remove file</button><button id="single">Download</button>':'')+'</div>')
@@ -145,7 +166,7 @@ function nameProject(existing){
  })
 }
 button('projects',()=>{
- modal('Projects','<p>Drafts saved in this browser</p>'+projects.map((x,i)=>'<button class="choice" data-project="'+i+'">'+esc(x.name)+'<span>'+x.files.length+' files</span></button>').join('')+'<div class="row"><button id="create" class="primary">New project</button><button id="rename2">Rename current</button></div>')
+ modal('Projects','<p>Projects in this browser</p>'+projects.map((x,i)=>'<button class="choice" data-project="'+i+'">'+esc(x.name)+'<span>'+x.files.length+' files</span></button>').join('')+'<div class="row"><button id="create" class="primary">New project</button><button id="rename2">Rename current</button></div>')
  $all('[data-project]').forEach(b=>b.onclick=()=>{close();choose(projects[b.dataset.project])})
  button('create',()=>nameProject(false));button('rename2',()=>nameProject(true))
 })
@@ -208,13 +229,13 @@ button('testgen',()=>{
  const t=top+'_tb'
  editFile(null,{name:t+'.v',kind:'tb',text:String.fromCharCode(96)+'timescale 1ns/1ps\nmodule '+t+';\n  // Instantiate '+top+' and wire its ports here.\n  // If it needs a clock, declare one and drive it here in Verilog.\n  initial begin\n    // Add stimulus and checks, then replace the placeholder below with $finish.\n    $fatal(1, "Add testbench stimulus and checks before running");\n  end\nendmodule\n'})
 })
-$('editor').oninput=()=>{file.text=$('editor').value;styleCode();clearTimeout(editTimer);editTimer=setTimeout(()=>{editTimer=null;detect();dirty()},220)}
+$('editor').oninput=()=>{file.text=$('editor').value;styleCode();clearTimeout(editTimer);editTimer=setTimeout(flushEdit,220)}
 $('editor').onscroll=syncScroll
 document.addEventListener('selectionchange',cursor)
 $('editor').onkeydown=e=>{if(e.key==='Tab'&&!e.shiftKey){e.preventDefault();document.execCommand('insertText',false,'  ')}}
 button('expand',()=>document.querySelector('.editorpanel').classList.toggle('expanded'))
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelector('.editorpanel').classList.remove('expanded')})
-window.addEventListener('pagehide',()=>{if(p&&editTimer!=null){clearTimeout(editTimer);editTimer=null;detect();dirty()}})
+window.addEventListener('pagehide',flushEdit)
 window.addEventListener('pageshow',e=>{if(e.persisted)loadDrafts()})
 $('target').innerHTML=options;$('stagefilter').innerHTML='<option value="">All stages</option>'+options
 for(const key of ['platform','top','bench','target'])$(key).onchange=()=>{
@@ -546,8 +567,8 @@ async function watch(id,target=p.target){
 async function startBuild(target){
  if(submitting||active(state)||!keys.includes(target))return
  notice('')
- if(editTimer){clearTimeout(editTimer);editTimer=null;dirty()}
- detect();save()
+ if(editTimer!=null)flushEdit()
+ else{detect();save()}
  const pair=pastedPair(file.text)
  if(pair)return offerPair(pair)
  if(p.files.some(f=>/^\s*AND TB\s*\\?\s*$/im.test(f.text)))throw Error('Put the design and testbench in separate files. Remove the line “AND TB” and select Testbench for the second file.')
@@ -605,16 +626,21 @@ async function account(){
  const base='https://www.gstatic.com/firebasejs/12.7.0/'
  const [app,auth]=await Promise.all(['firebase-app.js','firebase-auth.js'].map(f=>import(base+f)))
  const session=auth.getAuth(app.initializeApp(firebaseConfig))
- auth.onAuthStateChanged(session,async who=>{
-  const next=who?.emailVerified?who:null
-  if(user?.uid===next?.uid)return
-  close();user=next;scope=user?.uid||'guest';$('admin').hidden=true
-  $('account').textContent=user?'Account':'Sign in'
-  loadDrafts()
-  if(user){
-   try{const result=await call('/jobs');if(user===next)$('admin').hidden=!result.admin}
-   catch{notice('Account verification is temporarily unavailable. Drafts are saved locally.')}
-  }
- })
+ auth.onAuthStateChanged(session,changeAccount)
+}
+async function changeAccount(who){
+ const next=who?.emailVerified?who:null
+ if(user?.uid===next?.uid)return
+ // Persist the outgoing editor while its original project list and key still match.
+ flushEdit()
+ identityVersion++
+ close();$('modalbody').textContent='';$('modalTitle').textContent=''
+ user=next;scope=user?.uid||'guest';$('admin').hidden=true
+ $('account').textContent=user?'Account':'Sign in'
+ loadDrafts()
+ if(user){
+  try{const result=await call('/jobs');if(user===next)$('admin').hidden=!result.admin}
+  catch{if(user===next)notice('Account verification is temporarily unavailable.')}
+ }
 }
 account().catch(()=>{})

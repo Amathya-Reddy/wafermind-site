@@ -118,3 +118,9 @@ button.step-play:focus-visible{outline-offset:-2px}
 .diagnostics td button{background:none;border:0;color:var(--aqua);padding:0;text-align:left}
 @container(max-width:690px){.tabstrip #views button i{display:none}.tabstrip #views button{padding-inline:7px}}
 @container(max-width:490px){.tabstrip #views button{padding-inline:5px;font-size:11px}#issueCount,#count{display:none}.tabstrip #views{scrollbar-width:thin}}
+
+#draft-warning {
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  background:#30291e;color:var(--warn);padding:11px 15px;margin-bottom:12px;border-radius:6px;
+}
+#draft-message {flex:1 1 320px;line-height:1.5}

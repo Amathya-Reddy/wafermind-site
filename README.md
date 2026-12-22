@@ -1,6 +1,6 @@
 # WaferMind
 
-WaferMind is a static semiconductor education site with an interactive Lab and a Verilog workbench. The five HTML pages load native JavaScript modules and CSS directly. Node, Java, Python and Icarus are development tools. The website has no compilation step.
+WaferMind is a static semiconductor education site with an interactive Lab and a Verilog workbench. The five HTML pages load native JavaScript modules and CSS directly. Node, Java, Python and Icarus are development tools. The checked-in HTML works directly. A small generator keeps each page’s header synchronized.
 
 ## Start here
 
@@ -10,10 +10,17 @@ WaferMind is a static semiconductor education site with an interactive Lab and a
 | `lab.html` | Six sectors, guided path, movie and circuit models | `assets/lab/` |
 | `build.html` | Editor, stage controls, job history and artifact viewers | `assets/build/` |
 | `founder.html`, `account.html` | Contact, authentication and the authorized inbox | `assets/`, `ACCOUNT.md`, `firestore.rules` |
+| Shared shell | Static head, navigation, skip link, typography and keyboard focus | `tools/pages.mjs`, `assets/site.css` |
 | Shared navigation | Account-aware Push Log | `assets/push-menu.js`, `assets/push-nav.css` |
 | Quality checks | Offline fixtures, browser checks, Firestore rules, candidate ZIP | `tests/`, `tools/`, `.github/workflows/build-workbench.yml` |
 
 Use the test commands for isolated development. A plain local web server still loads the site's configured Firebase and Azure clients. Opening a page on localhost does not turn those clients into mocks.
+
+## Change shared pages
+
+Edit `tools/pages.mjs` to change navigation, shared head tags, route-specific scripts or header controls. Run `npm run sync:pages` and commit the generated HTML with the template. Edit page bodies directly after the `<!-- Page content -->` marker. The generator verifies all markers before writing. The offline tests reject stale output. Pages can serve the checked-in files without a client-side header request.
+
+Use `assets/site.css` for the shared fonts, background token, focus ring and skip link. Each feature keeps its own layout, colors and controls. The Account page keeps its indexing restriction. The server-backed role check remains in `push-menu.js`. Never put the Push Log control directly in the template.
 
 ## Run the checks
 
@@ -38,6 +45,8 @@ The rules tests use a demo project and synthetic users. The inbox test substitut
 
 Set `CHROMIUM_PATH` to use a compatible local browser executable, or `FIREBASE_EMULATORS_PATH` to choose the emulator cache directory. Neither test requires service credentials. The browser command prints the archive path, ZIP SHA-256 and a separate digest of the file paths and content. The ZIP contains five entry documents, assets and required licenses. It excludes the repository, tests, deployment settings and generated documentation. The check validates `CNAME` separately.
 
+The browser suite intercepts SDK and job requests for its isolated fixtures. It checks a failed contact submission and retry, the Push Log layout, direct tree entry, fast navigation away from a pending tree load, a manual Build run, transcript download, undo, reload and fullscreen Lab controls. A simulated response cannot verify a deployed service.
+
 ## Build behavior and recovery
 
 - Only Run build and the stage play buttons submit jobs. Inspecting a stage, opening a project or returning to the page leaves Build idle. History explicitly reopens a run.
@@ -45,9 +54,26 @@ Set `CHROMIUM_PATH` to use a compatible local browser executable, or `FIREBASE_E
 - If a write fails, the active page keeps edits by identity. Retry after storage becomes available. For unreadable records or a detected change in another tab, download your edits before reloading. The comparison is best effort. Concurrent browser tabs have no shared lock.
 - **Download drafts** saves a plain JSON snapshot of the current scope. Keep it private. To recover a file, copy the decoded `text` from its project’s `files` list into a file with the original name and upload the source again. The JSON is a backup, with no automatic import. Individual source downloads remain available. A temporary guest session cannot recover its history after a full reload.
 
+### Build modules
+
+| Module under `assets/build/` | Responsibility |
+| --- | --- |
+| `build.js` | Bind controls and render the selected project, stage, run and history. Only explicit run controls call the submission handler. |
+| `editor.js` and `views.js` | Reuse unchanged highlighted chunks, keep strings and comments intact, and leave selection and undo in the native textarea. Views also render waveform and layout previews. |
+| `drafts.js` | Store guest and verified-user drafts separately and retain failed writes in memory. |
+| `jobs.js` | Construct requests and reject stale responses after identity changes. |
+| `events.js` and `run-controller.js` | Read streamed UTF-8 records, isolate cancellation and reconnects, and stop after four consecutive empty or failed connections. Reconnecting never resubmits the job. |
+| `diagnostics.js` and `output.js` | Interpret stage evidence, source aliases, diagnostics and the simulator transcript. |
+
+## Rendering and loading
+
+- Home loads the interactive tree and its CSS only on a tree route. A late import cannot replace another route. If loading fails the topic index remains accessible.
+- Founder starts the 3D viewer when its portrait is visible. The poster gets the first opportunity to paint, with a two-second decode timeout. The contact form starts independently.
+- Lab uses `assets/lab/resolution.js` for previews, lessons and fullscreen playback. On larger canvases a mean draw time over 33.3 ms for eight frames can reduce each buffer dimension to 86%, then 75%. It targets a floor of 540,000 pixels on those canvases, recovers in steps after consistently fast frames, and uses the original resolution on pause. The CSS size, camera, controls, lesson timing and half-adder logic stay independent of the buffer.
+
 ## Service boundaries
 
-The browser uses Firebase Auth and Firestore for account features. The shared Push Log consults permissions before retrieving public workflow data. Build uses a verified Firebase ID token or its guest session identifier for the configured Azure API.
+`assets/firebase-client.js` loads the shared Firebase SDK version. Account and Push Log use the full Firestore client for authorized reads. Contact loads Firestore Lite on submission. The shared Push Log consults permissions before retrieving public workflow data. Build uses a verified Firebase ID token or its guest session identifier for the configured Azure API.
 
 | Client operation | HTTP contract used by Build |
 | --- | --- |
@@ -61,7 +87,7 @@ The worker and infrastructure are maintained outside this checkout. Avoid submit
 ## Make a change
 
 1. Use a branch and the commit convention in `AGENTS.md`. Reproduce the behavior with a small fixture first.
-2. For a new public page, add its HTML entry to `pages` in `tools/site-candidate.mjs`, navigation, route checks and the browser smoke list. Review new asset types and retain their licenses.
+2. For a new page, register its navigation and metadata in `tools/pages.mjs`. Create the HTML file with the page marker and a main element, then run `npm run sync:pages`. Update the expected routes in the release tests and the browser smoke list. Review new asset types and retain their licenses.
 3. Keep UI code in its owning feature. Extract shared modules when multiple callers need the same behavior. Preserve keyboard access, deep links, mobile controls and cleanup on navigation.
 4. For a new service, document its identity checks and request, response and error shapes. Test with local fixtures and a separate authorized staging environment before introducing a live dependency. Keep service secrets outside public files.
 5. Run `npm run validate` and review the diff and checks for the exact revision. Retain the last verified release before changing production.
@@ -73,6 +99,13 @@ GitHub Pages publishes from `main`. The checks workflow has read-only repository
 After release approval, review and merge the tested revision, verify the Pages run for the published commit and smoke-test all five routes. If behavior regresses, stop promotion, revert the reviewed change through a branch and run the checks again. After authorized redeployment, confirm Pages, routing, account isolation and manual simulation starts. Preserve drafts during recovery.
 
 ## Change log
+
+### 2026-12-22 · Frontend continuation
+
+- Shared the static page shell, keyboard rules and Firebase initialization. Kept page-specific navigation controls and the existing runtime SDK version.
+- Separated the job client, event reader, run controller and editor rendering. Protected against stale cancellation and repeated empty event connections.
+- Deferred the tree and 3D portrait code, reused highlighted markup and adapted the Lab buffer during slow playback.
+- Expanded automated checks for keyboard access, administrator layout, form recovery, manual jobs, downloads, editor fidelity and the guided tour.
 
 ### 2026-12-22 · Branch review
 

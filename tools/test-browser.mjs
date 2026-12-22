@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { spawn, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import { chromium } from 'playwright'
 import { candidate, fingerprint, serve } from './site-candidate.mjs'
@@ -108,6 +109,12 @@ try {
   const child = spawn(process.execPath, ['tools/test-semiconductor-pie.mjs', base], { stdio: 'inherit' })
   const [code] = await once(child, 'close')
   assert.equal(code, 0, 'Semiconductor Pie browser checks')
+  // Bind the archive to the exact bytes served to Chromium, even if the checkout changed.
+  const manifest = Object.fromEntries([...files].map(([path, data]) =>
+    [path.slice(1), createHash('sha256').update(data).digest('hex')]))
+  execFileSync('python3', ['tools/archive-candidate.py'], {
+    input: JSON.stringify(manifest), stdio: ['pipe', 'inherit', 'inherit'],
+  })
   console.log('Release dry run passed:', files.size, 'files, SHA-256', fingerprint(files))
 } finally {
   server.close()

@@ -33,8 +33,8 @@ const config = {
   build: {
     title: 'Build', header: 'mast', size: 33,
     description: 'Write, simulate and synthesize Verilog. Inspect each design stage and download compiler reports, waveforms and layouts.',
-    styles: ['build/build.css?v=9'],
-    scripts: ['build/build.js?v=13'],
+    styles: ['build/build.css?v=10'],
+    scripts: ['build/build.js?v=14'],
     tools: '<div class="row"><button id="admin" hidden>Admin</button><a id="account" href="account.html">Sign in</a></div>',
   },
   founder: {

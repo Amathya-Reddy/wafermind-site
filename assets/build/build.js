@@ -1,9 +1,10 @@
 import {analyzeRun,categories,platformNote,validateClocks,detectedTemplate} from './diagnostics.js?v=1'
-import {$,esc,bytes,icon,modal,highlight,waveform,layout} from './views.js?v=2'
+import {$,esc,bytes,icon,modal,waveform,layout} from './views.js?v=2'
 import {liveOutput,displayOutput,diagnostics,runWarnings,sourceKind,sameSources,pastedPair,verilogCode,declaredModules,moduleFilenames,designSummary,simulatorBookkeeping,logOrigin} from './output.js?v=4'
 import {example,starterBuildFiles} from './example.js?v=2'
 import {createDraftStore} from './drafts.js?v=1'
 import { authentication } from '../firebase-client.js?v=1'
+import {createCodeOverlay} from './editor.js?v=1'
 import {createJobsClient} from './jobs.js?v=1'
 import {createRunController, active} from './run-controller.js?v=1'
 const stages=[
@@ -72,7 +73,7 @@ function choose(item){
  runs.reset();p=item;issueFilter='';p.waveform??=true;state=null;allEvents=[];artifactStage='';selected=p.target;file=p.files[0]
  $('title').textContent=p.name
  for(const key of ['platform','bench','top','target'])$(key).value=p[key]
- notice('');detect();save();renderFiles();showFile(file);flow();switchView('log')
+ notice('');detect();save();showFile(file);flow();switchView('log')
 }
 function modules(){
  return p.files.flatMap(f=>declaredModules(f.text).map(name=>({name,kind:f.kind})))
@@ -110,10 +111,10 @@ function showFile(f){
  $('modules').innerHTML=modules().map(m=>'<option value="'+esc(m.name)+'"></option>').join('')
  styleCode()
 }
+const paintCode=createCodeOverlay($('highlight'),$('numbers'))
 function styleCode(){
- const s=$('editor').value
- $('numbers').textContent=Array.from({length:s.split('\n').length},(_,i)=>i+1).join('\n')+'\n'
- $('highlight').innerHTML=highlight(s);syncScroll();cursor()
+ paintCode($('editor').value)
+ syncScroll();cursor()
 }
 function syncScroll(){
  $('numbers').scrollTop=$('highlight').scrollTop=$('editor').scrollTop

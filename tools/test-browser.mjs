@@ -6,6 +6,7 @@ import { once } from 'node:events'
 import { chromium } from 'playwright'
 import { candidate, fingerprint, serve } from './site-candidate.mjs'
 import { isolate } from './test-network.mjs'
+import { checkWorkbench } from './test-build-browser.mjs'
 
 const files = candidate()
 const { server, base } = await serve(files)
@@ -135,6 +136,7 @@ try {
   try {
     console.log('Chromium', browser.version())
     await recovery(browser)
+    await checkWorkbench(browser, base)
     for (const width of [1366, 390, 320]) await smoke(browser, width)
   } finally {
     await browser.close()

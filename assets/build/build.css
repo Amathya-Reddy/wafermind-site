@@ -121,3 +121,6 @@ button.step-play:focus-visible{outline-offset:-2px}
   background:#30291e;color:var(--warn);padding:11px 15px;margin-bottom:12px;border-radius:6px;
 }
 #draft-message {flex:1 1 320px;line-height:1.5}
+
+/* Each highlighted chunk ends at a line boundary. Keep layout local to the edited chunk. */
+#highlight > span { display:block }

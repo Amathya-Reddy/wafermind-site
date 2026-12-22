@@ -7,6 +7,14 @@ const sdk = {
     export const onIdTokenChanged = (_, notify) => { notify(null) }
     export const onAuthStateChanged = onIdTokenChanged
   `,
+  'firebase-firestore-lite.js': `
+    export const getFirestore=()=>({}), collection=()=>({}), doc=()=>({}), serverTimestamp=()=>0
+    let retry
+    export async function setDoc(ref) {
+      if (!retry) { retry = ref; throw Error('Synthetic offline response') }
+      if (retry !== ref) throw Error('Expected the same document on retry')
+    }
+  `,
   'firebase-firestore.js': 'export const getFirestore = () => ({}), collection = () => ({})'
 }
 

@@ -3,7 +3,7 @@ import {$,esc,bytes,icon,modal,highlight,waveform,layout} from './views.js?v=2'
 import {liveOutput,displayOutput,diagnostics,runWarnings,sourceKind,sameSources,pastedPair,verilogCode,declaredModules,moduleFilenames,designSummary,simulatorBookkeeping,logOrigin} from './output.js?v=4'
 import {example,starterBuildFiles} from './example.js?v=2'
 import {createDraftStore} from './drafts.js?v=1'
-import {firebaseConfig} from '../semtoura-firebase-config.js'
+import { authentication } from '../firebase-client.js?v=1'
 const api='https://wafermind-api.whitecoast-4c11959e.eastasia.azurecontainerapps.io'
 const stages=[
  ['validate','RTL validation','Icarus + Verilator','Elaborate the top module and look for syntax, width, driver and unused signal issues.'],
@@ -623,9 +623,7 @@ button('close',close)
 $all('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon))
 loadDrafts()
 async function account(){
- const base='https://www.gstatic.com/firebasejs/12.7.0/'
- const [app,auth]=await Promise.all(['firebase-app.js','firebase-auth.js'].map(f=>import(base+f)))
- const session=auth.getAuth(app.initializeApp(firebaseConfig))
+ const {auth,session}=await authentication()
  auth.onAuthStateChanged(session,changeAccount)
 }
 async function changeAccount(who){

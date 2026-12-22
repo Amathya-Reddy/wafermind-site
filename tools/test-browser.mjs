@@ -18,6 +18,31 @@ const routes = [
   ['account.html', '#google-signin:enabled'],
 ]
 
+// Exercise the layout with the real panel mounted, without authorizing a user or opening GitHub.
+async function checkHeader(page) {
+  const overlaps = await page.evaluate(async () => {
+    await document.fonts.ready
+    const nav = document.querySelector('nav[aria-label="Main navigation"]')
+    if (document.querySelector('#wm-push-log')) throw Error('Unexpected admin panel')
+    const { mountPanel } = await import('./assets/push-panel.js?v=1')
+    const remove = mountPanel(nav)
+    const admin = document.querySelector('#admin')
+    if (admin) admin.hidden = false
+    const boxes = [...document.querySelectorAll('body>header a,body>header button')]
+      .filter(item => item.offsetWidth).map(item => item.getBoundingClientRect())
+    const bad = boxes.some((a, i) => a.left < -1 || a.right > innerWidth + 1 ||
+      boxes.slice(i + 1).some(b => a.left < b.right - 1 && a.right > b.left + 1 &&
+        a.top < b.bottom - 1 && a.bottom > b.top + 1))
+    if (admin) admin.hidden = true
+    remove()
+    return bad
+  })
+  assert.equal(overlaps, false, 'Header layout at ' + page.url())
+  assert.equal(await page.locator('#wm-push-log, #wm-push-panel').count(), 0)
+  await page.locator('.skip').focus()
+  assert.ok(await page.locator('.skip').evaluate(el => el.getBoundingClientRect().top >= 0))
+}
+
 async function smoke(browser, width) {
   const phone = width < 700
   const page = await browser.newPage({
@@ -34,6 +59,7 @@ async function smoke(browser, width) {
     await page.locator(ready).first().waitFor()
     assert.equal(await page.locator('nav[aria-label="Main navigation"] a[href="build.html"]').count(), 1)
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), route + ' overflow at ' + width)
+    await checkHeader(page)
     if (route === 'lab.html') {
       await page.locator('a[href="#path"]').first().click()
       await page.locator('#visit-title').waitFor()
@@ -52,6 +78,13 @@ async function smoke(browser, width) {
       await page.locator('.contact-jump').click()
       await page.locator('#visitor-message').fill('local')
       assert.match(await page.locator('#message-length').textContent(), /^5 /)
+      await page.locator('#visitor-name').fill('Local test')
+      await page.locator('#send-now').click()
+      await page.locator('#contact-result[data-error]').waitFor()
+      assert.equal(await page.locator('#visitor-message').inputValue(), 'local')
+      await page.locator('#send-now').click()
+      await page.waitForFunction(() => document.querySelector('#visitor-message').value === '')
+      assert.match(await page.locator('#contact-result').textContent(), /Message sent/)
     } else if (route === 'account.html') {
       await page.locator('#email-option summary').click()
       await page.locator('#account-mode').click()

@@ -12,8 +12,8 @@ const config = {
   index: {
     title: 'Semiconductor Pie',
     description: 'Explore eight connected fields of semiconductor engineering, from the physics of silicon to the systems that use it.',
-    styles: [atlasStyle, narrowStyle, 'knowledge/atlas.css?v=pie2', 'knowledge/tree.css'],
-    scripts: ['knowledge/main.js?v=pie2'],
+    styles: [atlasStyle, narrowStyle, 'knowledge/atlas.css?v=pie2'],
+    scripts: ['knowledge/main.js?v=pie3'],
     tools: `<div id="lab-tools">
       <nav aria-label="Knowledge navigation">
         <a href="#wheel" id="wheel-link">Domain wheel</a>
@@ -41,8 +41,7 @@ const config = {
     title: 'Founder', header: 'mast', size: 32, body: 'wafer-reference', color: '#080f19',
     description: 'Revanth Amathya Reddy · Hyderabad, India',
     styles: ['style.css?v=star2', narrowStyle, 'contact.css?v=mail1'],
-    preload: ['vendor/three.module.min.js', 'vendor/three.core.min.js', 'founder-model.js?v=star1', 'founder-render.js?v=star1'],
-    scripts: ['contact.js?v=mail2', 'avatar.js?v=star1'],
+    scripts: ['contact.js?v=mail2', 'founder.js?v=1'],
   },
   account: {
     title: 'Account', header: 'site-head', body: 'account-page', color: '#0a0c12', noindex: true,

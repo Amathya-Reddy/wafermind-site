@@ -15,12 +15,8 @@
   <link rel="stylesheet" href="assets/lab-navigation.css?v=build1">
   <link rel="stylesheet" href="assets/contact.css?v=mail1">
   <link rel="stylesheet" href="assets/push-nav.css?v=1">
-  <link rel="modulepreload" href="assets/vendor/three.module.min.js">
-  <link rel="modulepreload" href="assets/vendor/three.core.min.js">
-  <link rel="modulepreload" href="assets/founder-model.js?v=star1">
-  <link rel="modulepreload" href="assets/founder-render.js?v=star1">
   <script type="module" src="assets/contact.js?v=mail2"></script>
-  <script type="module" src="assets/avatar.js?v=star1"></script>
+  <script type="module" src="assets/founder.js?v=1"></script>
   <script type="module" src="assets/push-menu.js?v=2"></script>
 </head>
 <body class="wafer-reference">
@@ -51,7 +47,7 @@
       <div class="orbit" aria-hidden="true"><i></i></div>
       <div class="disc" aria-hidden="true"></div>
       <div id="avatar-scene" role="group" aria-label="3D character" aria-describedby="avatar-instructions">
-        <img id="poster" src="assets/founder-poster.webp" width="640" height="640" alt="">
+        <img id="poster" fetchpriority="high" src="assets/founder-poster.webp" width="640" height="640" alt="">
       </div>
       <span class="sr" id="avatar-instructions" hidden>Drag or use the left and right arrow keys to turn. Tap or press Enter to wave. Press Home to face forward.</span>
       <div id="avatar-controls" role="group" aria-label="Character controls" hidden>

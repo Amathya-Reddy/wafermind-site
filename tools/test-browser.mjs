@@ -61,7 +61,10 @@ async function smoke(browser, width) {
     assert.equal(await page.locator('nav[aria-label="Main navigation"] a[href="build.html"]').count(), 1)
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), route + ' overflow at ' + width)
     await checkHeader(page)
-    if (route === 'lab.html') {
+    if (route === '') {
+      assert.equal(await page.evaluate(() => performance.getEntriesByType('resource')
+        .some(entry => /\/tree\.(js|css)/.test(entry.name))), false)
+    } else if (route === 'lab.html') {
       await page.locator('a[href="#path"]').first().click()
       await page.locator('#visit-title').waitFor()
       assert.equal(await page.locator('[data-stop]').count(), 256)
@@ -76,6 +79,10 @@ async function smoke(browser, width) {
       await page.waitForFunction(() => document.querySelector('#editor').value.includes('local_edit'))
       assert.equal(await page.locator('#progress').innerText(), 'Ready')
     } else if (route === 'founder.html') {
+      assert.equal(await page.locator('#poster').isVisible(), false)
+      await page.locator('#avatar-scene').press('ArrowRight')
+      await page.locator('#avatar-scene').press('Enter')
+      assert.equal(await page.locator('#avatar-feedback').textContent(), 'Waving')
       await page.locator('.contact-jump').click()
       await page.locator('#visitor-message').fill('local')
       assert.match(await page.locator('#message-length').textContent(), /^5 /)
@@ -95,6 +102,34 @@ async function smoke(browser, width) {
   await page.close()
   assert.deepEqual(errors, [])
   console.log('All five pages and manual Build behavior passed at width', width)
+}
+
+async function delayedTree(browser) {
+  const page = await browser.newPage({ reducedMotion: 'reduce', serviceWorkers: 'block' })
+  page.setDefaultTimeout(10000)
+  page.on('pageerror', error => errors.push(error.message))
+  await isolate(page, base, errors)
+  const gate = Promise.withResolvers()
+  await page.route(base + 'assets/knowledge/tree.js', async route => {
+    await gate.promise
+    await route.fallback()
+  })
+  try {
+    const requested = page.waitForRequest(base + 'assets/knowledge/tree.js')
+    await page.goto(base + '#tree/reram')
+    await requested
+    await page.goto(base + '#topics')
+    await page.locator('.directory').waitFor()
+    gate.resolve()
+    await page.evaluate(() => import('./assets/knowledge/tree.js'))
+    assert.equal(await page.locator('.directory').count(), 1)
+    await page.goto(base + '#tree/reram')
+    await page.locator('.tree-layout').waitFor()
+    assert.equal(await page.locator('#selection-title').innerText(), 'ReRAM')
+  } finally {
+    gate.resolve()
+    await page.close()
+  }
 }
 
 async function recovery(browser) {
@@ -135,6 +170,7 @@ try {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ['--enable-unsafe-swiftshader'] })
   try {
     console.log('Chromium', browser.version())
+    await delayedTree(browser)
     await recovery(browser)
     await checkWorkbench(browser, base)
     for (const width of [1366, 390, 320]) await smoke(browser, width)

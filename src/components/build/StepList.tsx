@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import { stages, type Stage } from '../../features/build/stages'
 import { icon } from '../../features/build/views.js'
 
@@ -21,8 +22,8 @@ export default function StepList({ selected, target, plan, state, inspect, run, 
     const glyph = status === 'completed' ? icon('check') : status === 'failed' ? icon('x') :
       status === 'warning' ? '!' : String(index + 1).padStart(2, '0')
     const description = title + ' · ' + status
-    return <div key={key} className="step-row">
-      <button type="button" className={className} data-step={key} title={description} aria-label={description}
+    return <div key={key} className="step-row" style={{ '--step-delay': (index * 24) + 'ms' } as CSSProperties}>
+      <button type="button" className={className} data-step={key} aria-pressed={selected === key} title={description} aria-label={description}
         onClick={() => inspect(key)}>
         <span className="node" dangerouslySetInnerHTML={{ __html: glyph }} />{title}
       </button>

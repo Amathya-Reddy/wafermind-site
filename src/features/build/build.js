@@ -262,6 +262,7 @@ function flow(){
  $('download').disabled=!run?.packaged||!run?.artifacts?.length||pending
  $('saveLog').disabled=$('download').disabled
  $('progress').textContent=submitting?'Submitting':run?p.changed?'Prior run':run.status==='completed'?'Complete':run.status:'Ready'
+ $('progress').dataset.state=submitting?'submitting':pending?run.status:run&&p.changed?'prior':run?.status||'ready'
  const progress=document.querySelector('progress')
  progress.hidden=!run;progress.max=plan.length||1;progress.value=Object.values(run?.stages||{}).filter(s=>['completed','warning','skipped'].includes(s.status)).length
  renderSteps($('steps'), {
@@ -434,7 +435,7 @@ function render(){
  $('issueCount').textContent=report?.groups.length||(runWarnings(state?.stages)?'•':'')
  if(!state){
   if(view==='issues')return issuePanel(box)
-  box.innerHTML=view==='log'?empty('Ready to build','Click Run build or a stage’s play button to start. Open History to view previous runs.'):empty('No run selected','Start a build or open a previous run from History.',view==='visual'?'wave':'folder');return
+  box.innerHTML=view==='log'?$('ready-signal').innerHTML:empty('No run selected','Start a build or open a previous run from History.',view==='visual'?'wave':'folder');return
  }
  const checks=Object.entries(state.stages?.verify?.checks||{})
  const problems=checks.filter(([,v])=>!v.startsWith('passed'))
@@ -565,7 +566,9 @@ async function startBuild(target){
  const editedAfterSubmit=JSON.stringify({...current,target})!==snapshot
  current.last=result.id;current.changed=editedAfterSubmit;save()
  selected=target;runs.watch(result.id,target)
- if(matchMedia('(max-width: 930px)').matches)document.querySelector('.console').scrollIntoView({block:'center'})
+ if(matchMedia('(max-width: 930px)').matches)document.querySelector('.console').scrollIntoView({
+  block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'
+ })
 }
 button('run',()=>startBuild(p.target))
 button('stop',async()=>{

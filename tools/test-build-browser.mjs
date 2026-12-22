@@ -161,3 +161,65 @@ export async function checkPhysicalOutput(browser, base) {
     await page.close()
   }
 }
+
+// Exercise the actual motion in Chromium, including rapid reselection, without any job API.
+export async function checkBuildMotion(browser, base) {
+  for (const width of [1366, 390]) {
+    const errors = []
+    const page = await browser.newPage({
+      serviceWorkers: 'block', reducedMotion: 'no-preference', viewport: { width, height: 850 },
+      isMobile: width < 700, hasTouch: width < 700,
+    })
+    page.setDefaultTimeout(10000)
+    page.on('pageerror', error => errors.push(error.message))
+    await isolate(page, base, errors)
+    try {
+      await page.goto(base + 'build/')
+      await page.locator('[data-step="simulate"]').waitFor()
+      assert.equal(await page.locator('[data-marker]').count(), 4)
+      assert.ok(await page.locator('.pulses path').first().evaluate(el => el.getAnimations().length))
+      await page.locator('#tabs [data-file="1"]').click()
+      assert.match(await page.locator('#language').innerText(), /Testbench/)
+      const moving = await page.evaluate(async () => {
+        const views = document.querySelector('#views')
+        for (const key of ['issues', 'stats', 'files']) views.querySelector('[data-view="' + key + '"]').click()
+        await Promise.resolve() // Let the selection observer receive this batch.
+        return [
+          views.getAnimations({ subtree: true }).some(a => a.transitionProperty === 'transform'),
+          document.querySelector('#results').getAnimations().length > 0,
+        ]
+      })
+      assert.deepEqual(moving, [true, true])
+      assert.equal(await page.locator('#views [aria-pressed=true]').getAttribute('data-view'), 'files')
+      await page.locator('[data-step="gds"]').click()
+      await page.locator('[data-step="gds"][aria-pressed=true]').waitFor()
+      assert.match(await page.innerText('#stageinfo'), /KLayout/)
+      await page.locator('#guide').focus()
+      await page.keyboard.press('Enter')
+      await page.locator('#modal[open]').waitFor()
+      await page.keyboard.press('Escape')
+      await page.locator('#modal[open]').waitFor({ state: 'detached' })
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'guide')
+      await page.locator('#expand').click()
+      await page.locator('.editorpanel.expanded').waitFor()
+      await page.keyboard.press('Escape')
+      await page.locator('.editorpanel:not(.expanded)').waitFor()
+
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.locator('[data-view="log"]').click()
+      await page.locator('[data-step="validate"]').click()
+      await page.locator('[data-step="validate"][aria-pressed=true]').waitFor()
+      await page.locator('#guide').click()
+      await page.locator('#modal[open]').waitFor()
+      await page.locator('#close').click()
+      await page.getByText('Ready to build', { exact: true }).waitFor()
+      assert.deepEqual(await page.evaluate(() => document.getAnimations().map(a => [a.effect.target.id, a.animationName, a.transitionProperty, a.playState, a.effect.pseudoElement])), [])
+      assert.equal(await page.innerText('#progress'), 'Ready')
+      assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth), true)
+      assert.deepEqual(errors, [])
+    } finally {
+      await page.close()
+    }
+  }
+  console.log('Build selection motion, dialog focus, editor restore, manual start and reduced motion passed')
+}

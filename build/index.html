@@ -10,7 +10,7 @@
     <link rel="canonical" href="https://wafermind.site/build/">
     <link rel="icon" href="/assets/wafermind-icon.svg" type="image/svg+xml">
     <link rel="preload" href="/assets/geist.ttf" as="font" type="font/ttf" crossorigin="anonymous">
-    <link rel="stylesheet" href="/assets/site.css"><link rel="stylesheet" href="/assets/build/build.css"><link rel="stylesheet" href="/assets/push-nav.css">
+    <link rel="stylesheet" href="/assets/site.css"><link rel="stylesheet" href="/assets/build/build.css"><link rel="stylesheet" href="/assets/build/motion.css"><link rel="stylesheet" href="/assets/push-nav.css">
     <script>
       if (location.pathname.endsWith('/index.html')) {
         history.replaceState(history.state, '', location.pathname.slice(0, -10) + location.search + location.hash)
@@ -92,6 +92,38 @@
   </div><button id="download" class="bare" data-icon="download" title="Download project ZIP" aria-label="Download project ZIP" disabled></button></div>
   <div id="filters" hidden><input id="search" type="search" placeholder="Search logs" aria-label="Search logs"><select id="stagefilter" aria-label="Filter stage"></select><select id="severity" aria-label="Log severity"><option value="">All levels</option><option value="warning">Warnings</option><option value="error">Errors</option><option value="fatal">Fatal errors</option></select><button id="raw">Raw</button><button id="saveLog" aria-label="Download complete log" title="Download complete log" data-icon="download"></button></div>
   <div id="results" tabindex="0"></div>
+  <template id="ready-signal">
+    <div class="standby">
+      <svg class="circuit" viewBox="0 0 480 72" aria-hidden="true" fill="none" stroke-linejoin="round" stroke-linecap="round">
+        <defs>
+          <g id="traces" stroke="currentColor">
+            <path d="M59 9h59l13 13h40l7 7h40 M14 36h204 M96 63h60l13-13h23l7-7h19"></path>
+            <path d="M85 46h69m-57-20h16m35-14h38l9 9h23m-37 40h15l10-10h12" opacity=".55"></path>
+            <g fill="var(--sub)" stroke-width="1.5">
+              <circle cx="59" cy="9" r="2.5"></circle><circle cx="14" cy="36" r="2.5"></circle>
+              <circle cx="96" cy="63" r="2.5"></circle><circle cx="85" cy="46" r="2"></circle>
+              <circle cx="148" cy="12" r="2"></circle><circle cx="181" cy="61" r="2"></circle>
+            </g>
+          </g>
+        </defs>
+        <use href="#traces"></use><use href="#traces" transform="translate(480 0) scale(-1 1)"></use>
+        <g class="pulses" stroke="var(--aqua)" stroke-width="2">
+          <path pathLength="100" d="M59 9h59l13 13h40l7 7h40"></path>
+          <path pathLength="100" d="M14 36h204"></path>
+          <path pathLength="100" d="M262 43h19l7 7h23l13 13h60"></path>
+          <path pathLength="100" d="M262 36h204"></path>
+        </g>
+        <g class="die" stroke="var(--aqua)">
+          <path d="M232 9v6m8-6v6m8-6v6m-16 42v6m8-6v6m8-6v6" opacity=".6"></path>
+          <rect x="218" y="14" width="44" height="44" rx="9" fill="#103035" stroke="#398c83"></rect>
+          <rect x="223" y="19" width="34" height="34" rx="5" stroke="#225953" fill="#0b222a"></rect>
+          <path d="M229 36h3v6h5V30h6v12h5v-6h3" stroke-width="2"></path>
+        </g>
+      </svg>
+      <strong>Ready to build</strong>
+      <span>Click Run build or a stage’s play button to start. Open History to view previous runs.</span>
+    </div>
+  </template>
 </section>
       </div>
       <aside class="panel pipeline">
@@ -107,7 +139,7 @@
     </footer>
   </main>
   <dialog id="modal"><div class="modalhead"><h2 id="modalTitle"></h2><button id="close" class="bare" aria-label="Close" data-icon="x"></button></div><div id="modalbody"></div></dialog>
-  <script type="module" src="/bundles/build.astro_astro_type_script_index_0_lang.CRYfY3JN.js"></script>
+  <script type="module" src="/bundles/build.astro_astro_type_script_index_0_lang.BSiqADx5.js"></script>
 
   </body>
 </html>

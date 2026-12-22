@@ -1,0 +1,170 @@
+/* Build workspace. Selected states still work if motion or scripting is unavailable. */
+:root {
+  --settle: cubic-bezier(.2,.75,.2,1);
+  --spring: cubic-bezier(.22,1.45,.44,1);
+}
+.console { grid-row: 2 }
+.panel:focus-within { border-color: #36555e }
+.editorpanel:has(#editor:focus) .statusbar { background-color: #10242d }
+:is(input,select):focus { border-color: #4ccdb9; box-shadow: 0 0 0 3px #5aebd016 }
+#run:enabled { box-shadow: 0 2px 14px #41e8c218, inset 0 1px #ffffff42 }
+button.bare, button.link { border-radius: 6px }
+.step-play:enabled:hover, .bare:enabled:hover, button.link:hover { color: var(--aqua); background-color: #1b3540 }
+.step-play:enabled:hover { box-shadow: inset 0 0 0 1px #51efd040 }
+.step:hover .node, .step-row:has(.step-play:enabled:hover) .node { border-color: var(--aqua) }
+.step-row:has(.step-play:enabled:hover) .step { color: #e3fffb }
+.step.planned:not(.targeted):before { background: #386963 }
+.step:is(.completed,.running):not(.targeted):before { background: #58bba9 }
+.step.current .node { border-color: currentColor }
+#progress { display: inline-flex; align-items: center; gap: 6px }
+#progress:before {
+  content: ""; width: 6px; height: 6px; border-radius: 50%;
+  background: currentColor; color: var(--aqua);
+}
+#progress:is([data-state="failed"],[data-state="cancelled"]) { color: var(--err); background: #38232b; border-color: #5a3941 }
+#progress:not([data-state="ready"]):before { color: inherit }
+#progress[data-state="completed"] { color: var(--aqua) }
+#progress:is([data-state="running"],[data-state="submitting"],[data-state="queued"],[data-state="stopping"]) { color: var(--aqua) }
+#run:disabled i { width: 15px; height: 15px; border-radius: 50%; border: 2px solid; border-right-color: transparent }
+#run:disabled svg { display: none }
+progress { appearance: none; border: none; border-radius: 6px; overflow: hidden; background: #1e3541 }
+progress::-webkit-progress-bar { background: #1e3541 }
+progress::-webkit-progress-value { background: var(--aqua); border-radius: 6px }
+progress::-moz-progress-bar { background: var(--aqua); border-radius: 6px }
+
+/* A quiet circuit in the empty console. It never represents job progress. */
+#results:has(.standby) { display: flex; flex-direction: column }
+.standby {
+  margin: auto 0; display: grid; justify-items: center; text-align: center;
+  gap: 4px; font-size: 13px; line-height: 1.55; color: #a7bbcf; text-wrap: balance;
+}
+.standby strong { color: var(--text); font-size: 15px; font-weight: 590 }
+.circuit { width: min(100%,480px); height: auto; color: #29575a; margin-bottom: 4px }
+.die { filter: drop-shadow(0 0 8px #42f7d42b) }
+.pulses { opacity: 0; stroke-dasharray: 8 110; filter: drop-shadow(0 0 3px #61fce0) }
+
+/* The same highlight travels between items, even in the two-column flow. */
+:is(#tabs,#views,#files,#steps)[data-marker] { position: relative; isolation: isolate }
+:is(#tabs,#views,#files,#steps)[data-marker]::before {
+  content: ""; position: absolute; left: 0; top: 0; pointer-events: none; z-index: -1;
+  width: var(--mark-w); height: var(--mark-h); transform: translate(var(--mark-x),var(--mark-y));
+  background: var(--aqua); box-shadow: 0 0 10px #5aebd060; border-radius: 2px;
+}
+#steps[data-marker]::before, #files[data-marker]::before {
+  background: linear-gradient(95deg,#173c40,#173039);
+  box-shadow: inset 2px 0 #5aebd0, inset 0 0 0 1px #5aebd018;
+  border-radius: 6px;
+}
+#steps[data-marker] .step.current, #files[data-marker] .file.active { background: transparent }
+#tabs[data-marker] button[aria-pressed=true]:before,
+#views[data-marker] button[aria-pressed=true]:before { content: none }
+#tabs[data-marker]::before, #views[data-marker]::before { z-index: 1 }
+
+@media (prefers-reduced-motion: no-preference) {
+  button, .mast a, input, select, summary, .node, .step:before, #progress, .statusbar, .panel {
+    transition: color .16s, background-color .18s, border-color .18s, box-shadow .2s,
+                opacity .16s, scale .22s var(--spring), translate .22s var(--settle);
+  }
+  button:enabled:active, .mast a:active, summary:active {
+    scale: .96; transition-duration: 65ms;
+  }
+  button.bare:enabled:active, .step-play:enabled:active { scale: .84 }
+  button svg, .chip svg, .step .node {
+    transition: transform .26s var(--spring), background-color .2s, color .18s, border-color .2s;
+  }
+  .chip { transition: box-shadow .24s, border-color .24s }
+  .projectName:focus-within .chip { border-color: #378e83; box-shadow: 0 0 18px #35dbbe25 }
+  .mast nav a[aria-current]:after { transition: inset .24s var(--settle) }
+  @media (hover: hover) {
+    main:has(#run:enabled:hover) .step.planned:not(.completed,.failed,.warning) .node {
+      border-color: var(--aqua); background: #18504c; color: #c5fff7;
+    }
+    main:has(#run:enabled:hover) .step.planned:not(.targeted):before { background: #5aebd0 }
+    :is(.primary,.actions button,.choice,.danger):enabled:hover { translate: 0 -2px }
+    #run:enabled:hover { box-shadow: 0 4px 22px #42eac437, inset 0 1px #ffffff60 }
+    #run:enabled:hover svg, .step-play:enabled:hover svg { transform: translateX(2px) scale(1.18) }
+    #history:hover svg { transform: rotate(-32deg) }
+    #newfile:hover svg, #close:hover svg { transform: rotate(90deg) }
+    #projects:hover svg, :is(#getGds,#download,#saveLog):enabled:hover svg { transform: translateY(2px) }
+    #upload:hover svg, #rename:hover svg { transform: translateY(-2px) }
+    .step:hover .node, .file button:hover svg, #expand:hover svg, .projectName:hover .chip svg { transform: scale(1.13) }
+    .link:hover, summary:hover { color: #acfdee; translate: 2px 0 }
+    .panel:hover { border-color: #344e5c }
+    .mast nav a[aria-current]:hover:after { inset-inline: 0 }
+    .mast .brand img { transition: transform .3s var(--spring) }
+    .mast .brand:hover img { transform: translateY(-1px) scale(1.08) }
+  }
+
+  .toolbar, .sidebar, .editorpanel, .pipeline, .console { animation: reveal .36s var(--settle) backwards }
+  .sidebar { animation-delay: 40ms }
+  .editorpanel { animation-delay: 70ms }
+  .pipeline { animation-delay: 100ms }
+  .console { animation-delay: 130ms }
+  #notice, #draft-warning, #stop, #filters { animation: reveal .22s var(--settle) }
+  :is(#tabs,#views,#files,#steps)[data-marker]::before {
+    transition: transform .28s var(--settle), width .25s var(--settle), height .25s var(--settle);
+  }
+  .step.planned .node { transition-delay: 0s, var(--step-delay), var(--step-delay), var(--step-delay) }
+  .step.planned:not(.targeted):before { transition-delay: var(--step-delay) }
+  .step.targeted:after { animation: reveal .24s var(--settle) }
+  .step:is(.completed,.running,.failed,.warning) .node { transition-delay: 0s }
+  .step:is(.completed,.failed,.warning) .node { animation: stamp .34s var(--spring) }
+  .step.running .node,
+  #progress:is([data-state="running"],[data-state="submitting"],[data-state="queued"],[data-state="stopping"]):before {
+    animation: beacon 1.55s ease-out infinite;
+  }
+  #run:disabled i { animation: spin .8s linear infinite }
+  progress::-webkit-progress-value { transition: width .42s var(--settle) }
+  .pulses { opacity: 1 }
+  .pulses path { animation: transmit 5.8s linear infinite both }
+  .pulses path:nth-child(2) { animation-delay: .42s }
+  .pulses path:nth-child(3) { animation-delay: 1.62s }
+  .pulses path:nth-child(4) { animation-delay: 2.04s }
+  .die { animation: glow 5.8s ease-in-out infinite }
+  main:has(#editor:focus) .circuit :is(.die,path) { animation-play-state: paused }
+
+  #modal, #modal::backdrop {
+    opacity: 0;
+    transition: opacity .16s ease, transform .18s var(--settle),
+                display .18s allow-discrete, overlay .18s allow-discrete;
+  }
+  #modal { transform: translateY(10px) scale(.98) }
+  #modal:not([open]), #modal:not([open])::backdrop { pointer-events: none }
+  #modal[open], #modal[open]::backdrop { opacity: 1; transform: none; transition-duration: .24s }
+  @starting-style {
+    #modal[open] { opacity: 0; transform: translateY(16px) scale(.975) }
+    #modal[open]::backdrop { opacity: 0 }
+  }
+  @supports (interpolate-size: allow-keywords) {
+    details::details-content {
+      interpolate-size: allow-keywords; block-size: 0; overflow: clip; opacity: 0;
+      transition: block-size .24s var(--settle), opacity .2s, content-visibility .24s allow-discrete;
+    }
+    details[open]::details-content { block-size: auto; opacity: 1 }
+  }
+}
+
+@keyframes reveal { from { opacity: 0; transform: translateY(9px) } }
+@keyframes stamp { from { scale: .74 } }
+@keyframes spin { to { transform: rotate(1turn) } }
+@keyframes beacon {
+  from { box-shadow: 0 0 0 0 #51efd077 }
+  75%, to { box-shadow: 0 0 0 7px #51efd000 }
+}
+@keyframes transmit {
+  0% { stroke-dashoffset: 9; opacity: 0 }
+  5%, 23% { opacity: .9 }
+  29%, 100% { stroke-dashoffset: -101; opacity: 0 }
+}
+@keyframes glow {
+  0%, 54%, 100% { filter: drop-shadow(0 0 6px #42f7d42b) }
+  31% { filter: drop-shadow(0 0 10px #42f7d475) }
+}
+
+/* Explicitly end transitions already in flight if the preference changes mid-click. */
+@media (prefers-reduced-motion: reduce) {
+  :is(.mast,main,#modal), :is(.mast,main,#modal) *,
+  :is(.mast,main,#modal) *::before, :is(.mast,main,#modal) *::after, #modal::backdrop {
+    transition-property: none;
+  }
+}

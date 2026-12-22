@@ -4,7 +4,8 @@ import {liveOutput,displayOutput,diagnostics,runWarnings,sourceKind,sameSources,
 import {example,starterBuildFiles} from './example.js?v=2'
 import {createDraftStore} from './drafts.js?v=1'
 import { authentication } from '../firebase-client.js?v=1'
-const api='https://wafermind-api.whitecoast-4c11959e.eastasia.azurecontainerapps.io'
+import {createJobsClient} from './jobs.js?v=1'
+import {readJobEvents} from './events.js?v=1'
 const stages=[
  ['validate','RTL validation','Icarus + Verilator','Elaborate the top module and look for syntax, width, driver and unused signal issues.'],
  ['simulate','Simulation','Icarus Verilog','Run the testbench against the RTL. Inspect the VCD and assertions. A finished run alone does not prove correctness.'],
@@ -32,18 +33,11 @@ const blank=[{kind:'rtl',name:'top.v',text:'`timescale 1ns/1ps\nmodule top (inpu
 const notice=msg=>{$('notice').textContent=msg||'';$('notice').hidden=!msg}
 const handle=fn=>async (...args)=>{try{await fn(...args)}catch(e){notice(e.message);if($('modal').open){const el=document.createElement('p');el.className='error';el.textContent=e.message;$('modalbody').append(el)}}}
 const button=(id,fn)=>$(id).onclick=handle(fn)
-async function call(path,body,mode='json',signal){
- const actor=user,version=identityVersion
- const token=actor?'Bearer '+await actor.getIdToken():'Guest '+drafts.guest.id
- if(version!==identityVersion)throw Error('Account changed. Retry the action.')
- const r=await fetch(api+path,{method:body===undefined?'GET':'POST',body:body===undefined?undefined:JSON.stringify(body),headers:{Authorization:token,...(body===undefined?{}:{'Content-Type':'application/json'})},signal})
- if(version!==identityVersion)throw Error('Account changed.')
- if(!r.ok)throw Error((await r.json().catch(()=>null))?.error||'The service is unavailable. Please retry.')
- const data=mode==='stream'?r:mode==='blob'?await r.blob():await r.json()
- // Account changes can also happen while the response body is being read.
- if(version!==identityVersion)throw Error('Account changed.')
- return data
-}
+const client=createJobsClient({
+ request:fetch,
+ identity:()=>({user,version:identityVersion}),
+ guest:drafts.guest.id,
+})
 const draftMessages={
  temporary:'Browser storage is full or unavailable. Download your drafts before leaving this page.',
  unreadable:'Saved drafts could not be read. The originals are untouched. Download any new work before leaving.',
@@ -491,7 +485,7 @@ function row(a){
 function download(blob,name){
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
-function getFile(path,id=state.id){return call('/jobs/'+id+'/file?path='+encodeURIComponent(path),undefined,'blob')}
+function getFile(path,id=state.id){return client.artifact(id,path)}
 function bindFiles(){
  $all('[data-download]').forEach(b=>b.onclick=handle(async()=>{
   const a=state.artifacts[b.dataset.download];download(await getFile(a.path),a.path.split('/').at(-1))
@@ -509,7 +503,7 @@ function bindFiles(){
   button('getArtifact',async()=>download(await getFile(path,id),path.split('/').at(-1)))
  }))
 }
-button('download',async()=>{const data=await call('/jobs/'+state.id+'/bundle');const a=document.createElement('a');a.href=data.url;a.rel='noreferrer';a.click()})
+button('download',async()=>{const data=await client.bundle(state.id);const a=document.createElement('a');a.href=data.url;a.rel='noreferrer';a.click()})
 button('saveLog',async()=>download(await getFile('events.jsonl'),'events.jsonl'))
 button('raw',()=>{manualView=true;raw=!raw;$('raw').setAttribute('aria-pressed',raw);render()})
 for(const id of ['search','stagefilter','severity'])$(id).oninput=()=>{manualView=true;render()}
@@ -525,35 +519,23 @@ async function watch(id,target=p.target){
  let failures=0
  while(token===generation){
   try{
-   const response=await call('/jobs/'+id+'/events',undefined,'stream',signal)
-   const reader=response.body.pipeThrough(new TextDecoderStream()).getReader()
-   let buf=''
-   for(;;){
-    const {value,done}=await reader.read()
+   const body=await client.events(id,signal)
+   for await(const next of readJobEvents(body)){
     if(token!==generation)return
-    if(done)break
-    buf+=value
-    let n
-    while((n=buf.indexOf('\n\n'))>=0){
-     const line=buf.slice(0,n);buf=buf.slice(n+2)
-     if(!line.startsWith('data: '))continue
-     const next=JSON.parse(line.slice(6))
-     if(next.stage&&next.stage!==state.stage)selected=next.stage
-     state=next;failures=0
-     flow();render()
-     if(!active(state)){
-      reader.cancel().catch(()=>{})
-      if(!manualView)switchView('output',false)
-      if(state.artifacts?.some(a=>a.path==='transcript/simulation.log'))loadOutput(id,token)
-      if(state.artifacts?.length){
-       const log=await (await getFile('events.jsonl',id)).text()
-       if(token!==generation)return
-       allEvents=log.trim().split('\n').filter(Boolean).map(s=>JSON.parse(s))
-       if(['issues','output','log'].includes(view))render()
-       else $('issueCount').textContent=analyzeRun(state,allEvents).groups.length||''
-      }
-      return
+    if(next.stage&&next.stage!==state.stage)selected=next.stage
+    state=next;failures=0
+    flow();render()
+    if(!active(state)){
+     if(!manualView)switchView('output',false)
+     if(state.artifacts?.some(a=>a.path==='transcript/simulation.log'))loadOutput(id,token)
+     if(state.artifacts?.length){
+      const log=await (await getFile('events.jsonl',id)).text()
+      if(token!==generation)return
+      allEvents=log.trim().split('\n').filter(Boolean).map(s=>JSON.parse(s))
+      if(['issues','output','log'].includes(view))render()
+      else $('issueCount').textContent=analyzeRun(state,allEvents).groups.length||''
      }
+     return
     }
    }
   }catch(e){
@@ -583,7 +565,7 @@ async function startBuild(target){
  if(input.files.reduce((n,f)=>n+new TextEncoder().encode(f.text).length,0)>262144)throw Error('The project exceeds the 256 KiB source limit.')
  submitting=true;flow()
  try{
-  const {id}=await call('/jobs',input)
+  const {id}=await client.submit(input)
   if(runScope!==scope||current!==p)return
   const editedAfterSubmit=JSON.stringify({...current,target})!==snapshot
   current.last=id;current.changed=editedAfterSubmit;save()
@@ -594,17 +576,17 @@ async function startBuild(target){
 button('run',()=>startBuild(p.target))
 button('stop',async()=>{
  $('stop').disabled=true
- try{const result=await call('/jobs/'+state.id+'/cancel',{});state.status=result.status;flow();render()}
+ try{const result=await client.cancel(state.id);state.status=result.status;flow();render()}
  catch(e){$('stop').disabled=false;throw e}
 })
 button('history',async()=>{
  modal('Run history','<p>Loading your runs…</p>')
- const {jobs}=await call('/jobs')
+ const {jobs}=await client.history()
  if(!$('modal').open)return
  modal('Run history','<p>Open the results for a run or restore its input files as a new draft.</p>'+(jobs.length?jobs.map((j,i)=>'<div class="artifact"><div><h3>'+esc(j.name)+'</h3><small>'+date(j.created*1000)+' · '+esc(label(j.target))+' · '+esc(j.status)+'</small><small>'+esc(j.platform)+' / '+esc(j.id.slice(0,8))+'</small></div><div class="row"><button data-open="'+i+'">Open</button><button data-copy="'+i+'">Copy</button></div></div>').join(''):'<p>No runs yet for this session.</p>'))
  for(const b of $all('[data-open],[data-copy]'))b.onclick=handle(async()=>{
   const j=jobs[b.dataset.open??b.dataset.copy],copy=b.hasAttribute('data-copy')
-  const item=await call('/jobs/'+j.id+'/input')
+  const item=await client.input(j.id)
   if(copy){item.name=(item.name.slice(0,56)+' copy');item.project=uuid();projects.push(item);close();choose(item);return}
   const existing=projects.find(x=>x.project===item.project)
   if(existing){existing.last=j.id;close();choose(existing);notice('Viewing run '+j.id.slice(0,8)+'. The editor keeps your latest draft. Use Copy in History to restore the exact inputs.')}
@@ -614,7 +596,7 @@ button('history',async()=>{
 })
 button('guide',()=>modal('Build guide','<h3>Start with the counter</h3><p>Run Simulation to check reset and 16 increments. Output shows testbench messages when a run finishes. Open Waveform to inspect signals. Use Logs to inspect warnings. Select Final GDSII for a SKY130 layout and read each verification result in Details.</p><h3>Bring your own design</h3><p>Upload your RTL and testbench together to open a new project from the starter. You can also create a blank project. Choose up to 16 self-contained .v or .sv files, 256 KiB total. Use the menu beside a file to mark a testbench. Your filenames are preserved. The compiler may use a separate copy named after the module. Select the top module and, for simulation, the testbench. Write simulation clocks and delays in the testbench. Wafermind traces clock connections for the physical build after elaboration. Sequential and mixed designs use the detected clock and reserve 10% of its period at each interface. Clockless designs use a direct input-to-output limit of 80% of the time setting. Use Timing and waveform settings to enable VCD capture or assign multiple clocks, clock groups and port timing. Internally generated clocks require separate review.</p><h3>Run and resume</h3><p>Run build goes to your selected end stage. Use the play button beside a stage to run up to it without changing that default. The service can reuse compatible earlier results; it builds missing prerequisites first. A physical run can skip simulation if there is no testbench. Changed source, timing settings, platform or tool release starts a fresh flow. A snapshot in History retains your earlier inputs.</p><h3>Scope and retention</h3><p>Anyone can build. Guests access their runs from this browser only. Each run has a 15 minute worker limit. Projects and reports go to Azure East Asia. Downloads are available for up to 7 days. Keep a copy of important results. Do not upload proprietary or restricted designs.</p><p>Partial SystemVerilog support. External includes, file I/O and system commands are restricted. GF180MCU supports layout generation. This integration has no DRC or LVS decks for it and skips static IR drop because via resistance data are invalid. ASAP7 is predictive and has no LVS deck in this flow. Its counter produced DRC markers. SKY130 verification uses the included open decks. Results are experimental and require independent engineering review.</p>'))
 button('admin',async()=>{
- const data=await call('/admin')
+ const data=await client.admin()
  const cells=(xs,tag)=>'<tr>'+xs.map(v=>'<'+tag+'>'+esc(v)+'</'+tag+'>').join('')+'</tr>'
  const tables=data.sections.map(section=>'<div class="scroll"><table>'+cells(section.headers,'th')+section.rows.map(row=>cells(row,'td')).join('')+'</table></div><br>').join('')
  modal(data.title,'<p>'+esc(data.note)+'</p>'+tables,true)
@@ -637,7 +619,7 @@ async function changeAccount(who){
  $('account').textContent=user?'Account':'Sign in'
  loadDrafts()
  if(user){
-  try{const result=await call('/jobs');if(user===next)$('admin').hidden=!result.admin}
+  try{const result=await client.history();if(user===next)$('admin').hidden=!result.admin}
   catch{if(user===next)notice('Account verification is temporarily unavailable.')}
  }
 }

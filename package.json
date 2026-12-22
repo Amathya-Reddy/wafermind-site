@@ -6,6 +6,7 @@
     "node": ">=24.12"
   },
   "scripts": {
+    "sync:pages": "node tools/pages.mjs",
     "test": "node tools/check-site.mjs",
     "test:rtl": "node tools/test-rtl.mjs",
     "test:rules": "node tools/test-rules.mjs",

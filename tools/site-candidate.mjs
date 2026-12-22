@@ -5,7 +5,8 @@ import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 
-export const pages = ['index.html', 'lab.html', 'build.html', 'founder.html', 'account.html']
+import { pages } from './pages.mjs'
+export { pages }
 const mime = {
   html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml',
   png: 'image/png', webp: 'image/webp', ttf: 'font/ttf', woff2: 'font/woff2', txt: 'text/plain'

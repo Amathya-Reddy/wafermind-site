@@ -27,7 +27,7 @@ const config = {
     description: 'Follow a CMOS half-adder from Verilog to a working system through 27 interactive lessons in chip design, wafer preparation, fabrication, test and packaging.',
     styles: [atlasStyle, 'lab/journey.css?v=tour1', narrowStyle, 'lab/path.css'],
     preload: ['lab/models.js', 'lab/course.js'],
-    scripts: ['lab/main.js?v=path1'],
+    scripts: ['lab/main.js?v=path2'],
     tools: '<div id="lab-tools"></div>',
   },
   build: {

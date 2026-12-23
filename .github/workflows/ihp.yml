@@ -38,7 +38,9 @@ jobs:
           cp tt_submission/*.{gds,lef,v} wafermind/
           cp runs/wokwi/final/metrics.* wafermind/
           cp runs/wokwi/final/render/*.png wafermind/
-          cp tt_submission/{commit_id,pdk}.json wafermind/
+          cp tt_submission/commit_id.json wafermind/template-commit.json
+          cp tt_submission/pdk.json wafermind/
+          printf '%s\n' "Build $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" "Workflow revision $GITHUB_SHA" 'The template commit identifies the source template. See rtl.sha256 for the exact design and tt_submission for the input files.' > wafermind/BUILD.txt
           cp info.yaml wafermind/
           find src -type f -name '*.v' -o -name '*.sv' | sort | xargs sha256sum > wafermind/rtl.sha256
           sha256sum wafermind/*.gds > wafermind/gds.sha256

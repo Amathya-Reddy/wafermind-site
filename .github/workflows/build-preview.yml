@@ -1,0 +1,47 @@
+name: Verify IHP Pages candidate
+on:
+  push:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install locked site and test dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run sync:pages
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pages-preview
+          path: |
+            build/index.html
+            bundles
+      - name: Check Astro and TypeScript
+        run: npm run check
+      - name: Check syntax and run all offline suites
+        run: npm test
+      - name: Verify the checked-in Pages release matches Astro output
+        run: npm run check:pages
+      - name: Verify RTL simulations and expected rejections locally
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends iverilog
+          npm run test:rtl
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Verify rules in a disposable Firestore emulator
+        run: npm run test:rules
+      - name: Install Chromium for the local candidate
+        run: npx --no-install playwright install --with-deps --only-shell chromium
+      - name: Check desktop and mobile routes without publishing
+        run: npm run test:browser

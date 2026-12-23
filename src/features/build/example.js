@@ -4,9 +4,9 @@ export const example={
   "top": "counter",
   "bench": "counter_tb",
   "clock": "clk",
-  "period": 10,
-  "platform": "sky130hd",
-  "target": "simulate",
+  "period": 100,
+  "platform": "ihp-sg13cmos5l",
+  "target": "gds",
   "files": [
     {
       "name": "counter.v",

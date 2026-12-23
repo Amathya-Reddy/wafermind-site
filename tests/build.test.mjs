@@ -21,7 +21,7 @@ test('editor treats source strings and comments as text',()=>{
 test('counter includes an independent testbench and reset check',()=>{
  assert.equal(example.files[1].kind,'tb')
  assert.ok(example.files[1].text.includes('$fatal'))
- assert.equal(example.target,'simulate')
+ assert.equal(example.target,'gds')
 })
 test('public workspace carries no billing data or administrator email',async()=>{
  for(const f of ['dist/build/index.html','src/features/build/build.js','src/features/build/example.js','src/features/build/views.js','src/features/build/output.js']){

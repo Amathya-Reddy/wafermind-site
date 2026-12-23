@@ -19,7 +19,7 @@ const drafts=createDraftStore(()=>localStorage,uuid)
 let identityVersion=0,user=null,scope='guest',projects=[],p,file,state,view='log',selected,raw=false,allEvents=[],artifactStage='',editTimer
 let issueFilter='',lastReport=null
 let transcript=null,liveTranscript='',outputError=false,manualView=false,submitting=false,submissionTarget
-const blank=[{kind:'rtl',name:'top.v',text:'`timescale 1ns/1ps\nmodule top (input wire clk);\n\nendmodule\n'}]
+const blank=[{kind:'rtl',name:'x.v',text:'`timescale 1ns/1ps\nmodule x (input wire a, output wire y);\n  assign y = ~a;\n\nendmodule\n'}]
 const notice=msg=>{$('notice').textContent=msg||'';$('notice').hidden=!msg}
 const handle=fn=>async (...args)=>{try{await fn(...args)}catch(e){notice(e.message);if($('modal').open){const el=document.createElement('p');el.className='error';el.textContent=e.message;$('modalbody').append(el)}}}
 const button=(id,fn)=>$(id).onclick=handle(fn)
@@ -60,9 +60,12 @@ function loadDrafts(){
 }
 function choose(item){
  flushEdit()
- runs.reset();p=item;issueFilter='';p.waveform??=true;state=null;allEvents=[];artifactStage='';selected=p.target;file=p.files[0]
+ runs.reset();p=item;
+ if(p.platform!=='ihp-sg13cmos5l'){p.period=100;p.clock=''}
+ p.platform='ihp-sg13cmos5l';p.target='gds';p.tiles??='2x2'
+ issueFilter='';p.waveform??=true;state=null;allEvents=[];artifactStage='';selected=p.target;file=p.files[0]
  $('title').textContent=p.name
- for(const key of ['platform','bench','top','target'])$(key).value=p[key]
+ for(const key of ['bench','top'])$(key).value=p[key]
  notice('');detect();save();showFile(file);flow();switchView('log')
 }
 function modules(){
@@ -128,7 +131,6 @@ function editFile(old,generated){
   const name=$('filename').value.trim();checkName(name,old)
   const f=old||{text:generated?.text||''}
   if(!old&&p.files.length>=16)throw Error('The project already contains 16 files.')
-  if($('role').value==='tb'&&!p.files.some(f=>f.kind==='tb')&&p.target==='validate')selected=p.target=$('target').value='simulate'
   Object.assign(f,{name,kind:$('role').value});if(!old)p.files.push(f)
   close();showFile(f);detect();dirty();flow();render()
  })
@@ -145,7 +147,7 @@ function nameProject(existing){
   if(!/^[\w .()-]{1,64}$/.test(name))throw Error('Use letters, numbers, spaces, parentheses, hyphens or underscores.')
   if(existing){p.name=name;$('title').textContent=name;save();close();return}
   const item={...structuredClone(example),name,project:uuid()}
-  if($('starter').value==='empty')Object.assign(item,{top:'top',bench:'',target:'validate',files:structuredClone(blank)})
+  if($('starter').value==='empty')Object.assign(item,{top:'x',clock:'',bench:'',target:'gds',files:structuredClone(blank)})
   projects.push(item);close();choose(item)
  })
 }
@@ -158,7 +160,7 @@ button('rename',()=>nameProject(true));button('newfile',()=>editFile());button('
 function openSources(next){
  const rtl=next.find(f=>f.kind==='rtl'),hasBench=next.some(f=>f.kind==='tb')
  const name=rtl.name.replace(/\.s?v$/,'').slice(0,64)
- const target=hasBench?(p.target==='validate'?'simulate':p.target):p.target==='simulate'?'validate':p.target
+ const target='gds'
  const item={name,project:uuid(),top:'',bench:'',clock:'',period:p.period,platform:p.platform,target,files:next}
  projects.push(item);choose(item);showFile(rtl);detect(true);save()
 }
@@ -192,7 +194,6 @@ $('picker').onchange=handle(async()=>{
   const current=replace?p.files.filter(f=>!next.some(n=>n.name.toLowerCase()===f.name.toLowerCase())):p.files
   if(current.length+next.length>16)throw Error('Up to 16 files per project.')
   p.files=[...current,...next]
-  if(hasBench&&!before&&p.target==='validate')selected=p.target=$('target').value='simulate'
   showFile(rtl||next[0]);detect();dirty();flow();render();notice('')
  }
  if(rtl&&sameSources(starterBuildFiles(p.files),example.files)){newDraft();return}
@@ -221,31 +222,26 @@ button('expand',()=>document.querySelector('.editorpanel').classList.toggle('exp
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelector('.editorpanel').classList.remove('expanded')})
 window.addEventListener('pagehide',flushEdit)
 window.addEventListener('pageshow',e=>{if(e.persisted)loadDrafts()})
-$('target').innerHTML=options;$('stagefilter').innerHTML='<option value="">All stages</option>'+options
-for(const key of ['platform','top','bench','target'])$(key).onchange=()=>{
+$('stagefilter').innerHTML='<option value="">All stages</option>'+options
+for(const key of ['top','bench'])$(key).onchange=()=>{
  p[key]=$(key).value.trim()
- if(key==='target'||key==='platform')selected=p.target
  dirty();flow();render()
 }
 
 
 button('timingSettings',()=>{
- const config={clocks:p.clocks||{},clockGroups:p.clockGroups||[],ioClocks:p.ioClocks||{}}
- const hint={clocks:{fast:10,slow:20},clockGroups:[['fast'],['slow']],ioClocks:{a:'fast',b:'slow',x:'fast',y:'slow'}}
- const detected=state?.design?.clockPorts?.length>1&&!p.changed?'<p>Use detected ports to start a template. Fill in null values and group the clocks before applying.</p><button id="fillClocks">Use detected ports</button>':''
- const clockHint=state?.design?.clockPorts?.length===1?state.design.clockPorts[0]:'Auto'
- const settings='<h3>Physical timing only</h3><p>A simulator follows the delays and clock in your Verilog testbench. These settings set timing goals for a hardware build; they do not change simulation time.</p><div class="pair"><label>Clock port (optional)<input id="physicalClock" value="'+esc(p.clock||'')+'" placeholder="'+esc(clockHint)+'" spellcheck="false"></label><label>Timing target (ns)<input id="physicalPeriod" type="number" min=".01" max="100000" step="any" value="'+esc(p.period??10)+'"></label></div>'
- modal('Advanced timing and waveforms','<label class="row"><input id="waveCapture" type="checkbox" style="width:auto" '+(p.waveform?'checked':'')+'> Capture VCD when simulating</label>'+settings+'<h3>Multiple clocks</h3><p>Leave the fields empty for automatic detection of one clock or a combinational path. For multiple clocks, set periods in ns, group synchronous clocks together and assign each data port to a clock. Separate groups are asynchronous.</p><details><summary>Show example</summary><pre class="preview">'+esc(JSON.stringify(hint,null,2))+'</pre></details>'+detected+'<label>Clock configuration (JSON)<textarea spellcheck="false" id="clockConfig" style="width:100%;min-height:10rem;font:13px monospace">'+esc(JSON.stringify(config,null,2))+'</textarea></label><div class="row"><button id="clearClocks">Use auto detection</button><button class="primary" id="applyTiming">Apply settings</button></div>')
- if(detected)button('fillClocks',()=>{$('clockConfig').value=JSON.stringify(detectedTemplate(state.design,config),null,2)})
- button('clearClocks',()=>{$('clockConfig').value=JSON.stringify({clocks:{},clockGroups:[],ioClocks:{}},null,2)})
+ const settings='<h3>Physical timing only</h3><p>Clock constraints do not change simulation time. A standard Tiny Tapeout top uses clk.</p>'+
+  '<label>Clock input (optional)<input id="physicalClock" placeholder="Auto" value="'+esc(p.clock||'')+'"></label>'+
+  '<label>Period (ns)<input id="physicalPeriod" type="number" min="0.01" step="any" max="100000" value="'+esc(p.period)+'"></label>'+
+  '<label>Tile size<select id="tileSize">'+['1x1','1x2','2x2','3x2','4x2','4x4'].map(t=>'<option '+(p.tiles===t?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
+  '<label class="row"><input id="waveCapture" type="checkbox" style="width:auto" '+(p.waveform?'checked':'')+'> Record VCD</label>'+
+  '<button class="primary" id="applyTiming">Apply</button>'
+ modal('IHP clock and layout',settings)
  button('applyTiming',()=>{
-  let q
-  try{q=JSON.parse($('clockConfig').value)}catch{throw Error('Invalid JSON. Check quotes, braces and commas.')}
-  if(!q||!Array.isArray(q.clockGroups)||[q.clocks,q.ioClocks].some(x=>!x||typeof x!=='object'||Array.isArray(x)))throw Error('Provide clocks, clockGroups and ioClocks as shown in the example.')
-  validateClocks(q)
   const clock=$('physicalClock').value.trim(),period=Number($('physicalPeriod').value)
-  if(!Number.isFinite(period)||period<.01||period>100000)throw Error('Use a physical timing target from 0.01 to 100,000 ns.')
-  Object.assign(p,{clock,period,waveform:$('waveCapture').checked,clocks:q.clocks,clockGroups:q.clockGroups,ioClocks:q.ioClocks})
+  if(!Number.isFinite(period)||period<.01||period>100000)throw Error('Use a period between 0.01 and 100,000 ns.')
+  if(clock&&!/^[a-zA-Z_]\\w*$/.test(clock))throw Error('Enter a clock port name.')
+  Object.assign(p,{clock,period,waveform:$('waveCapture').checked,tiles:$('tileSize').value})
   close();dirty();flow();render()
  })
 })
@@ -255,9 +251,9 @@ function flow(){
  $('kitNote').textContent=keys.indexOf(p.target)>=keys.indexOf('synth')?platformNote(p.platform):''
  const target=submitting?submissionTarget:run?.target||p.target
  const through=keys.indexOf(target)
- const plan=run?.plan||keys.slice(0,through+1).filter(k=>k!=='simulate'||p.files.some(f=>f.kind==='tb'))
+ const plan=run?.plan||keys.slice(0,through+1)
  const pending=!!active(run)
- $('run-label').textContent=submitting?'Submitting…':'Run build'
+ $('run-label').textContent=submitting?'Submitting…':'Run'
  $('run').hidden=pending;$('run').disabled=submitting;$('stop').hidden=!pending;$('stop').disabled=run?.status==='stopping'
  $('download').disabled=!run?.packaged||!run?.artifacts?.length||pending
  $('saveLog').disabled=$('download').disabled
@@ -272,17 +268,15 @@ function flow(){
      flow()
      if(run){selected==='simulate'&&run.stages?.simulate?switchView('output'):inspectLogs(selected)}
    },
-   run:handle(key=>startBuild(key)),
  })
  const [k,name,tool,desc]=stages[keys.indexOf(selected)]||stages[0],item=run?.stages?.[k]
- const limited=k==='verify'&&p.platform!=='sky130hd'
- $('stageinfo').innerHTML='<h3>'+tool+(item?' · '+esc(item.status):'')+'</h3>'+esc(item?.reason||desc)+(limited?'<p class="warning">'+(p.platform==='gf180'?'DRC and LVS are unsupported. Static IR drop is skipped.':'No LVS deck. This kit is predictive.')+'</p>':'')+(item?'<button class="link" id="stageDetails">Inspect stage →</button>':'')
+ $('stageinfo').innerHTML='<h3>'+tool+(item?' · '+esc(item.status):'')+'</h3>'+esc(item?.reason||desc)+(item?'<button class="link" id="stageDetails">Inspect stage →</button>':'')
  if(run?.command&&run.stage===k)$('stageinfo').insertAdjacentHTML('beforeend','<p>Running '+esc(run.command.tool)+' · '+esc(run.command.version)+'</p>')
  if(item?.checks)$('stageinfo').insertAdjacentHTML('beforeend',Object.entries(item.checks).map(([k,v])=>'<div class="'+(v.startsWith('passed')?'':'warning')+'">'+esc(k.toUpperCase())+' · '+esc(v)+'</div>').join(''))
  if(k==='gds'&&run?.packaged&&run?.status==='completed'&&run.target==='gds'){
-  const gds=run.artifacts.find(a=>a.path.endsWith('/6_final.gds'))
+  const gds=run.artifacts.find(a=>a.path.endsWith('.gds'))
   if(gds){$('stageinfo').insertAdjacentHTML('beforeend','<button id="getGds" class="link">'+icon('download')+'Download GDSII</button>')
-   button('getGds',async()=>download(await getFile(gds.path),p.top+'.gds'))}
+   button('getGds',async()=>download(await getFile(gds.path),gds.path.split('/').at(-1)))}
  }
  if($('stageDetails'))button('stageDetails',()=>stageDetail(k))
 }
@@ -310,7 +304,7 @@ function issuePanel(box,intro,report){
  const notes='<p>'+esc(platformNote(state?.platform||p.platform))+' Check availability is separate from the results of a run.</p>'
  if(!state){
   box.innerHTML='<div class="diagnostics"><h3>Before you build</h3>'+notes+
-   '<p>Physical builds detect a direct clock from RTL. For clockless paths the flow sets a maximum delay of 80% of the timing target. With multiple clocks, enter periods, groups and data port assignments in Timing settings.</p>'+
+   '<p>Run uses one Tiny Tapeout clock. For other clock names, use Clock, tiles &amp; waveforms.</p>'+
    '<p>Run a build to inspect stage handoffs and grouped messages here.</p></div>'
   return
  }
@@ -377,7 +371,8 @@ function renderOutput(box,files,finished,intro,report){
  const summary='<div class="outhead"><strong class="'+(failed?'error':finished&&state.status==='completed'?'done':'')+'">'+esc(title)+'</strong>'+
   (warningCount||report.groups.length?'<button class="warnlink" id="showWarnings">'+(report.groups.length?report.groups.length+' group'+(report.groups.length===1?'':'s'):'Diagnostics')+(warningCount?' · '+warningCount+' warning'+(warningCount===1?'':'s'):'')+'</button>':'')+
   (failed?'<button id="showFailure">Inspect logs</button>':'')+
-  action(/\.vcd$/,'Waveform')+action(/\/1_2_yosys\.v$/,'Netlist')+action(/\/synth_stat\.txt$/,'Synthesis report')+action(/^layout\.json$/,'Layout')+
+  (state.status==='completed'&&state.packaged&&files.some(a=>a.path.endsWith('.gds'))?'<button class="primary" data-download="'+files.findIndex(a=>a.path.endsWith('.gds'))+'">Download GDSII</button>':'')+
+  action(/pin-map\.json$/,'Pin map')+action(/results\.md$/,'Precheck')+action(/\.vcd$/,'Waveform')+action(/\/1_2_yosys\.v$/,'Netlist')+action(/\/synth_stat\.txt$/,'Synthesis report')+action(/^layout\.json$/,'Layout')+
   (text?'<button id="expandOutput" title="Expand testbench output" aria-label="Expand testbench output">'+icon('expand')+'</button>':'')+transcriptAction+'</div>'
  let message=''
  if(!text){
@@ -558,6 +553,13 @@ async function startBuild(target){
  if(p.files.some(f=>f.kind==='tb')&&!p.bench)throw Error('Select the testbench module in Project setup.')
  const current=p,runScope=scope,snapshot=JSON.stringify({...current,target})
  const input=JSON.parse(snapshot);delete input.ihpRun;input.files=starterBuildFiles(input.files)
+ input.target='gds';input.platform='ihp-sg13cmos5l'
+ delete input.clocks;delete input.clockGroups;delete input.ioClocks
+ if(input.top!=='counter'&&input.files.some(f=>f.kind==='tb'&&f.text===example.files[1].text)){
+  input.files=input.files.filter(f=>!(f.kind==='tb'&&f.text===example.files[1].text))
+  if(!input.files.some(f=>f.kind==='tb'))input.bench=''
+  notice('The original counter testbench does not target this module. Running generated vectors instead.')
+ }
  validateClocks({clocks:input.clocks||{},clockGroups:input.clockGroups||[],ioClocks:input.ioClocks||{}})
  if(input.files.reduce((n,f)=>n+new TextEncoder().encode(f.text).length,0)>262144)throw Error('The project exceeds the 256 KiB source limit.')
  submissionTarget=target
@@ -570,21 +572,7 @@ async function startBuild(target){
   block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'
  })
 }
-button('ihp',async()=>{
- flushEdit()
- const current=p,version=identityVersion
- const {showIhp}=await import('./ihp-panel.js')
- if(current!==p||version!==identityVersion)return
- showIhp(current,item=>{
-   if(current!==p||version!==identityVersion)return
-   projects.push(item);close();choose(item)
-   notice('The serial example is open. Choose Tiny Tapeout · IHP for the IHP build. Run build uses Azure.')
- },run=>{
-   if(current!==p||version!==identityVersion)return
-   current.ihpRun=run;save()
- })
-})
-button('run',()=>startBuild(p.target))
+button('run',()=>startBuild('gds'))
 button('stop',async()=>{
  $('stop').disabled=true
  try{await runs.cancel()}
@@ -605,7 +593,7 @@ button('history',async()=>{
   runs.watch(j.id,j.target)
  })
 })
-button('guide',()=>modal('Build guide','<h3>Start with the counter</h3><p>Run Simulation to check reset and 16 increments. Output shows testbench messages when a run finishes. Open Waveform to inspect signals. Use Logs to inspect warnings. Select Final GDSII for a SKY130 layout and read each verification result in Details.</p><h3>Bring your own design</h3><p>Upload your RTL and testbench together to open a new project from the starter. You can also create a blank project. Choose up to 16 self-contained .v or .sv files, 256 KiB total. Use the menu beside a file to mark a testbench. Your filenames are preserved. The compiler may use a separate copy named after the module. Select the top module and, for simulation, the testbench. Write simulation clocks and delays in the testbench. Wafermind traces clock connections for the physical build after elaboration. Sequential and mixed designs use the detected clock and reserve 10% of its period at each interface. Clockless designs use a direct input-to-output limit of 80% of the time setting. Use Timing and waveform settings to enable VCD capture or assign multiple clocks, clock groups and port timing. Internally generated clocks require separate review.</p><h3>Run and resume</h3><p>Run build goes to your selected end stage. Use the play button beside a stage to run up to it without changing that default. The service can reuse compatible earlier results; it builds missing prerequisites first. A physical run can skip simulation if there is no testbench. Changed source, timing settings, platform or tool release starts a fresh flow. A snapshot in History retains your earlier inputs.</p><h3>Scope and retention</h3><p>Anyone can build. Guests access their runs from this browser only. Each run has a 15 minute worker limit. Projects and reports go to Azure East Asia. Downloads are available for up to 7 days. Keep a copy of important results. Do not upload proprietary or restricted designs.</p><p>Partial SystemVerilog support. External includes, file I/O and system commands are restricted. GF180MCU supports layout generation. This integration has no DRC or LVS decks for it and skips static IR drop because via resistance data are invalid. ASAP7 is predictive and has no LVS deck in this flow. Its counter produced DRC markers. SKY130 verification uses the included open decks. Results are experimental and require independent engineering review.</p>'))
+button('guide',()=>modal('Build guide','<h3>Verilog to IHP GDSII</h3><p>Write a synthesizable module in x.v or upload your RTL. Confirm the detected top and click Run. Azure runs all stages automatically. Your RTL stays out of GitHub.</p><p>Standard tt_um_ modules keep their interface. For other modules, the worker maps clock, reset and enable, then assigns 8 inputs, 8 outputs and up to 8 shared pins. Review pin-map.json before using the chip.</p><p>Add an optional Verilog testbench for functional checks. The automatic 48-sample RTL and gate comparison is a smoke test. It cannot establish correctness or fabrication readiness.</p><p>The default is a 2 × 2 tile at 10 MHz. Change the clock and tile size in Project setup. Open Files for reports or download the complete archive. History can reopen past builds.</p>'))
 button('admin',async()=>{
  const data=await client.admin()
  const cells=(xs,tag)=>'<tr>'+xs.map(v=>'<'+tag+'>'+esc(v)+'</'+tag+'>').join('')+'</tr>'

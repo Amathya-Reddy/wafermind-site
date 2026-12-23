@@ -20,7 +20,7 @@ const errors = []
 const routes = [
   ['', '.segment'],
   ['lab/', '.sector'],
-  ['build/', '[data-play="simulate"]'],
+  ['build/', '[data-step="simulate"]'],
   ['founder/', '#avatar-controls:not([hidden])'],
   ['account/', '#google-signin:enabled'],
 ]
@@ -93,7 +93,7 @@ async function smoke(browser, width) {
       await page.locator('#next-visit').click()
       await page.locator('#prev-visit').click()
     } else if (route === 'build/') {
-      assert.equal(await page.locator('[data-play]').count(), 10)
+      assert.equal(await page.locator('[data-step]').count(), 10)
       await page.locator('[data-step="simulate"]').click()
       assert.equal(await page.locator('#progress').innerText(), 'Ready')
       await page.locator('#editor').fill('module local_edit; endmodule')

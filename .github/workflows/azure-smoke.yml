@@ -1,5 +1,9 @@
 name: Azure toolchain verification
-on: push
+on:
+  push:
+    paths:
+      - tools/azure/**
+      - .github/workflows/azure-smoke.yml
 permissions:
   contents: read
 jobs:

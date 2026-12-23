@@ -88,7 +88,7 @@ export function analyzeRun(s,events){
  return {groups,rows,warnings,errors}
 }
 export function platformNote(platform){
- return ({sky130hd:'SKY130 HD has DRC and LVS decks.',gf180:'GF180MCU lacks DRC, LVS and static IR-drop checks in this flow.',asap7:'ASAP7 is predictive. DRC is available, LVS is unavailable.'})[platform]||'Check the selected process kit.'
+ return ({'ihp-sg13cmos5l':'Ordinary modules get an automatic pin map. Download pin-map.json with your results.',sky130hd:'SKY130 HD has DRC and LVS decks.',gf180:'GF180MCU lacks DRC, LVS and static IR-drop checks in this flow.',asap7:'ASAP7 is predictive. DRC is available, LVS is unavailable.'})[platform]||'Check the selected process kit.'
 }
 export function validateClocks({clocks,clockGroups,ioClocks}){
  const names=Object.keys(clocks),port=n=>/^[A-Za-z_][A-Za-z_0-9]{0,62}$/.test(n)

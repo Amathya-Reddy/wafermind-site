@@ -11,7 +11,7 @@ export async function checkWorkbench(browser, base) {
   const acceptance = Promise.withResolvers()
   const transcript = 'VCD info: dumpfile example.vcd opened for output.\nPASS simulated fixture\n'
   const job = {
-    id: 'fake', status: 'completed', target: 'simulate', stage: 'simulate', platform: 'sky130hd',
+    id: 'fake', status: 'completed', target: 'gds', stage: 'simulate', platform: 'ihp-sg13cmos5l',
     plan: ['simulate'], stages: { simulate: { status: 'completed' } }, packaged: true,
     artifacts: [{ path: 'transcript/simulation.log', size: transcript.length, tool: 'vvp' }],
   }
@@ -21,7 +21,7 @@ export async function checkWorkbench(browser, base) {
     const { pathname, searchParams } = new URL(request.url())
     const headers = { 'Access-Control-Allow-Origin': new URL(base).origin }
     requests.push(request.method() + ' ' + pathname)
-    if (pathname === '/jobs' && request.method() === 'POST' && request.postDataJSON().target === 'simulate') {
+    if (pathname === '/jobs' && request.method() === 'POST' && request.postDataJSON().target === 'gds' && request.postDataJSON().platform === 'ihp-sg13cmos5l') {
       await acceptance.promise
       return route.fulfill({ headers, json: { id: job.id } })
     }
@@ -37,25 +37,16 @@ export async function checkWorkbench(browser, base) {
   })
   try {
     await page.goto(base + 'build/')
-    await page.locator('#ihp').click()
-    await page.locator('#ihp-copy').click()
-    await page.getByText(/Confirm that this design/).waitFor()
-    assert.equal(await page.locator('#ihp-tiles').inputValue(), '1x1')
-    assert.ok(await page.locator('#modalbody img').evaluate(async img=>{await img.decode();return img.naturalWidth>50}))
-    await page.locator('#ihp-example').click()
-    assert.equal(await page.locator('#top').inputValue(), 'tt_um_amathya_reddy_serial_bridge')
-    await page.locator('#ihp').click()
-    await page.getByText(/original serial design runs/).waitFor()
-    await page.locator('#close').click()
-    await page.locator('#projects').click()
-    await page.locator('[data-project="0"]').click()
+    assert.equal(await page.locator('#platform,#target,#ihp,[data-play]').count(),0)
+    assert.match(await page.locator('.ihp-kit').innerText(), /IHP SG13CMOS5L/)
+    assert.equal(await page.locator('#run').innerText(), 'Run')
     await page.locator('[data-step="simulate"]').click()
     assert.deepEqual(requests, [])
-    await page.locator('[data-play="simulate"]').click()
-    await page.getByText('Submitting build to Simulation', { exact: true }).waitFor()
+    await page.locator('#run').click()
+    await page.getByText('Submitting build to Final GDSII', { exact: true }).waitFor()
     assert.equal(await page.locator('#progress').innerText(), 'Submitting')
     assert.equal(await page.locator('#run').isDisabled(), true)
-    assert.equal(await page.locator('[data-play]:disabled').count(), 10)
+    assert.equal(await page.locator('[data-play]').count(), 0)
     acceptance.resolve()
     await page.getByText('PASS simulated fixture', { exact: true }).waitFor()
     assert.doesNotMatch(await page.locator('#results').innerText(), /VCD info/)
@@ -108,7 +99,7 @@ export async function checkPhysicalOutput(browser, base) {
   const gds = { path: 'results/6_final.gds', size: 12, tool: 'KLayout', stage: 'gds' }
   const stages = { simulate: { status: 'completed', warnings: 0, errors: 0 } }
   const run = {
-    id: 'example', status: 'running', target: 'gds', stage: 'route', platform: 'sky130hd',
+    id: 'example', status: 'running', target: 'gds', stage: 'route', platform: 'ihp-sg13cmos5l',
     plan: ['validate','simulate','synth','floorplan','place','cts','route','timing','verify','gds'],
     stages, packaged: false, artifacts: [log],
   }
@@ -150,8 +141,7 @@ export async function checkPhysicalOutput(browser, base) {
   })
   try {
     await page.goto(base + 'build/')
-    await page.locator('[data-play="gds"]').waitFor()
-    await page.locator('#target').selectOption('gds')
+    await page.locator('[data-step="gds"]').waitFor()
     await page.locator('#run').click()
     await page.getByText('running', { exact: true }).waitFor()
     await page.locator('[data-view="output"]').click()

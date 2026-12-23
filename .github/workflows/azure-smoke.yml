@@ -5,28 +5,13 @@ permissions:
 jobs:
   tools:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Test Azure worker prerequisites
+      - name: Build a standalone x.v in the isolated worker
         run: |
           image=ghcr.io/librelane/librelane@sha256:95c84e53d1859d0c2a1a766038679845b0cfd215d317785880c909d949818e07
-          docker pull "$image" > /dev/null &
-          pull_pid=$!
-          mkdir -p /tmp/test
-          curl --retry 3 -fLsS 'https://codeload.github.com/TinyTapeout/tt-support-tools/tar.gz/a329b99ef7e38e8c7953c06e2a02fb94bf67dbdd' -o /tmp/test/tt.tar.gz
-          python3 -m pip download -d /tmp/test --only-binary=:all: --no-deps --platform manylinux_2_28_x86_64 --platform manylinux_2_27_x86_64 --platform manylinux2014_x86_64 --python-version 3.14 --abi cp314 gdstk numpy
-          cd /tmp/test
-          sha256sum *
-          wait "$pull_pid"
-          docker run --rm -v "$PWD":/check -w /check --entrypoint /bin/sh "$image" -c '
-            ciel enable --help; which python; which python3; ls -ld /root /tmp; ls /nix/store/*-gcc-*/lib/libstdc++.so.6* | head; ls /nix/store/*-zlib-*/lib/libz.so* | head
-            for file in *.whl; do python3 -m zipfile -e "$file" deps; done
-            export LD_LIBRARY_PATH=$(dirname $(ls /nix/store/*-gcc-*/lib/libstdc++.so.6 | head -1)):$(dirname $(ls /nix/store/*-zlib-*/lib/libz.so.1 | head -1))
-            PYTHONPATH=$PWD/deps python3 -c "import numpy,gdstk,klayout.db; print(gdstk.__version__)"
-            export PDK_ROOT=/tmp/kit; mkdir -p "$PDK_ROOT"
-            ciel enable --pdk ihp-sg13cmos5l e73adb4045731ddec21634146d536380057f6a26
-            ls -lh "$PDK_ROOT";du -sh "$PDK_ROOT"; find "$PDK_ROOT" -name "*stdcell*.v" |head
-            python3 -m librelane --help|grep -E "pdk|jobs"; ls -al /tmp'
+          docker pull "$image" > /dev/null
+          docker run --rm --cpus=2 --memory=4g -v "$PWD/tools/azure":/opt/wm:ro --entrypoint /bin/sh "$image" -c 'python3 -u -B /opt/wm/runtime.py'

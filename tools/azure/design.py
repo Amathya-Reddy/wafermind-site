@@ -114,6 +114,7 @@ def main():
     pins={f'{port}[{i}]':f'{port.upper()}{i}' for port in ['ui','uo','uio'] for i in range(8)}
     meta=dict(top_module=label,tiles=tiles,source_files=[P(s).name for s in rtl],clock_hz=round(1e9/p['period']),language='Verilog',title=top[:40],description='Wafermind IHP build',author='Wafermind user',discord='')
     put('info.yaml',json.dumps(dict(project=meta,pinout=pins,yaml_version=6),indent=2))
+    P('runs/wokwi').mkdir(parents=True)
     report('synth','Starting LibreLane with the Tiny Tapeout '+tiles+' template')
     command(['python3','-m','librelane','--manual-pdk','--jobs','2','--pdk-root',os.environ['PDK_ROOT'],'--pdk',tech,
         '--run-tag','wokwi','--force-run-dir','runs/wokwi','--hide-progress-bar','src/config_merged.json'],'librelane.log',limit=690,track=True)

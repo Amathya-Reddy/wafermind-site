@@ -1,6 +1,8 @@
 name: Verify IHP Pages candidate
 on:
   push:
+    paths-ignore:
+      - tools/azure/**
 permissions:
   contents: read
 jobs:

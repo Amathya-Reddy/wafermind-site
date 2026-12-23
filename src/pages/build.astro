@@ -27,5 +27,13 @@ import BuildDialog from '../components/build/BuildDialog.astro'
   <script>
     import '../features/build/build.js'
     import '../features/build/motion'
+    import {endpoint} from '../features/build/jobs'
+    import {createWake} from '../features/build/wake.js'
+    const wake = createWake(fetch, endpoint)
+    const visible = () => {if (!document.hidden) void wake()}
+    visible()
+    document.addEventListener('visibilitychange',visible)
+    document.getElementById('editor')?.addEventListener('focus',visible)
+    document.getElementById('run')?.addEventListener('pointerenter',visible)
   </script>
 </Site>

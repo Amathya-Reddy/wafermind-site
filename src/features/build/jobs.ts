@@ -1,5 +1,5 @@
 // Keep the existing service contract and pass the active identity at request time.
-const endpoint = 'https://wafermind-api.whitecoast-4c11959e.eastasia.azurecontainerapps.io'
+export const endpoint = 'https://wafermind-api.whitecoast-4c11959e.eastasia.azurecontainerapps.io'
 
 export interface JobsOptions {
   request: typeof fetch

@@ -7,9 +7,6 @@ on:
         description: 'Wafermind project code or serial for the UART, I2C and SPI example. Use public RTL only.'
         required: true
         default: serial
-  push:
-    branches: [build/ihp-faster-start-adc916c]
-    paths: [tests/ihp-counter.txt]
 permissions:
   contents: read
 jobs:
@@ -27,7 +24,6 @@ jobs:
           path: wm-bridge
           sparse-checkout: |
             tools/ihp.py
-            tests/ihp-counter.txt
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Validate the build request

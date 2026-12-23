@@ -8,7 +8,7 @@ import { once } from 'node:events'
 import { pages, aliases } from './pages.mjs'
 export { pages, aliases }
 const mime = {
-  html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml',
+  gds: 'application/octet-stream', html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml',
   png: 'image/png', webp: 'image/webp', ttf: 'font/ttf', woff2: 'font/woff2', txt: 'text/plain'
 }
 const licenses = new Set(['assets/vendor/LICENSE', 'assets/geist-license.txt', 'assets/lab/licenses.txt',
@@ -29,7 +29,7 @@ export function candidate(root = 'dist') {
       const path = dir + '/' + entry.name
       if (entry.isSymbolicLink() || entry.name.startsWith('.')) throw Error('Review asset: ' + path)
       if (entry.isDirectory()) walk(path)
-      else if (licenses.has(path) || /\.(js|css|woff2|ttf|svg|png|webp)$/.test(path)) add(path)
+      else if (path === 'assets/build/tt_um_amathya_reddy_serial_bridge.gds' || licenses.has(path) || /\.(js|css|woff2|ttf|svg|png|webp)$/.test(path)) add(path)
       else throw Error('Unapproved asset type: ' + path)
     }
   }

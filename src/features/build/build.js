@@ -449,7 +449,7 @@ function render(){
   const sourceLabel=e=>e.severity!=='info'?[e.stage&&label(e.stage),logOrigin(e),e.category].filter(Boolean).join(' · '):e.category
   const text=list.slice(-1000).map(e=>'<div class="entry '+(e.severity==='info'?(e.type==='raw'?'raw':''):e.severity==='fatal'?'error':e.severity)+'"><time>'+new Date(e.time).toLocaleTimeString('en-GB')+'</time><span title="'+esc(e.tool)+'">'+esc(e.message)+(sourceLabel(e)?'<br><small>'+esc(sourceLabel(e))+'</small>':'')+(e.guidance?'<br><small>'+esc(e.guidance)+'</small>':'')+'</span></div>').join('')
   const waiting=!finished&&!source.length
-  box.innerHTML=intro+(waiting?empty(state.status==='queued'?'Waiting for a worker':'Starting the worker','Azure may take a few minutes to load the tools. This page reconnects automatically.'):text||empty('No matching events',finished?'Change filters or enable Raw to inspect tool output.':'Waiting for the next event.'))
+  box.innerHTML=intro+(waiting?empty(state.status==='queued'?'Waiting for a worker':'Starting the worker',state.status==='queued'?'Azure has accepted the request. Waiting for an available worker.':state.boot==='tools'?'The worker is online and is preparing the tools.':'Azure is allocating the worker and loading the tool image.'):text||empty('No matching events',finished?'Change filters or enable Raw to inspect tool output.':'Waiting for the next event.'))
   if(list.length>1000)box.insertAdjacentHTML('afterbegin','<div class="meta">Last 1,000 matches · Download the complete log above.</div>')
   if(!finished||!keyword&&!filter)box.scrollTop=box.scrollHeight
  }else if(view==='files'){
@@ -557,7 +557,7 @@ async function startBuild(target){
  if(!p.top)throw Error('Select the top module in Project setup.')
  if(p.files.some(f=>f.kind==='tb')&&!p.bench)throw Error('Select the testbench module in Project setup.')
  const current=p,runScope=scope,snapshot=JSON.stringify({...current,target})
- const input=JSON.parse(snapshot);input.files=starterBuildFiles(input.files)
+ const input=JSON.parse(snapshot);delete input.ihpRun;input.files=starterBuildFiles(input.files)
  validateClocks({clocks:input.clocks||{},clockGroups:input.clockGroups||[],ioClocks:input.ioClocks||{}})
  if(input.files.reduce((n,f)=>n+new TextEncoder().encode(f.text).length,0)>262144)throw Error('The project exceeds the 256 KiB source limit.')
  submissionTarget=target
@@ -570,6 +570,20 @@ async function startBuild(target){
   block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'
  })
 }
+button('ihp',async()=>{
+ flushEdit()
+ const current=p,version=identityVersion
+ const {showIhp}=await import('./ihp-panel.js')
+ if(current!==p||version!==identityVersion)return
+ showIhp(current,item=>{
+   if(current!==p||version!==identityVersion)return
+   projects.push(item);close();choose(item)
+   notice('The serial example is open. Choose Tiny Tapeout · IHP for the IHP build. Run build uses Azure.')
+ },run=>{
+   if(current!==p||version!==identityVersion)return
+   current.ihpRun=run;save()
+ })
+})
 button('run',()=>startBuild(p.target))
 button('stop',async()=>{
  $('stop').disabled=true

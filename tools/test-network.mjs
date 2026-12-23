@@ -25,6 +25,9 @@ export async function isolate(page, base, errors) {
     const request = route.request()
     const url = new URL(request.url())
     if (url.origin === origin && request.method() === 'GET') return route.continue()
+    if (url.origin === 'https://wafermind-api.whitecoast-4c11959e.eastasia.azurecontainerapps.io' &&
+        url.pathname === '/health' && request.method() === 'GET' && !request.headers().authorization)
+      return route.fulfill({json:{ready:true},headers:{'Access-Control-Allow-Origin':origin}})
     const body = sdk[url.pathname.split('/').at(-1)]
     if (url.origin === 'https://www.gstatic.com' && url.pathname.startsWith('/firebasejs/') && body)
       return route.fulfill({ body, contentType: 'text/javascript', headers: { 'Access-Control-Allow-Origin': origin } })

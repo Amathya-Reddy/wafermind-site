@@ -124,3 +124,18 @@ button.step-play:focus-visible{outline-offset:-2px}
 
 /* Each highlighted chunk ends at a line boundary. Keep layout local to the edited chunk. */
 #highlight > span { display:block }
+
+#ihp{color:var(--aqua);background:var(--teal);border-color:#285953;width:100%;margin-top:7px;padding-inline:5px;font-size:13px}
+.ihp-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:25px;font-size:13px}
+.ihp-grid section{min-width:0}
+.ihp-grid h3{font-size:16px}
+.ihp-grid img{display:block;max-width:100%;height:auto;border-radius:7px;margin-bottom:12px;background:var(--sub)}
+.ihp-grid a{color:var(--aqua);text-decoration:underline;text-underline-offset:3px}
+.ihp-grid .row{gap:14px;margin-bottom:12px}
+.ihp-grid .ihp-consent{display:flex;align-items:flex-start;gap:8px;color:var(--warn)}
+.ihp-consent input{width:16px;height:16px;min-height:0;flex:none;accent-color:var(--aqua)}
+.ihp-grid details{margin:14px 0}
+.ihp-grid summary{cursor:pointer;color:var(--text);margin-bottom:7px}
+#ihp-status{color:var(--warn);margin-top:8px}
+#ihp-code{color:var(--text);background:var(--sub);width:100%;font:12px var(--mono)}
+@media(max-width:720px){.ihp-grid{grid-template-columns:minmax(0,1fr)}#ihp{font-size:12px;white-space:normal}}

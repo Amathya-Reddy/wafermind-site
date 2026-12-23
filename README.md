@@ -125,3 +125,12 @@ After release approval, review and merge the tested revision, verify the Pages r
 - Added locked test dependencies, checks on pushes and pull requests, local RTL and rules tests, browser checks and a verified review archive.
 - Preserved pending editor changes on sign-in and sign-out. Added storage error recovery, stale response checks and a local backup download.
 - Kept the five public routes, existing storage format, live SDK configuration, job contract and publishing settings unchanged.
+
+### Tiny Tapeout IHP builds
+
+On Build, **Tiny Tapeout · IHP** prepares a separate GitHub Actions build using the official ttihp27a action with ihp-sg13cmos5l. GitHub checks workflow access. Use public RTL only. The standard Azure controls and History continue to use Azure.
+
+- Load the serial example or use a Tiny Tapeout compatible top. The unmodified starter counter gets an explicit wrapper. Custom layouts use the selected frequency and tile count and carry generic pin labels. Check clock constraints, assignments, project metadata and documentation before considering fabrication.
+- Copy the project code to the Project field on the GitHub workflow page. Owners can run it on main. Other users can fork the repository, enable Actions and select their fork. The optional direct dispatch sends a short-lived fine-grained Actions write token only to api.github.com with redirects disabled. No token is saved. GitHub returns a run ID and the site reads public status for up to 21 minutes while the dialog remains open. GitHub remains the source of record for results.
+- The code is base64 gzip, not encryption. The limits are 16 RTL files, 256 KiB raw RTL and 45,000 bytes compressed. No user scripts, constraints, testbench or replacement workflows are accepted. Use a design-specific simulation before a physical build. Only the exact pinned serial design at 10 MHz and 2x2 tiles uses its bundled RTL and gate-level protocol tests. The sample preview and GDSII always belong to that reference revision.
+- A credential-free health check overlaps Azure API startup with editing. It cannot submit a job. Requests are coalesced and rate limited on visibility, editor focus and Run hover. No background timer holds an idle app open.

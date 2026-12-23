@@ -69,5 +69,5 @@ def prepare(request):
 
 if __name__ == '__main__':
     event = json.loads(pathlib.Path(os.environ['GITHUB_EVENT_PATH']).read_text())
-    request = event['inputs']['project'] if os.environ['GITHUB_EVENT_NAME']=='workflow_dispatch' else 'serial'
+    request = event['inputs']['project'] if os.environ['GITHUB_EVENT_NAME']=='workflow_dispatch' else pathlib.Path('wm-bridge/tests/ihp-counter.txt').read_text().strip()
     prepare(request)

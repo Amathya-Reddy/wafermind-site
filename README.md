@@ -130,6 +130,6 @@ After release approval, review and merge the tested revision, verify the Pages r
 
 Build uses the Azure job service for IHP SG13CMOS5L. Select Run to launch the full flow. No GitHub authorization or public project upload is required. The previous cloud builds remain readable in History.
 
-The worker maps ordinary ports to the Tiny Tapeout interface, runs any supplied Verilog bench and 48 generated samples, and compares those samples with the post-layout netlist. The default period is 100 ns. Multi-clock constraints and arbitrary board pinouts require a custom wrapper. Review pin-map.json, timing, DRC and LVS reports before use. Sample tests and prechecks do not establish signoff.
+The worker maps ordinary ports to the Tiny Tapeout interface, runs any supplied Verilog bench and 48 generated samples, and compares those samples with the post-layout netlist. New projects start at 1×1 and 100 ns to keep small layouts quick to verify. Use Clock, tiles & waveforms to increase the area for larger designs. Multi-clock constraints and arbitrary board pinouts require a custom wrapper. Review pin-map.json, timing, DRC and LVS reports before use. Sample tests and prechecks do not establish signoff.
 
 The reference GitHub Actions workflow stays available for maintainers to cross-check the Azure results. Editor builds do not submit to Actions. The site wakes the API on entry and avoids recurring keep-alive requests.

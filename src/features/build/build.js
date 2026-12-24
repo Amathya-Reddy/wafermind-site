@@ -62,7 +62,7 @@ function choose(item){
  flushEdit()
  runs.reset();p=item;
  if(p.platform!=='ihp-sg13cmos5l'){p.period=100;p.clock=''}
- p.platform='ihp-sg13cmos5l';p.target='gds';p.tiles??='2x2'
+ p.platform='ihp-sg13cmos5l';p.target='gds';p.tiles??='1x1'
  issueFilter='';p.waveform??=true;state=null;allEvents=[];artifactStage='';selected=p.target;file=p.files[0]
  $('title').textContent=p.name
  for(const key of ['bench','top'])$(key).value=p[key]
@@ -234,7 +234,7 @@ button('timingSettings',()=>{
   '<label>Clock input (optional)<input id="physicalClock" placeholder="Auto" value="'+esc(p.clock||'')+'"></label>'+
   '<label>Period (ns)<input id="physicalPeriod" type="number" min="0.01" step="any" max="100000" value="'+esc(p.period)+'"></label>'+
   '<label>Tile size<select id="tileSize">'+['1x1','1x2','2x2','3x2','4x2','4x4'].map(t=>'<option '+(p.tiles===t?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
-  '<label class="row"><input id="waveCapture" type="checkbox" style="width:auto" '+(p.waveform?'checked':'')+'> Record VCD</label>'+
+  '<label class="row"><input id="waveCapture" type="checkbox" style="width:auto" '+(p.waveform?'checked':'')+'> Record VCD</label><p>Start with 1×1 for small designs. Choose a larger tile if placement runs out of space. Larger layouts take longer to verify.</p>'+
   '<button class="primary" id="applyTiming">Apply</button>'
  modal('IHP clock and layout',settings)
  button('applyTiming',()=>{

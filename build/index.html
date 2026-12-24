@@ -42,7 +42,7 @@
   <span id="saved" class="subtle" role="status"></span>
   <div class="row actions">
     <button id="history"><i data-icon="history"></i>History</button>
-    <button id="run" class="primary"><i data-icon="play"></i><span id="run-label">Run build</span></button>
+    <button id="run" class="primary"><i data-icon="play"></i><span id="run-label">Run</span></button>
     <button id="stop" class="danger" hidden><i data-icon="stop"></i>Cancel run</button>
   </div>
 </section>
@@ -62,12 +62,11 @@
   <div id="files"></div>
   <div class="fileActions"><button id="testgen" class="link" hidden>+ Create testbench</button></div>
   <div class="section"><h2>Project setup</h2>
-    <label>Process kit (physical build)<select id="platform"><option value="sky130hd">SKY130 HD · 130 nm</option><option value="gf180">GF180MCU · 180 nm</option><option value="asap7">ASAP7 · Predictive</option></select></label>
+    <div class="ihp-kit"><strong>IHP SG13CMOS5L</strong> · 130 nm<br><small>Tiny Tapeout · LibreLane</small></div>
     <label>Top module<input id="top" list="modules" autocomplete="off" spellcheck="false" required></label>
     <datalist id="modules"></datalist>
     <label id="benchLabel">Testbench module<input id="bench" list="modules" autocomplete="off" spellcheck="false"></label>
-    <button class="link" id="timingSettings">Advanced timing &amp; waveforms</button>
-    <button id="ihp" type="button">Tiny Tapeout · IHP</button>
+    <button class="link" id="timingSettings">Clock, tiles &amp; waveforms</button>
     <small id="kitNote"></small>
     <small id="aliases" style="overflow-wrap:anywhere"></small>
   </div>
@@ -122,14 +121,14 @@
         </g>
       </svg>
       <strong>Ready to build</strong>
-      <span>Click Run build or a stage’s play button to start. Open History to view previous runs.</span>
+      <span>Write or upload Verilog and click Run. Azure builds your IHP layout and reports.</span>
     </div>
   </template>
 </section>
       </div>
       <aside class="panel pipeline">
   <div class="panelhead"><h2>Design flow</h2><span class="tag" id="progress" role="status">Ready</span></div>
-  <div class="target"><label>Run build to<select id="target"></select></label><p class="pipelinehint" id="stage-help">Use a stage’s play button to stop there. Missing prerequisites run first.</p><progress value="0" max="10" hidden></progress></div>
+  <div class="target"><p class="pipelinehint" id="stage-help">Run starts the full IHP flow. Select any step to inspect it.</p><progress value="0" max="10" hidden></progress></div>
   <div id="steps"></div>
   <div id="stageinfo"></div>
 </aside>
@@ -140,7 +139,7 @@
     </footer>
   </main>
   <dialog id="modal"><div class="modalhead"><h2 id="modalTitle"></h2><button id="close" class="bare" aria-label="Close" data-icon="x"></button></div><div id="modalbody"></div></dialog>
-  <script type="module" src="/bundles/build.astro_astro_type_script_index_0_lang.DvFyIvqn.js"></script>
+  <script type="module" src="/bundles/build.astro_astro_type_script_index_0_lang.2t--6z1P.js"></script>
 
   </body>
 </html>

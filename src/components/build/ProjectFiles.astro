@@ -7,12 +7,11 @@
   <div id="files"></div>
   <div class="fileActions"><button id="testgen" class="link" hidden>+ Create testbench</button></div>
   <div class="section"><h2>Project setup</h2>
-    <label>Process kit (physical build)<select id="platform"><option value="sky130hd">SKY130 HD · 130 nm</option><option value="gf180">GF180MCU · 180 nm</option><option value="asap7">ASAP7 · Predictive</option></select></label>
+    <div class="ihp-kit"><strong>IHP SG13CMOS5L</strong> · 130 nm<br><small>Tiny Tapeout · LibreLane</small></div>
     <label>Top module<input id="top" list="modules" autocomplete="off" spellcheck="false" required></label>
     <datalist id="modules"></datalist>
     <label id="benchLabel">Testbench module<input id="bench" list="modules" autocomplete="off" spellcheck="false"></label>
-    <button class="link" id="timingSettings">Advanced timing &amp; waveforms</button>
-    <button id="ihp" type="button">Tiny Tapeout · IHP</button>
+    <button class="link" id="timingSettings">Clock, tiles &amp; waveforms</button>
     <small id="kitNote"></small>
     <small id="aliases" style="overflow-wrap:anywhere"></small>
   </div>

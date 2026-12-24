@@ -97,6 +97,7 @@ export async function checkPhysicalOutput(browser, base) {
   const archived = Promise.withResolvers()
   const log = { path: 'transcript/simulation.log', size: 22, tool: 'vvp', stage: 'simulate' }
   const gds = { path: 'results/6_final.gds', size: 12, tool: 'KLayout', stage: 'gds' }
+  const layout = { path: 'layout.json', size: 7500000, tool: 'KLayout', stage: 'gds' }
   const stages = { simulate: { status: 'completed', warnings: 0, errors: 0 } }
   const run = {
     id: 'example', status: 'running', target: 'gds', stage: 'route', platform: 'ihp-sg13cmos5l',
@@ -108,7 +109,7 @@ export async function checkPhysicalOutput(browser, base) {
     { type: 'raw', stage: 'simulate', message: 'PASS live fixture', severity: 'info' },
   ] }
   const complete = {
-    ...run, stage: 'gds', status: 'completed', packaged: true, artifacts: [log, gds],
+    ...run, stage: 'gds', status: 'completed', packaged: true, artifacts: [log, gds, layout],
     stages: { ...stages,
       timing: { status: 'completed', timing: 'reported paths met', worstSlack: 8.22, wns: 0, tns: 0 },
       verify: { status: 'completed', checks: { drc: 'passed', lvs: 'passed' } },
@@ -133,7 +134,7 @@ export async function checkPhysicalOutput(browser, base) {
     }
     if (url.pathname === '/jobs/example/file') {
       const path = url.searchParams.get('path')
-      const body = new Map([[log.path, 'PASS archived fixture\n'], [gds.path, 'fixture-data'], ['events.jsonl', '']]).get(path)
+      const body = new Map([[log.path, 'PASS archived fixture\n'], [gds.path, 'fixture-data'], [layout.path, JSON.stringify({ bounds:[0,0,100,100],layers:{5:[[[0,0],[100,100]]]} })], ['events.jsonl', '']]).get(path)
       if (body !== undefined) return route.fulfill({ headers, body })
     }
     errors.push('Unexpected physical fixture request ' + url.pathname)
@@ -151,6 +152,9 @@ export async function checkPhysicalOutput(browser, base) {
     archived.resolve()
     await page.getByText('PASS archived fixture', { exact: true }).waitFor()
     assert.doesNotMatch(await page.locator('#results').innerText(), /PASS live fixture/)
+    await page.getByRole('button', { name:'Layout', exact:true }).click()
+    await page.locator('#die').waitFor()
+    await page.locator('#close').click()
     await page.locator('[data-view="stats"]').click()
     assert.match(await page.locator('#results').innerText(), /Worst setup slack 8.22 ns · WNS 0 ns · TNS 0 ns/)
     const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#getGds').click()])

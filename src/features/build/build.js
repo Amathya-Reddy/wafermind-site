@@ -62,7 +62,7 @@ function choose(item){
  flushEdit()
  runs.reset();p=item;
  if(p.platform!=='ihp-sg13cmos5l'){p.period=100;p.clock=''}
- p.platform='ihp-sg13cmos5l';p.target='gds';p.tiles??='2x2'
+ p.platform='ihp-sg13cmos5l';p.target='gds';p.tiles??='1x1'
  issueFilter='';p.waveform??=true;state=null;allEvents=[];artifactStage='';selected=p.target;file=p.files[0]
  $('title').textContent=p.name
  for(const key of ['bench','top'])$(key).value=p[key]
@@ -234,7 +234,7 @@ button('timingSettings',()=>{
   '<label>Clock input (optional)<input id="physicalClock" placeholder="Auto" value="'+esc(p.clock||'')+'"></label>'+
   '<label>Period (ns)<input id="physicalPeriod" type="number" min="0.01" step="any" max="100000" value="'+esc(p.period)+'"></label>'+
   '<label>Tile size<select id="tileSize">'+['1x1','1x2','2x2','3x2','4x2','4x4'].map(t=>'<option '+(p.tiles===t?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
-  '<label class="row"><input id="waveCapture" type="checkbox" style="width:auto" '+(p.waveform?'checked':'')+'> Record VCD</label>'+
+  '<label class="row"><input id="waveCapture" type="checkbox" style="width:auto" '+(p.waveform?'checked':'')+'> Record VCD</label><p>Start with 1×1 for small designs. Choose a larger tile if placement runs out of space. Larger layouts take longer to verify.</p>'+
   '<button class="primary" id="applyTiming">Apply</button>'
  modal('IHP clock and layout',settings)
  button('applyTiming',()=>{
@@ -351,6 +351,10 @@ function issuePanel(box,intro,report){
  })
 }
 
+// The IHP preview is a bounded set of polygon outlines, even for large GDSII files.
+function previewFits(a){
+ return a.path==='layout.json'?a.size<=24*1024*1024:a.size<5000000
+}
 function renderOutput(box,files,finished,intro,report){
  const events=allEvents.length?allEvents:state.events||[]
  const log=files.find(a=>a.path==='transcript/simulation.log')
@@ -362,7 +366,7 @@ function renderOutput(box,files,finished,intro,report){
  const action=(pattern,name)=>{
   const i=files.findIndex(a=>pattern.test(a.path))
   if(i<0||!finished||!state.packaged)return ''
-  const large=files[i].size>=5000000
+  const large=!previewFits(files[i])
   return '<button data-'+(large?'download':'preview')+'="'+i+'">'+(large?'Download ':'')+name+'</button>'
  }
  const errors=failed?diagnostics(events):''
@@ -475,7 +479,7 @@ function desc(a){
 }
 function row(a){
  const id=state.artifacts.indexOf(a),name=a.path.split('/').at(-1),disabled=active(state)||!state.packaged?'disabled':''
- const can=/\.(?:v|sv|rpt|json|jsonl|stdout|stderr|txt|log|vcd|def|sdc|tcl|mk|spef|gds|cdl|yml|xml|lef|lyrdb)$/.test(name)&&a.size<5000000
+ const can=/\.(?:v|sv|rpt|md|json|jsonl|stdout|stderr|txt|log|vcd|def|sdc|tcl|mk|spef|gds|cdl|yml|xml|lef|lyrdb)$/.test(name)&&previewFits(a)
  return '<div class="artifact"><div><button class="link" data-preview="'+id+'" '+(can?disabled:'disabled')+'>'+icon('file')+esc(a.path==='layout.json'?'GDSII layout':name)+'</button><small title="'+esc(a.path)+'">'+esc(desc(a))+' · '+esc(a.tool)+' · '+esc(a.validation)+' · '+date(a.created)+'</small></div><div class="end">'+bytes(a.size)+'<button aria-label="Download '+esc(name)+'" data-download="'+id+'" class="bare" '+disabled+'>'+icon('download')+'</button></div></div>'
 }
 function download(blob,name){

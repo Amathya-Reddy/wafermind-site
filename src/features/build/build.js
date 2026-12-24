@@ -351,6 +351,10 @@ function issuePanel(box,intro,report){
  })
 }
 
+// The IHP preview is a bounded set of polygon outlines, even for large GDSII files.
+function previewFits(a){
+ return a.path==='layout.json'?a.size<=24*1024*1024:a.size<5000000
+}
 function renderOutput(box,files,finished,intro,report){
  const events=allEvents.length?allEvents:state.events||[]
  const log=files.find(a=>a.path==='transcript/simulation.log')
@@ -362,7 +366,7 @@ function renderOutput(box,files,finished,intro,report){
  const action=(pattern,name)=>{
   const i=files.findIndex(a=>pattern.test(a.path))
   if(i<0||!finished||!state.packaged)return ''
-  const large=files[i].size>=5000000
+  const large=!previewFits(files[i])
   return '<button data-'+(large?'download':'preview')+'="'+i+'">'+(large?'Download ':'')+name+'</button>'
  }
  const errors=failed?diagnostics(events):''
@@ -475,7 +479,7 @@ function desc(a){
 }
 function row(a){
  const id=state.artifacts.indexOf(a),name=a.path.split('/').at(-1),disabled=active(state)||!state.packaged?'disabled':''
- const can=/\.(?:v|sv|rpt|json|jsonl|stdout|stderr|txt|log|vcd|def|sdc|tcl|mk|spef|gds|cdl|yml|xml|lef|lyrdb)$/.test(name)&&a.size<5000000
+ const can=/\.(?:v|sv|rpt|md|json|jsonl|stdout|stderr|txt|log|vcd|def|sdc|tcl|mk|spef|gds|cdl|yml|xml|lef|lyrdb)$/.test(name)&&previewFits(a)
  return '<div class="artifact"><div><button class="link" data-preview="'+id+'" '+(can?disabled:'disabled')+'>'+icon('file')+esc(a.path==='layout.json'?'GDSII layout':name)+'</button><small title="'+esc(a.path)+'">'+esc(desc(a))+' · '+esc(a.tool)+' · '+esc(a.validation)+' · '+date(a.created)+'</small></div><div class="end">'+bytes(a.size)+'<button aria-label="Download '+esc(name)+'" data-download="'+id+'" class="bare" '+disabled+'>'+icon('download')+'</button></div></div>'
 }
 function download(blob,name){

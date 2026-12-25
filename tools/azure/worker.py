@@ -1,5 +1,6 @@
 """Stream stage changes and publish a verified archive for a single Azure job."""
 import datetime, hashlib, io, json, math, os, re, resource, stat, time, urllib.request, zipfile
+from pins import SAMPLES
 from runtime import PDK, REV, TT, WORK, fixture, prepare, launch
 
 TOOLS=dict(validate='Icarus + Yosys',simulate='Icarus Verilog',synth='Yosys + ABC',
@@ -35,6 +36,7 @@ def filedata(path,limit=100663296):
     return p.read_bytes()
 
 def classify(name):
+    if name=='gates.bench.out':return None
     if name.startswith(('src/','validate.','ports.','pin-map.','info.')):return 'validate'
     if name.startswith(('test/','simulation.','reference.','vectors.','capture.')) or name.endswith('.vcd'):return 'simulate'
     if name.startswith(('gates.','precheck.','tt/precheck/reports/')):return 'verify'
@@ -50,14 +52,17 @@ def classify(name):
         return next(s for i,s in [(57,'verify'),(54,'timing'),(39,'route'),(35,'cts'),(28,'place'),(13,'floorplan'),(0,'synth')] if int(m[1])>=i)
     return None
 
-def checks(state):
+def checks(state,bench=None):
     proof=json.loads(filedata('validated.json'))
     metrics=json.loads(filedata('runs/wokwi/final/metrics.json'))
-    if proof['samples']!=48 or proof['prechecks']<10:raise ValueError('Incomplete verification')
+    if proof['samples']!=SAMPLES or proof['prechecks']<10 or proof['gateBench']!=bench:
+        raise ValueError('Incomplete verification')
+    gates=f'passed · {SAMPLES} matching samples'
+    if bench:gates+=' · '+bench+' replayed'
     for key in ['magic__drc_error__count','design__lvs_error__count']:
         if metrics.get(key)!=0:raise ValueError('Missing or failing verification metric '+key)
     state['stages']['verify']['checks']=dict(drc='passed · 0 Magic errors',lvs='passed · 0 Netgen errors',
-        precheck='passed · %d checks'%proof['prechecks'],gates='passed · 48 matching samples')
+        precheck='passed · %d checks'%proof['prechecks'],gates=gates)
     t=state['stages']['timing']
     for key,dest in [('setup__ws','worstSlack'),('hold__ws','holdSlack'),('setup__tns','tns')]:
         v=metrics.get('timing__'+key)
@@ -139,7 +144,8 @@ def run(req):
                 if stage=='simulate' and stage not in times:note(stage,'Starting vvp · simulation.log','command')
                 note(stage,msg,'raw' if stage=='simulate' else 'status')
         if proc.wait()!=0:raise RuntimeError(failure or 'The isolated process exited before completing this stage.')
-        checks(state)
+        project=req['project']
+        checks(state,project['bench'] if any(f['kind']=='tb' for f in project['files']) else None)
         finish(state['stage'],'completed')
         state.update(status='completed')
     except Exception as exc:

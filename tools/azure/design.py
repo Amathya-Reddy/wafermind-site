@@ -1,8 +1,7 @@
 """One isolated build. All inputs are data, the flow and the commands are fixed."""
 from pathlib import Path as P
-import json, os, re, shutil, subprocess as sp, sys, time, xml.etree.ElementTree as ET
-from pins import mapped, stimulus
-import klayout.db as kdb
+import gzip, json, os, re, shutil, subprocess as sp, sys, time, xml.etree.ElementTree as ET
+from pins import SAMPLES, bench_adapter, check_trace, mapped, stimulus
 
 def put(path, text):
     p=P(path)
@@ -46,35 +45,106 @@ def simulate(files,bench,name,wave=False,gate=False):
         put('capture.sv','module wm_capture; initial begin $dumpfile("wave.vcd"); $dumpvars(0,'+bench+'); end endmodule\n')
         args+=['-s','wm_capture','capture.sv']
     command(args+files,name+'.compile.log')
-    command(['vvp',name+'.out'],name+'.log',limit=15)
+    if gate and re.search(r'warning: (?:parameter .* not found|ignoring .*extra parameter override)',
+                          P(name+'.compile.log').read_text(errors='replace'),re.I):
+        raise RuntimeError('A gate-level bench cannot override parameters of the synthesized chip.')
+    # Treat $stop as a failure. Gate replay must not overwrite the RTL waveform.
+    command(['vvp','-N',name+'.out']+(['-none'] if gate else []),name+'.log',limit=15)
     out=P(name+'.log').read_text(errors='replace')
-    if re.search(r'^(?:FATAL|ERROR):',out,re.M):raise RuntimeError(out[-550:])
+    error=re.search(r'^(?:FATAL|ERROR):.*',out,re.M)
+    if error:raise RuntimeError(name+'.log · '+error[0][:550])
     return [s for s in out.splitlines() if s.startswith('sample ')]
 
-def preview(gds,top):
-    layout=kdb.Layout()
+def replay_bench(netlist,top,label,ports,mapping,tb,bench):
+    # Routed ports may have been reordered even for a native Tiny Tapeout
+    # design. Rename only the declaration in a simulation copy in that case.
+    cell=label
+    if top==label:
+        cell=label+'_routed'
+        source,n=re.subn(r'(?m)^(\s*module\s+)'+re.escape(label)+r'(?=\s*\()',
+                         r'\g<1>'+cell,P(netlist).read_text())
+        if n!=1:raise RuntimeError('Cannot identify the routed module for testbench replay.')
+        netlist=str(put('gates.routed.v',source))
+    put('gates.adapter.sv','`undef FUNCTIONAL\n`undef SIM\n'+bench_adapter(top,cell,ports,mapping))
+    try:
+        simulate([netlist,'gates.adapter.sv']+tb,bench,'gates.bench',gate=True)
+    except RuntimeError as exc:
+        raise RuntimeError(f'Post-layout testbench {bench} failed. Use top-level ports and fixed parameters. {exc}') from exc
+    if not re.search(r'^WM_GATE_DUT ',P('gates.bench.log').read_text(errors='replace'),re.M):
+        raise RuntimeError(f'Testbench {bench} did not instantiate the routed {top}.')
+
+def verify_netlist(netlist,reference,top,label,ports,mapping,tb,bench):
+    report('verify',f'Checking {SAMPLES} post-layout samples including reset, enable and boundaries')
+    samples=simulate([netlist,'vectors.sv'],'wm_check','gates',gate=True)
+    check_trace(samples,reference)
+    if tb:
+        report('verify','Replaying functional testbench on the post-layout netlist · '+bench)
+        replay_bench(netlist,top,label,ports,mapping,tb,bench)
+    return dict(samples=len(samples),gateBench=bench if tb else None)
+
+# One small manifest and independently downloadable geometry pages. Keep boxes
+# flat (four DBU coordinates per box) since contacts dominate dense layouts.
+PAGE_SHAPES = 32768
+PAGE_COORDS = 160000
+
+def geometry_pages(root, idx):
+    shapes = root.begin_shapes_rec(idx)
+    boxes, polygons, lines, labels = [], [], [], []
+    count = coords = 0
+    while not shapes.at_end():
+        shape, trans = shapes.shape(), shapes.itrans()
+        if shape.is_box() and trans.is_ortho():
+            b = shape.box.transformed(trans)
+            boxes.extend((b.left, b.bottom, b.right, b.top))
+            coords += 4
+        elif shape.is_text():
+            text = shape.text.transformed(trans)
+            labels.append([text.x, text.y, text.string])
+            coords += 2 + len(text.string)
+        elif shape.is_path() and shape.path.width == 0:
+            points = [v for p in shape.path.transformed(trans).each_point() for v in (p.x, p.y)]
+            lines.append(points)
+            coords += len(points)
+        else:
+            # KLayout handles path widths, ends and non-orthogonal references.
+            polygon = shape.polygon.transformed(trans)
+            points = [v for p in polygon.each_point_hull() for v in (p.x, p.y)]
+            polygons.append(points)
+            coords += len(points)
+        shapes.next()
+        count += 1
+        if count >= PAGE_SHAPES or coords >= PAGE_COORDS or shapes.at_end():
+            yield count, dict(boxes=boxes, polygons=polygons, lines=lines, labels=labels)
+            boxes, polygons, lines, labels = [], [], [], []
+            count = coords = 0
+
+def preview(gds, top):
+    import klayout.db as kdb
+    layout = kdb.Layout()
     layout.read(str(gds))
-    root=layout.top_cell()
-    if not root or root.name!=top:raise RuntimeError('GDSII top cell mismatch')
-    box=root.bbox()
-    layers={}
-    count=0
-    for idx in sorted(layout.layer_indexes(),key=lambda i:layout.get_info(i).layer,reverse=True):
-        info=layout.get_info(idx)
-        if info.datatype!=0 or info.layer not in (1,5,6,8,10,19,29,30,49,50,67,126,134):continue
-        shapes=root.begin_shapes_rec(idx)
-        rows=[]
-        while not shapes.at_end() and count<32000:
-            s=shapes.shape()
-            if s.is_box() or s.is_polygon() or s.is_path():
-                pts=[[p.x,p.y] for p in s.polygon.transformed(shapes.itrans()).each_point_hull()]
-                if pts:
-                    rows.append(pts+[pts[0]])
-                    count+=1
-            shapes.next()
-        if rows:layers[str(info.layer)]=rows
-    if not layers:raise RuntimeError('Empty GDSII preview')
-    put('layout.json',json.dumps(dict(bounds=[box.left,box.bottom,box.right,box.top],datatype=0,layers=layers,truncated=count>=32000),separators=(',',':')))
+    root = layout.top_cell()
+    if not root or root.name != top:
+        raise RuntimeError('GDSII top cell mismatch')
+    box = root.bbox()
+    layers = {}
+    # The worker already packages layout.* as GDS artifacts. A page stays
+    # below the single-file preview limit even for a highly repeated cell.
+    for idx in sorted(layout.layer_indexes(), key=lambda i: layout.get_info(i).layer):
+        info = layout.get_info(idx)
+        key = f'{info.layer}/{info.datatype}'
+        pages = []
+        for n, (count, page) in enumerate(geometry_pages(root, idx)):
+            name = f'layout.{info.layer}.{info.datatype}.{n}.gz'
+            data = json.dumps(page, separators=(',', ':')).encode()
+            P(name).write_bytes(gzip.compress(data, compresslevel=1, mtime=0))
+            pages.append(dict(path=name, count=count))
+        if pages:
+            layers[key] = pages
+    if not layers:
+        raise RuntimeError('Empty GDSII preview')
+    bounds = [box.left, box.bottom, box.right, box.top]
+    put('layout.json', json.dumps(dict(version=2, bounds=bounds, dbu=layout.dbu, layers=layers),
+                                  separators=(',', ':')))
 
 def main():
     p=json.loads(P('input.json').read_text())
@@ -98,11 +168,11 @@ def main():
     report('simulate','Running RTL simulation and generating input vectors')
     put('vectors.sv',stimulus(label))
     reference=simulate(rtl+['vectors.sv'],'wm_check','reference',not tb and p.get('waveform',True))
-    if len(reference)!=48:raise RuntimeError('The RTL stopped before the end of the generated test.')
+    check_trace(reference)
     if tb:
         simulate(rtl+tb,p['bench'],'simulation',p.get('waveform',True) and not any('$dump' in P(t).read_text() for t in tb))
     else:
-        put('simulation.log','Generated test · 48 input samples. No user assertions supplied.\n'+'\n'.join(reference)+'\n')
+        put('simulation.log',f'Generated test · {SAMPLES} input samples. No user assertions supplied.\n'+'\n'.join(reference)+'\n')
     for line in P('simulation.log').read_text(errors='replace').splitlines()[:35]:report('simulate',line[:330])
     tiles=p.get('tiles','2x2')
     template='tt/tech/'+tech+'/def/tt_block_'+tiles+'_pgvdd.def'
@@ -127,9 +197,7 @@ def main():
         shutil.copyfile(origin,out/(label+dest))
     netlist=str(out/(label+'.v'))
     gds=out/(label+'.gds')
-    report('verify','Checking post-layout gate netlist with the 48 original vectors')
-    samples=simulate([netlist,'vectors.sv'],'wm_check','gates',gate=True)
-    if reference!=samples:raise RuntimeError('RTL and gate-level traces disagree. Compare reference.log and gates.log.')
+    verification=verify_netlist(netlist,reference,top,label,ports,mapping,tb,p.get('bench',''))
     report('verify','Running Tiny Tapeout precheck and IHP KLayout DRC')
     command(['python3','precheck.py','--gds',str(gds.resolve()),'--tech',tech],'precheck.log',cwd='tt/precheck',limit=170)
     checks=ET.parse('tt/precheck/reports/results.xml').findall('.//testcase')
@@ -138,7 +206,7 @@ def main():
     report('verify',str(len(checks))+' prechecks passed')
     report('gds','Reopening the routed GDSII in KLayout and preparing reports')
     preview(gds,label)
-    put('validated.json',json.dumps(dict(top=label,prechecks=len(checks),samples=len(samples),pdk=tech,tiles=tiles,librelane='3.1.0rc1')))
+    put('validated.json',json.dumps(dict(top=label,prechecks=len(checks),pdk=tech,tiles=tiles,librelane='3.1.0rc1',**verification)))
 if __name__=='__main__':
     try:main()
     except Exception as err:

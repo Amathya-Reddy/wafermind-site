@@ -47,25 +47,105 @@ def mapped(top,ports,clock=''):
     lines.append('  '+top+' dut(\n    '+',\n    '.join('.'+k+'('+v+')' for k,v in pins.items())+'\n  );')
     return label,'\n'.join(lines+['endmodule','']),pins
 
+# (rst_n, ena, ui_in, uio_in). Keep the original 48 cycles consecutive
+# immediately after three reset cycles, then interrupt stateful designs.
+VECTORS = (
+    (0,1,0,0),
+    *((1,1,(i*73+11)&255,(i*13+19)&255) for i in range(48)),
+    (1,0,0,255), (1,0,255,0), (1,1,255,0),
+    (0,0,255,255), (0,1,85,170), (1,1,0,0),
+    (1,1,255,255), (1,1,0,255), (1,1,1,254), (1,1,254,1),
+    (1,1,127,128), (1,1,128,127), (1,1,85,170), (1,1,170,85),
+    (1,1,0,0),
+)
+SAMPLES = len(VECTORS)
+OUTPUTS = ('uo_out','uio_out','uio_oe')
+
 def stimulus(top):
-    return f"""\x60timescale 1ns/1ps
+    cycles='\n'.join(f"   tick({i}, {r}, {e}, 8'h{a:02x}, 8'h{b:02x});"
+                     for i,(r,e,a,b) in enumerate(VECTORS))
+    return f"""`timescale 1ns/1ps
 module wm_check;
  reg [7:0] ui_in=0, uio_in=0;
  reg clk=0, rst_n=0, ena=1;
  wire [7:0] uo_out, uio_out, uio_oe;
  {top} dut(.*);
  always #50 clk=~clk;
- integer i;
+ task tick(input integer i, input r, e, input [7:0] a, b);
+ begin
+   // Drive between clock edges and sample after falling-edge updates settle.
+   #1; rst_n=r; ena=e; ui_in=a; uio_in=b;
+   @(negedge clk); #1;
+   $display("sample %0d %b %b %b",i,uo_out,uio_out,uio_oe);
+ end
+ endtask
  initial begin
-   repeat(3) @(negedge clk);
-   rst_n=1;
-   for(i=0;i<48;i=i+1) begin
-     ui_in=(i*73+11) & 255;
-     uio_in=(i*13+19) & 255;
-     @(negedge clk);
-     $display("sample %0d %b %b %b",i,uo_out,uio_out,uio_oe);
-   end
+   repeat(2) @(negedge clk);
+{cycles}
    $finish;
  end
 endmodule
 """
+
+def check_trace(lines,reference=None):
+    source='RTL' if reference is None else 'Gate'
+    if len(lines)!=SAMPLES:
+        raise RuntimeError(f'{source} trace has {len(lines)} samples, expected {SAMPLES}.')
+    for i,(line,(r,e,a,b)) in enumerate(zip(lines,VECTORS)):
+        where=f'{source} sample {i} (rst_n={r}, ena={e}, ui_in={a:02x}, uio_in={b:02x})'
+        parts=line.split()
+        if len(parts)!=5 or parts[:2]!=['sample',str(i)]:
+            raise RuntimeError(f'{where}: malformed or out-of-order trace.')
+        for j,bus in enumerate(OUTPUTS,2):
+            value=parts[j]
+            if not re.fullmatch('[01]{8}',value):
+                raise RuntimeError(f'{where}: unknown or invalid {bus}={value[:32]}.')
+            if reference is not None:
+                expected=reference[i].split()[j]
+                if value!=expected:
+                    raise RuntimeError(f'{where}: {bus}={value}, RTL expected {expected}.')
+
+def bench_adapter(top,cell,ports,mapping):
+    """Expose the original port list to a bench driving a routed tile."""
+    # Keep the Yosys port order for positional connections. A separate prefix
+    # avoids collisions with user ports named ui_in, clk, etc.
+    prefix='wm_'
+    while any(p.startswith(prefix) for p in ports):
+        prefix+='_'
+    decl=[]
+    wiring=[]
+    unused={f'{bus}[{i}]' for bus in ('ui_in','uio_in') for i in range(8)}
+    defaults={'clk':0,'ena':1,'rst_n':1}
+    for name,port in ports.items():
+        width=len(port['bits'])
+        lo=port.get('offset',0)
+        hi=lo+width-1
+        left,right=(lo,hi) if port.get('upto') else (hi,lo)
+        size=f'[{left}:{right}] ' if width>1 or lo else ''
+        sign='signed ' if port.get('signed') else ''
+        decl.append(f"{port['direction']} wire {sign}{size}{name}")
+        pin=mapping[name]
+        expr=re.sub(r'\b[a-z_]+\b',lambda m:prefix+m[0],pin)
+        if port['direction']=='output':
+            wiring.append(f'assign {name} = {expr};')
+        elif pin=='~rst_n':
+            defaults.pop('rst_n')
+            wiring.append(f'assign {prefix}rst_n = ~{name};')
+        else:
+            defaults.pop(pin,None)
+            if pin in ('ui_in','uio_in'):
+                unused.difference_update(f'{pin}[{i}]' for i in range(8))
+            unused.difference_update(re.findall(r'\w+\[\d+\]',pin))
+            wiring.append(f'assign {expr} = {name};')
+    lines=[f"module {top} ("+', '.join(decl)+');']
+    for pin,(_,width) in STANDARD.items():
+        lines.append('wire '+('[7:0] ' if width==8 else '')+prefix+pin+';')
+    for pin,val in defaults.items():
+        lines.append(f"assign {prefix}{pin} = 1'b{val};")
+    for pin in sorted(unused):
+        lines.append(f"assign {prefix}{pin} = 1'b0;")
+    lines.extend(wiring)
+    conns=', '.join(f'.{p}({prefix}{p})' for p in STANDARD)
+    lines.extend([f'{cell} {prefix}tile({conns});',
+                  'initial $display("WM_GATE_DUT %m");','endmodule',''])
+    return '\n'.join(lines)

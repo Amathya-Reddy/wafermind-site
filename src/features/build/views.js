@@ -1,3 +1,4 @@
+import {decodePage,paintPage} from './geometry.js'
 export const $=id=>document.getElementById(id)
 export const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 export const bytes=x=>x<1024?x+' B':x<1048576?(x/1024).toFixed(1)+' KiB':(x/1048576).toFixed(1)+' MiB'
@@ -13,7 +14,9 @@ const paths={
   file:'M5 3h9l5 5v13H5zM14 3v6h5M8 13h8m-8 4h6'
 }
 export function icon(k){return '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="'+(['play','stop'].includes(k)?'currentColor':'none')+'" stroke="currentColor" stroke-width="'+(k==='more'?3:1.7)+'" stroke-linejoin="round" stroke-linecap="round"><path d="'+paths[k]+'"/></svg>'}
+let disposeLayout
 export function modal(title,html,wide=false){
+ disposeLayout?.()
  $('modalTitle').textContent=title
  $('modalbody').innerHTML=html
  $('modal').classList.toggle('wide',wide)
@@ -107,8 +110,8 @@ export function waveform(text){
  }
  $('waveCursor').oninput=$('radix').onchange=$('zoom').oninput=draw;draw()
 }
-export function layout(text,def=false){
- let layers,bounds,note
+export function layout(text,def=false,fetchPage){
+ let layers,bounds,note,paged=false
  if(def){
   const m=text.match(/DIEAREA\s*\(\s*(-?\d+)\s+(-?\d+)\s*\)\s*\(\s*(-?\d+)\s+(-?\d+)/)
   if(!m)throw Error('This DEF does not contain a rectangular die.')
@@ -126,34 +129,178 @@ export function layout(text,def=false){
   note='DEF overview · Die outline, row guides, placement origins and available route segments.'
  }else{
   const obj=JSON.parse(text);bounds=obj.bounds;layers=obj.layers
-  note='KLayout geometry · Drawing layers, datatype '+(obj.datatype??20)+' · Polygon outlines'+(obj.truncated?' · First 32,000 shapes':'')
+  if(obj.version===2){
+   paged=true
+   note='Layer / datatype · Zoom in to read text labels'
+  }else{
+   note='Legacy preview · Datatype '+(obj.datatype??20)+(obj.truncated?' · Incomplete geometry. Rebuild for all layers.':'')
+  }
  }
  const colors=['#8b9fbe','#6bd7a7','#df956d','#a682dd','#6bcce0','#e7c367','#78dfa8','#f78691','#8ebbff']
- modal(def?'Physical design':'GDSII layout','<p>'+esc(note)+'</p><div class="layerlist" id="layers"></div><canvas class="viewer" id="die" width="1200" height="800"></canvas><div class="row"><button id="resetZoom">Fit layout</button><span class="meta">Scroll to zoom · Drag to pan · Toggle layers above</span></div>',true)
- const canvas=$('die'),c=canvas.getContext('2d'),visible=new Set(Object.keys(layers))
- const [x,y,x2,y2]=bounds;let scale,dx,dy
- function fit(){scale=Math.min(1120/(x2-x),730/(y2-y));dx=600-(x+x2)/2*scale;dy=400+(y+y2)/2*scale;draw()}
- function draw(){
-  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,1200,800);c.setTransform(scale,0,0,-scale,dx,dy)
-  c.lineWidth=1.5/scale;c.strokeStyle='#b5d2df';c.strokeRect(x,y,x2-x,y2-y)
-  Object.entries(layers).forEach(([k,paths],i)=>{
-   if(!visible.has(k))return
-   c.fillStyle=c.strokeStyle=colors[i%colors.length];c.globalAlpha=def ? .83 : .65
-   for(const path of paths){
+ const keys=Object.keys(layers),visible=new Set(keys)
+ const totals=new Map(keys.map(k=>[k,paged?layers[k].reduce((n,p)=>n+p.count,0):layers[k].length]))
+ const total=[...totals.values()].reduce((a,b)=>a+b,0)
+ const controls=paged?'<button id="allLayers">All</button><button id="noLayers">None</button>':''
+ modal(def?'Physical design':'GDSII layout','<p>'+esc(note)+'</p><div class="layerlist" id="layers">'+controls+'</div>'+
+  '<div class="meta" id="layoutStatus" role="status"></div><canvas class="viewer" id="die" width="1200" height="800"></canvas>'+
+  '<div class="row"><button id="resetZoom">Fit layout</button><button id="layoutOut" aria-label="Zoom out">−</button><button id="layoutIn" aria-label="Zoom in">+</button><span class="meta">Scroll to zoom · Drag to pan · Toggle layers above</span></div>',true)
+ const canvas=$('die'),front=canvas.getContext('2d'),status=$('layoutStatus')
+ const buffer=canvas.cloneNode(),c=buffer.getContext('2d',{willReadFrequently:true})
+ const snapshot=canvas.cloneNode()
+ const [x,y,x2,y2]=bounds
+ const fitScale=Math.min(1120/Math.max(1,x2-x),730/Math.max(1,y2-y))
+ const controller=new AbortController(),{signal}=controller
+ const pages=[],buttons=new Map()
+ let view,painted,frame,timer,iterator,moving=false,loaded=0,failed=0,rendered=0
+ const number=n=>n.toLocaleString('en-US')
+ function progress(){
+  if(!paged)return
+  const stage=failed?'Incomplete · '+failed+' missing or invalid '+(failed===1?'page':'pages')+'. Reopen to retry'
+   :loaded<total?'Loading':moving||rendered<pages.length?'Drawing':'Ready'
+  const message=stage+' · '+number(loaded)+' / '+number(total)+' shapes · '+visible.size+' / '+keys.length+' layers visible'
+  if(message!==status.textContent)status.textContent=message
+ }
+ function* paint(){
+  c.resetTransform();c.clearRect(0,0,1200,800);c.globalAlpha=1
+  c.setTransform(view.scale,0,0,-view.scale,view.dx,view.dy)
+  c.lineWidth=(paged&&view.scale<fitScale*4 ? .65 : 1.5)/view.scale;c.strokeStyle='#b5d2df';c.strokeRect(x,y,x2-x,y2-y)
+  yield* append()
+ }
+ function* append(){
+  for(;rendered<pages.length;rendered++){
+   const {key,data}=pages[rendered]
+   if(!visible.has(key))continue
+   c.fillStyle=c.strokeStyle=buttons.get(key).style.color
+   if(paged){
+    yield* paintPage(c,data,view,view.scale>=fitScale*12||totals.get(key)===1)
+    continue
+   }
+   // DEF and archived JSON use the original nested point lists.
+   for(let i=0;i<data.length;i++){
+    if(i%512===0)yield
+    const path=data[i]
     if(!path.length)continue
-    if(path.length===1){c.fillRect(...path[0],6/scale,6/scale);continue}
+    c.globalAlpha=def ? .83 : .7
+    if(path.length===1){c.fillRect(...path[0],6/view.scale,6/view.scale);continue}
     c.beginPath();c.moveTo(...path[0]);for(let j=1;j<path.length;j++)c.lineTo(...path[j])
     if(!def){c.closePath();c.globalAlpha=.19;c.fill();c.globalAlpha=.7}c.stroke()
    }
-  });c.globalAlpha=1
+  }
  }
- Object.keys(layers).forEach((k,i)=>{
-  const b=document.createElement('button');b.textContent=(def?'':'L')+k;b.style.color=colors[i%colors.length];b.setAttribute('aria-pressed','true')
-  b.onclick=()=>{if(visible.has(k))visible.delete(k);else visible.add(k);b.setAttribute('aria-pressed',visible.has(k));draw()};$('layers').append(b)
+ function schedule(){
+  if(!frame&&!timer&&!signal.aborted)frame=requestAnimationFrame(tick)
+ }
+ function tick(){
+  frame=0
+  if(signal.aborted)return
+  iterator??=append()
+  const until=performance.now()+7
+  do{
+   if(iterator.next().done){iterator=null;break}
+  }while(performance.now()<until)
+  if(!moving||!iterator){
+   front.clearRect(0,0,1200,800);front.drawImage(buffer,0,0)
+   painted=view;moving=false
+  }
+  progress()
+  if(iterator)schedule()
+ }
+ function redraw(){
+  clearTimeout(timer);timer=0;rendered=0;iterator=paint();schedule();progress()
+ }
+ function fit(){
+  moving=false
+  view={scale:fitScale,dx:600-(x+x2)/2*fitScale,dy:400+(y+y2)/2*fitScale}
+  redraw()
+ }
+ // During continuous gestures, move the cached pixels immediately. Only
+ // re-rasterize the visible vectors once the pointer settles.
+ function move(next){
+  view=next
+  cancelAnimationFrame(frame);frame=0;clearTimeout(timer)
+  if(painted){
+   if(!moving){
+    const copy=snapshot.getContext('2d')
+    copy.clearRect(0,0,1200,800);copy.drawImage(buffer,0,0)
+    moving=true;progress()
+   }
+   const f=view.scale/painted.scale
+   front.clearRect(0,0,1200,800)
+   front.drawImage(snapshot,view.dx-painted.dx*f,view.dy-painted.dy*f,1200*f,800*f)
+  }
+  timer=setTimeout(redraw,80)
+ }
+ function select(next){
+  moving=false
+  for(const [key,b] of buttons){
+   if(next(key))visible.add(key);else visible.delete(key)
+   b.setAttribute('aria-pressed',visible.has(key))
+  }
+  redraw()
+ }
+ keys.forEach((key,i)=>{
+  const b=document.createElement('button')
+  b.textContent=(def?'':'L')+key+(paged?' · '+number(totals.get(key)):'')
+  b.style.color=colors[i%colors.length];b.setAttribute('aria-pressed','true')
+  b.onclick=()=>select(k=>k===key?!visible.has(k):visible.has(k))
+  buttons.set(key,b);$('layers').append(b)
  })
  $('resetZoom').onclick=fit
- canvas.onwheel=e=>{e.preventDefault();const f=e.deltaY>0?.85:1.18,px=e.offsetX*1200/canvas.clientWidth,py=e.offsetY*800/canvas.clientHeight;dx=px+(dx-px)*f;dy=py+(dy-py)*f;scale*=f;draw()}
+ function zoom(factor,px=600,py=400){
+  const scale=Math.max(fitScale/8,Math.min(fitScale*65536,view.scale*factor))
+  const f=scale/view.scale
+  move({scale,dx:px+(view.dx-px)*f,dy:py+(view.dy-py)*f})
+ }
+ $('layoutIn').onclick=()=>zoom(2)
+ $('layoutOut').onclick=()=>zoom(.5)
+ canvas.onwheel=e=>{
+  e.preventDefault()
+  zoom(e.deltaY>0 ? .85 : 1.18,e.offsetX*1200/canvas.clientWidth,e.offsetY*800/canvas.clientHeight)
+ }
  canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId)
- canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId)){dx+=e.movementX*1200/canvas.clientWidth;dy+=e.movementY*800/canvas.clientHeight;draw()}}
+ canvas.onpointermove=e=>{
+  if(canvas.hasPointerCapture(e.pointerId))move({...view,dx:view.dx+e.movementX*1200/canvas.clientWidth,dy:view.dy+e.movementY*800/canvas.clientHeight})
+ }
+ const dispose=()=>{
+  controller.abort();cancelAnimationFrame(frame);clearTimeout(timer)
+  canvas.onwheel=canvas.onpointerdown=canvas.onpointermove=null
+  pages.length=0;iterator=null;buffer.width=snapshot.width=0
+  $('modal').removeEventListener('close',dispose)
+  disposeLayout=null
+ }
+ disposeLayout=dispose
+ $('modal').addEventListener('close',dispose)
+ if(!paged){
+  for(const key of keys)pages.push({key,data:layers[key]})
+  fit();return
+ }
+ $('allLayers').onclick=()=>select(()=>true)
+ $('noLayers').onclick=()=>select(()=>false)
  fit()
+ // Round-robin across layers so a dense contact layer cannot delay the rest.
+ const pending=keys.flatMap(key=>layers[key].map((p,index)=>({...p,key,index})))
+ pending.sort((a,b)=>a.index-b.index||a.count-b.count)
+ async function read({key,index,path,count}){
+  if(!/^\d+\/\d+$/.test(key)||path!=='layout.'+key.replace('/','.')+'.'+index+'.gz')throw Error('Invalid layout page')
+  const data=await decodePage(await fetchPage(path,signal),count)
+  return {key,data,count}
+ }
+ async function load(){
+  // Keep compositing order independent of which network request finishes first.
+  while(pending.length&&!signal.aborted){
+   const batch=[]
+   while(pending.length&&batch.length<3){
+    const i=pending.findIndex(p=>visible.has(p.key))
+    batch.push(read(pending.splice(Math.max(0,i),1)[0]))
+   }
+   const results=await Promise.allSettled(batch)
+   if(signal.aborted)return
+   for(const result of results){
+    if(result.status==='rejected'){failed++;continue}
+    pages.push(result.value);loaded+=result.value.count
+   }
+   schedule();progress()
+  }
+ }
+ load()
 }

@@ -50,7 +50,7 @@ export function createJobsClient({ request, identity, guest }: JobsOptions) {
     input: (id: string) => call(job(id) + '/input'),
     cancel: (id: string): Promise<{status: string}> => call(job(id) + '/cancel', { body: {} }),
     events: (id: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array<ArrayBuffer>>> => call(job(id) + '/events', { mode: 'events', signal }),
-    artifact: (id: string, path: string): Promise<Blob> => call(job(id) + '/file?path=' + encodeURIComponent(path), { mode: 'blob' }),
+    artifact: (id: string, path: string, signal?: AbortSignal): Promise<Blob> => call(job(id) + '/file?path=' + encodeURIComponent(path), { mode: 'blob', signal }),
     bundle: (id: string): Promise<{url: string; sha256: string}> => call(job(id) + '/bundle'),
   }
 }

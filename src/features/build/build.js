@@ -351,8 +351,9 @@ function issuePanel(box,intro,report){
  })
 }
 
-// The IHP preview is a bounded set of polygon outlines, even for large GDSII files.
+// A GDS click opens its manifest, regardless of the stream's download size.
 function previewFits(a){
+ if(a.path.endsWith('.gds'))return state.artifacts.some(f=>f.path==='layout.json'&&previewFits(f))
  return a.path==='layout.json'?a.size<=24*1024*1024:a.size<5000000
 }
 function renderOutput(box,files,finished,intro,report){
@@ -454,7 +455,7 @@ function render(){
  }else if(view==='files'){
   if(!files.length){box.innerHTML=intro+empty('No indexed artifacts yet','Files are indexed after each stage.','folder');return}
   box.innerHTML=(finished?'<div class="meta">Run '+esc(state.id.slice(0,8))+' · '+bytes(state.bytes)+' · '+files.length+' files</div>':'<div class="meta">Downloads unlock when the worker packages this run.</div>')+keys.map(k=>{
-   const group=files.filter(a=>a.stage===k)
+   const group=files.filter(a=>a.stage===k&&!/^layout\..+\.gz$/.test(a.path))
    if(!group.length)return ''
    const dirs=[...new Set(group.map(a=>a.path.includes('/')?a.path.split('/')[0]:'Project'))]
    return '<details '+(artifactStage===k?'open':'')+'><summary>'+label(k)+'  ·  '+group.length+'</summary>'+dirs.map(d=>'<details><summary>'+esc(d)+'</summary>'+group.filter(a=>(a.path.includes('/')?a.path.split('/')[0]:'Project')===d).map(row).join('')+'</details>').join('')+'</details>'
@@ -495,10 +496,11 @@ function bindFiles(){
   const path=a.path.endsWith('.gds')?'layout.json':a.path
   if(path==='layout.json'&&!state.artifacts.some(f=>f.path===path))throw Error('Choose Final GDSII to render the merged stream.')
   modal('Opening artifact','<p>Loading '+esc(path)+'…</p>')
+  const opening=$('modalbody').firstChild
   const text=await (await getFile(path,id)).text()
-  if(id!==state?.id||!$('modal').open)return
+  if(id!==state?.id||!$('modal').open||!opening.isConnected)return
   if(path.endsWith('.vcd'))return waveform(text)
-  if(path.endsWith('.def')||path==='layout.json')return layout(text,path.endsWith('.def'))
+  if(path.endsWith('.def')||path==='layout.json')return layout(text,path.endsWith('.def'),(part,signal)=>client.artifact(id,part,signal))
   modal(a.path,'<p>'+esc(desc(a))+' · '+bytes(a.size)+' · '+esc(a.tool)+'</p><pre class="preview">'+esc(text.slice(0,400000))+'</pre>'+(text.length>400000?'Preview limited to 400,000 characters.':'')+'<button id="getArtifact">Download file</button>',true)
   button('getArtifact',async()=>download(await getFile(path,id),path.split('/').at(-1)))
  }))

@@ -139,3 +139,8 @@ button.step-play:focus-visible{outline-offset:-2px}
 #ihp-status{color:var(--warn);margin-top:8px}
 #ihp-code{color:var(--text);background:var(--sub);width:100%;font:12px var(--mono)}
 @media(max-width:720px){.ihp-grid{grid-template-columns:minmax(0,1fr)}#ihp{font-size:12px;white-space:normal}}
+
+/* Keep the layout's aspect ratio and controls usable on short screens. */
+#die{width:min(100%,90vh);height:auto;margin-inline:auto;touch-action:none;cursor:grab}
+#die:active{cursor:grabbing}
+#layers{max-height:16vh;overflow:auto}

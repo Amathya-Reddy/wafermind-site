@@ -1,8 +1,8 @@
 """Submit a small real build using the same guest API as the editor."""
-import hashlib,io,json,secrets,sys,time,urllib.error,urllib.parse,urllib.request,uuid,zipfile
-from pins import SAMPLES,VECTORS,check_trace
+import os,hashlib,io,json,secrets,sys,time,urllib.error,urllib.parse,urllib.request,uuid,zipfile
+from pins import SAMPLES,check_trace
 from runtime import fixture,PDK
-ENDPOINT='https://wafermind-api.whitecoast-4c11959e.eastasia.azurecontainerapps.io'
+ENDPOINT=os.getenv('WM_STAGE_URL','').rstrip('/')
 guest=secrets.token_hex(32)
 def call(path,body=None,binary=False):
     req=urllib.request.Request(ENDPOINT+path,None if body is None else json.dumps(body).encode(),
@@ -18,33 +18,36 @@ def project(default=False):
     p=fixture()
     p.update(project=uuid.uuid4().hex,target='gds',platform=PDK)
     if default:
-        p.update(top='counter',clock='clk',bench='counter_tb',tiles='2x2')
+        p.update(top='counter',clock='clk',bench='counter_tb')
         p['files'][0].update(name='counter.v',text=p['files'][0]['text'].replace('module x','module counter'))
         p['files'].append(dict(name='counter_tb.v',kind='tb',text='module counter_tb; reg clk=0,reset=1; wire [7:0] count; counter dut(.*); always #5 clk=~clk; initial begin repeat(2) @(negedge clk); if(count!==0) $fatal(1,"Reset"); reset=0; repeat(16) @(negedge clk); if(count!==16) $fatal(1,"Count"); $display("PASS"); $finish; end endmodule\n'))
     return p
 
 def check_bundle(z,bench):
     proof=json.loads(z.read('validated.json'))
-    if proof['prechecks']<10 or proof['samples']!=SAMPLES or proof['gateBench']!=(bench or None):
-        raise ValueError('Incomplete verification')
+    execution=json.loads(z.read('execution.json'))
+    checks=execution['stages']['verify']['checks']
+    if not all(checks.get(k,'').startswith('passed') for k in ('magic','klayout','lvs','antenna','gates')):
+        raise ValueError('Missing or failed verification')
+    ports=json.loads(z.read('run/validate/interface.json'))['ports']
     def trace(name):
         return [s for s in z.read(name).decode(errors='replace').splitlines() if s.startswith('sample ')]
-    reference=trace('reference.log')
-    check_trace(reference)
-    check_trace(trace('gates.log'),reference)
-    # Both probe fixtures are free-running counters without an enable input.
-    # Catch the same known but wrong result in both simulations.
+    reference=trace('run/simulate/reference.log')
+    check_trace(reference,ports)
+    check_trace(trace('run/verify/gates.log'),ports,reference)
     count=0
-    for i,(rst_n,_,_,_) in enumerate(VECTORS):
-        count=(count+1)&255 if rst_n else 0
-        if reference[i].split()[2:]!=[f'{count:08b}','00000000','00000000']:
-            raise ValueError(f'Counter mismatch at sample {i}, expected {count}')
+    for i,row in enumerate(reference):
+        count=0 if i in (0,52,53) else (count+1)&255
+        if row.split()[2]!=f'{count:08b}':raise ValueError(f'Wrong count at sample {i}')
     if bench:
-        for name in ('transcript/simulation.log','gates.bench.log'):
+        for name in ('transcript/simulation.log','run/verify/gates.bench.log'):
             if b'PASS' not in z.read(name).splitlines():raise ValueError('Counter check missing in '+name)
     return proof
 
 def main():
+    address=urllib.parse.urlsplit(ENDPOINT)
+    if address.scheme!='https' or not address.hostname or not address.hostname.endswith('.azurecontainerapps.io') or 'stage' not in address.hostname.split('.')[0]:
+        raise SystemExit('Set WM_STAGE_URL to the authorized Azure staging API.')
     p=project('--default' in sys.argv)
     start=time.monotonic()
     path='/jobs/'+call('/jobs',p)['id']
@@ -69,7 +72,7 @@ def main():
         assert z.testzip() is None
         proof=check_bundle(z,p['bench'])
         print(proof)
-        for name in ['tt_submission/'+proof['top']+'.gds','layout.json','events.jsonl','transcript/simulation.log','tt/precheck/reports/results.xml']:
+        for name in ['export/'+proof['top']+'.gds','layout.json','events.jsonl','transcript/simulation.log','run/verify/verification.json']:
             f=call(path+'/file?path='+urllib.parse.quote(name),binary=True)
             assert f and f==z.read(name),name
             print(name,len(f))

@@ -1,4 +1,5 @@
-"""Local Icarus regressions. No job submission, PDK download or worker launch."""
+"""Offline control and real Icarus tests. No customer projects or cloud jobs."""
+from contextlib import chdir
 import io
 import json
 import os
@@ -6,207 +7,157 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 import zipfile
+from unittest.mock import patch
 
-TOOLS = Path(__file__).resolve().parents[1] / 'tools'
-sys.path[:0] = [str(TOOLS / 'azure'), str(TOOLS)]
-import design
-import pins
-import probe
-import runtime
-import sim_matrix
-import worker
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools/azure'))
+import design, pins, worker, runtime, probe
+from contract import clean, stage_keys, job_key
+from physical import dimensions, metrics
+from asic_designs import designs
 
 
-def ports(**widths):
-    return {name: dict(direction='input' if size > 0 else 'output', bits=list(range(abs(size))))
-            for name, size in widths.items()}
-
-
-def tile(body, name='tt_um_test'):
-    return f'module {name} ({pins.PORTS});\n{body}\nendmodule\n'
-
-
-ECHO = """assign uo_out = ui_in;
-assign uio_out = uio_in;
-assign uio_oe = {6'b0, rst_n, ena};"""
+def io_map(**widths):
+    ports={k:dict(bits=list(range(abs(v))),direction='input' if v>0 else 'output') for k,v in widths.items()}
+    return pins.interface(dict(ports=ports,cells={}))
 
 
 class Verification(unittest.TestCase):
     def setUp(self):
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.addCleanup(os.chdir, os.getcwd())
-        os.chdir(temp.name)
-        env = patch.dict(os.environ, PDK_ROOT=temp.name, PDK=runtime.PDK)
-        env.start()
-        self.addCleanup(env.stop)
-        # These tiny gate fixtures use only Verilog primitives. Keep the actual
-        # gate compile path and flags without requiring an installed kit.
-        design.put(runtime.PDK+'/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v', '')
-        design.put('vectors.sv', pins.stimulus('tt_um_test'))
+        path=Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(chdir(path))
+        self.enterContext(patch.dict(os.environ,PDK_ROOT=str(path),PDK=runtime.PDK))
+        self.enterContext(patch.object(worker,'WORK',path))
+        design.put(runtime.PDK+'/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v','')
+        self.p=runtime.fixture()
 
-    def trace(self, body=ECHO, gate=False):
-        design.put('tile.v', tile(body))
-        return design.simulate(['tile.v','vectors.sv'], 'wm_check', 'gates' if gate else 'reference', gate=gate)
+    def test_wide(self):
+        io=io_map(a=32,b=32,operation=4,clk=1,reset=1,result=-32)
+        self.assertEqual(io['counts'],dict(input=70,output=32,inout=0))
+        self.assertEqual(io['total'],102)
+        self.assertEqual(pins.terminals('a',io['ports']['a'])[-1],'a[31]')
 
-    def test_actual_driven_cycles(self):
-        lines = self.trace()
-        pins.check_trace(lines)
-        observed = [tuple(int(x,2) for x in row.split()[2:]) for row in lines]
-        self.assertEqual(len(observed), 64)
-        self.assertEqual(observed[0], (0,0,1))
-        self.assertEqual(observed[1:49], [((i*73+11)%256,(i*13+19)%256,3) for i in range(48)])
-        self.assertEqual([c for _,_,c in observed[49:55]], [2,2,3,0,1,3])
-        for pair in [(0,0),(255,255),(0,255),(255,0),(127,128),(128,127),(85,170),(170,85)]:
-            self.assertIn((*pair,3), observed)
+    def test_ascending_range_and_inout(self):
+        io=pins.interface(dict(ports=dict(bus=dict(direction='inout',offset=4,upto=1,bits=list(range(4)))),cells={}))
+        self.assertEqual(io['counts']['inout'],4)
+        self.assertIn('[4:7]',pins.bench_adapter('top','dut',io['ports']))
 
-    def test_equal_unknowns_and_high_impedance_cannot_pass(self):
-        for bus,expr in zip(pins.OUTPUTS,('ui_in','uio_in',"{6'b0, rst_n, ena}")):
-            for bit in 'xz':
-                with self.subTest(bus=bus,bit=bit):
-                    bad = ECHO.replace('= '+expr+';', "= 8'b00000"+bit+"00;")
-                    rtl = self.trace(bad)
-                    gates = self.trace(bad,gate=True)
-                    self.assertEqual(rtl, gates)
-                    with self.assertRaisesRegex(RuntimeError, 'RTL sample 0 .*'+bus):
-                        pins.check_trace(rtl)
-                    with self.assertRaisesRegex(RuntimeError, 'Gate sample 0 .*'+bus):
-                        pins.check_trace(gates,rtl)
+    def test_manual_coverage(self):
+        io=io_map(a=4,y=-1)
+        cfg=dict(mode='manual',spacing=2,pins=[dict(port='a',side='left',order='msb'),dict(port='y',side='right',order='lsb')])
+        self.assertEqual([r['pin'] for r in pins.assignment(io,cfg)],['a[3]','a[2]','a[1]','a[0]','y'])
+        cfg['pins'].pop()
+        with self.assertRaisesRegex(ValueError,'Missing'):pins.assignment(io,cfg)
+        cfg['pins'].append(dict(port='a[0]',side='left',order='lsb'))
+        with self.assertRaisesRegex(ValueError,'duplicate'):pins.assignment(io,cfg)
 
-    def test_reset_enable_and_boundary_faults(self):
-        rtl = self.trace()
-        for condition,index in [('!rst_n',0),('!ena',49),("ui_in==255 && uio_in==255 && rst_n",55)]:
-            with self.subTest(condition=condition):
-                gate = self.trace(ECHO.replace('= ui_in;',f'= ({condition}) ? ~ui_in : ui_in;'),gate=True)
-                with self.assertRaisesRegex(RuntimeError, f'Gate sample {index} .*uo_out=.*RTL expected'):
-                    pins.check_trace(gate,rtl)
+    def test_unsupported_config(self):
+        for data in [dict(top='danger;exit'),dict(clock='clk]'),dict(parameters={'A':True}),
+                     dict(files=[dict(name='../x.v')]),dict(parameters={'A;bad':3}),
+                     dict(config={'route':{'min':'Metal5'}}),dict(config={'place':{'density':float('nan')}}),
+                     dict(config={'power':{'gnd':'bad name'}}),dict(config={'power':{'width':-1}}),
+                     dict(config={'synth':{'script':'tcl'}}),dict(config={'timing':{'corner':'no'}})]:
+            with self.subTest(data=data),self.assertRaises(ValueError):clean({**self.p,**data})
 
-    def test_malformed_truncated_duplicate_and_reordered_samples(self):
-        good = self.trace()
-        for bad in [good[:-1],good+good[:1],good[:1]+good[:-1],good[::-1],
-                    ['sample 0 1 0 1']+good[1:],['sample 0']+good[1:]]:
-            for reference in (None,good):
-                with self.assertRaises(RuntimeError):
-                    pins.check_trace(bad,reference)
+    def test_stage_invalidation(self):
+        keys=lambda v='1',**kw:stage_keys(clean(dict(self.p,**kw)),v)
+        a=keys()
+        for change,start in [({'floorplan':{'height':987,'sizing':'manual'}},'floorplan'),
+                             ({'route':{'min':'Metal1'}},'route'),({'power':{'pitch':60}},'power'),
+                             ({'power':{'gnd':'VSS'}},'floorplan'),({'place':{'density':50}},'place'),
+                             ({'timing':{'inputDelay':2}},'timing'),({'synth':{'strategy':'AREA 0'}},'synth')]:
+            b=keys(config=change)
+            self.assertEqual([k for k in a if a[k]!=b[k]],worker.PLAN[worker.PLAN.index(start):])
+        self.assertEqual(a,keys(viewer={'zoom':4},target='floorplan'))
+        self.assertTrue(all(a[k]!=keys('2')[k] for k in a))
+        self.assertNotEqual(a['synth'],keys(parameters={'W':13})['synth'])
+        self.assertEqual(a['synth'],keys(waveform=False)['synth'])
 
-    def test_probe_counter_and_bundle(self):
-        project = probe.project(default=True)
-        top, bench = project['top'], project['bench']
-        rtl,tb = [str(design.put(f['name'],f['text'])) for f in project['files']]
-        spec = ports(clk=1,reset=1,count=-8)
-        label,wrapper,mapping = pins.mapped(top,spec)
-        design.put('wrapper.v',wrapper)
-        design.put('vectors.sv',pins.stimulus(label))
-        ref = design.simulate([rtl,'wrapper.v','vectors.sv'],'wm_check','reference')
-        pins.check_trace(ref)
-        design.simulate([rtl,tb],bench,'simulation',wave=True)
-        wave = Path('wave.vcd').read_bytes()
-        design.put('chip.v', tile("""reg [7:0] q;
-always @(posedge clk) if (!rst_n) q<=0; else q<=q+1;
-assign uo_out=q; assign uio_oe=0; assign uio_out=0;""",label))
-        proof = design.verify_netlist('chip.v',ref,top,label,spec,mapping,[tb],bench)
-        self.assertEqual(wave,Path('wave.vcd').read_bytes())
-        self.assertIn('PASS',Path('gates.bench.log').read_text())
-        design.put('validated.json',json.dumps(dict(proof,top=label,prechecks=10)))
-        design.put('runs/wokwi/final/metrics.json','{"magic__drc_error__count":0,"design__lvs_error__count":0}')
-        design.put('tt_submission/'+label+'.gds','\x00\x06\x00\x02')
-        state = dict(stage='verify',stages={'verify':{},'timing':{}})
-        with patch.object(worker,'WORK',Path.cwd()):
-            worker.checks(state,bench)
-            with self.assertRaises(ValueError):
-                worker.checks(state,None)
-            with zipfile.ZipFile(io.BytesIO(worker.archive(state,[]))) as bundle:
-                self.assertEqual(probe.check_bundle(bundle,bench)['samples'],64)
-                self.assertIn('gates.bench.log',state['stages']['verify']['outputs'])
-            good = Path('gates.log').read_text()
-            design.put('gates.log',good.replace('00000000','0000000x',1))
-            with zipfile.ZipFile(io.BytesIO(worker.archive(state,[]))) as bundle:
-                with self.assertRaisesRegex(RuntimeError,'unknown'):
-                    probe.check_bundle(bundle,bench)
-            for name in ('reference.log','gates.log'):
-                design.put(name,good.replace('00000000','00000001',1))
-            with zipfile.ZipFile(io.BytesIO(worker.archive(state,[]))) as bundle:
-                with self.assertRaisesRegex(ValueError,'Counter mismatch'):
-                    probe.check_bundle(bundle,bench)
+    def test_bench_change_invalidates_job_but_reuses_synthesis(self):
+        a=clean(dict(self.p,target='synth',bench='tb',files=self.p['files']+[dict(name='tb.v',text='module tb; endmodule',kind='tb')]))
+        b=clean(dict(a,files=a['files'][:-1]+[dict(a['files'][-1],text='module tb; initial #5 $finish; endmodule')]))
+        self.assertNotEqual(job_key(a,'v1'),job_key(b,'v1'))
+        self.assertEqual(stage_keys(a,'v1')['synth'],stage_keys(b,'v1')['synth'])
+        self.assertNotEqual(stage_keys(a,'v1')['verify'],stage_keys(b,'v1')['verify'])
 
-    def test_bench_finds_fault_outside_generated_vectors(self):
-        # Native top and a positional bench. Netlist port order differs from RTL.
-        top = 'tt_um_test'
-        spec = ports(clk=1,ena=1,rst_n=1,ui_in=8,uio_in=8,uo_out=-8,uio_out=-8,uio_oe=-8)
-        label,_,mapping = pins.mapped(top,spec)
-        ref = self.trace()
-        design.put('chip.v', tile(ECHO.replace('= ui_in;', "= ui_in==8'h42 && uio_in==8'h24 ? 0 : ui_in;")))
-        original = Path('chip.v').read_bytes()
-        args = ('chip.v',ref,top,label,spec,mapping)
-        self.assertIsNone(design.verify_netlist(*args,[],'')['gateBench'])
-        design.put('tb.sv', """module tb;
-wire [7:0] y,u,o;
-tt_um_test dut(1'b0,1'b1,1'b1,8'h42,8'h24,y,u,o);
-initial begin #1; if(y!==8'h42) $fatal(1,"functional mismatch"); $finish; end
-endmodule""")
-        with self.assertRaisesRegex(RuntimeError,'functional mismatch'):
-            design.verify_netlist(*args,['tb.sv'],'tb')
-        self.assertEqual(original,Path('chip.v').read_bytes())
-        design.put('chip.v', tile(ECHO))
-        design.replay_bench('chip.v',top,label,spec,mapping,['tb.sv'],'tb')
+    def test_dimensions(self):
+        f=clean(self.p)['config']['floorplan']
+        self.assertEqual(dimensions(dict(f,sizing='manual'),100,3),(1000,1000))
+        with self.assertRaisesRegex(ValueError,'Try at least'):
+            dimensions(dict(f,sizing='manual',width=21),2000,5)
 
-    def test_no_dut_and_assertion_errors_fail_replay(self):
-        top = 'tt_um_test'
-        spec = ports(**{p:w if d=='input' else -w for p,(d,w) in pins.STANDARD.items()})
-        design.put('chip.v',tile(ECHO))
-        for body,reason in [('','did not instantiate'),
-                            ('tt_um_test dut(); initial #1 $error("bad");','ERROR'),
-                            ('tt_um_test dut(); initial #1 $stop;','gates.bench.log'),
-                            ('tt_um_test #(.WIDTH(3)) dut();','parameter')]:
-            design.put('tb.sv', 'module tb; '+body+' initial #2 $finish; endmodule')
-            with self.assertRaisesRegex(RuntimeError,reason):
-                design.replay_bench('chip.v',top,top,spec,{p:p for p in spec},['tb.sv'],'tb')
+    def test_unknown_and_malformed_traces(self):
+        ports=io_map(y=-1)['ports']
+        ok=[f'sample {i} 0' for i in range(pins.SAMPLES)]
+        for trace in [ok[1:],ok[::-1],ok[:-1]+ok[:1],['sample 0 x']+ok[1:],['sample 0 z']+ok[1:]]:
+            with self.assertRaises(RuntimeError):pins.check_trace(trace,ports)
+        with self.assertRaisesRegex(RuntimeError,'RTL expected'):
+            pins.check_trace(['sample 0 1']+ok[1:],ports,ok)
 
-    def test_active_low_reset_enable_and_shared_inputs(self):
-        spec = ports(clk=1,rst_n=1,enable=1,d=16,q=-8)
-        label,wrapper,mapping = pins.mapped('capture',spec)
-        design.put('capture.v', """module capture(input clk,rst_n,enable,input [15:0] d,output reg [7:0] q);
-always @(posedge clk) if(!rst_n) q<=0; else if(enable) q<=d[15:8]^d[7:0];
-endmodule""")
-        design.put('wrapper.v',wrapper)
-        design.put('vectors.sv',pins.stimulus(label))
-        ref = design.simulate(['capture.v','wrapper.v','vectors.sv'],'wm_check','reference')
-        pins.check_trace(ref)
-        q = 0
-        for row,(reset_n,enabled,a,b) in zip(ref,pins.VECTORS):
-            if not reset_n:
-                q = 0
-            elif enabled:
-                q = a^b
-            self.assertEqual(int(row.split()[2],2),q)
-        design.put('chip.v',tile("""reg [7:0] v;
-always @(posedge clk) if(!rst_n) v<=0; else if(ena) v<=ui_in^uio_in;
-assign uo_out=v; assign uio_out=0; assign uio_oe=0;""",label))
-        design.put('tb.sv',"""module tb;
-reg clk=0, rst_n=0, enable=1; reg [15:0] d=16'h1234; wire [7:0] q;
-capture dut(.*); always #5 clk=~clk;
-initial begin
-  @(negedge clk); if(q!==0) $fatal; rst_n=1;
-  @(negedge clk); if(q!==8'h26) $fatal; enable=0; d=0;
-  @(negedge clk); if(q!==8'h26) $fatal; rst_n=0;
-  @(negedge clk); if(q!==0) $fatal; $finish;
-end endmodule""")
-        design.verify_netlist('chip.v',ref,'capture',label,spec,mapping,['tb.sv'],'tb')
+    def test_real_generated_width_and_fault_detection(self):
+        interface=io_map(a=32,b=32,y=-32)
+        design.put('vectors.sv',pins.stimulus('adder',interface,{}))
+        def run(op,gate):
+            design.put('design.v','module adder(input [31:0] a,b,output [31:0] y);assign y=a'+op+'b;endmodule')
+            return design.simulate(['design.v','vectors.sv'],'wm_check','gates' if gate else 'reference',gate=gate)
+        ref=run('+',False)
+        pins.check_trace(ref,interface['ports'])
+        pins.check_trace(run('+',True),interface['ports'],ref)
+        with self.assertRaisesRegex(RuntimeError,'RTL expected'):
+            pins.check_trace(run('-',True),interface['ports'],ref)
 
-    def test_existing_ram_fixture_requires_initialization(self):
-        ram = next(c for c in sim_matrix.directed() if c.name=='sync_ram')
-        for name,text in ram.files.items():
-            design.put(name,text)
-        design.simulate(list(ram.files),'tb_sync_ram','simulation')
-        label,wrapper,_ = pins.mapped(ram.name,ports(clk=1,we=1,addr=4,din=8,dout=-8))
-        design.put('wrapper.v',wrapper)
-        design.put('vectors.sv',pins.stimulus(label))
-        lines = design.simulate(['sync_ram.v','wrapper.v','vectors.sv'],'wm_check','reference')
-        with self.assertRaisesRegex(RuntimeError,'RTL sample 0 .*uo_out=xxxxxxxx'):
-            pins.check_trace(lines)
+    def test_positional_replay_and_wave_preservation(self):
+        io=io_map(a=1,b=1,y=-1)
+        design.put('run/verify/chip.v','module mux(output y,input b,a);assign y=a;endmodule')
+        design.put('run/verify/state.json',json.dumps({'nl':str(Path('run/verify/chip.v').resolve())}))
+        design.put('run/simulate/wave.vcd','saved')
+        tb=design.put('tb.v','module tb;wire y;mux dut(1\'b1,1\'b0,y);initial begin #1;if(y!==1)$fatal;$finish;end endmodule')
+        checks={}
+        p=clean(dict(self.p,top='mux',bench='tb'))
+        design.verify_netlist(p,io,[str(tb.absolute())],checks)
+        self.assertIn('passed',checks['bench'])
+        self.assertEqual(Path('run/simulate/wave.vcd').read_text(),'saved')
+        for body in ['initial #1 $finish;', 'mux dut();initial #1 $error("bad");','mux dut();initial #1 $stop;']:
+            tb.write_text('module tb;'+body+'endmodule')
+            with self.assertRaises(RuntimeError):design.verify_netlist(p,io,[str(tb.absolute())],{})
+
+    def test_requested_parameters_match_nested_instances(self):
+        design.put('dut.sv','module param #(parameter W=2)();endmodule module tb;param #(.W(8)) dut();endmodule')
+        p={'top':'param','parameters':{'W':8}}
+        design.simulate(['dut.sv'],'tb','correct',project=p)
+        p['parameters']['W']=16
+        with self.assertRaisesRegex(RuntimeError,'selected parameter'):
+            design.simulate(['dut.sv'],'tb','wrong',project=p)
+
+    def test_resume_parent_ownership(self):
+        with patch.object(runtime,'WORK',Path.cwd()/'job'),patch.object(runtime.os,'chown') as chown:
+            runtime.prepare('simulate')
+            self.assertTrue((runtime.WORK/'run').is_dir())
+            chown.assert_any_call(runtime.WORK/'run',runtime.UID,runtime.UID)
+
+    def test_missing_reports_never_pass(self):
+        class State:
+            metrics=dict(magic__drc_error__count=0,design__lvs_error__count=0,route__antenna_violation__count=0,klayout__drc_error__count=0)
+        result=metrics('verify',State(),Path('.'),clean(self.p),{})
+        self.assertTrue(all(v.startswith('unavailable') for v in result['checks'].values()))
+
+    def test_checkpoint_integrity(self):
+        with self.assertRaisesRegex(ValueError,'integrity'):
+            worker.restore(b'changed','wrong',clean(self.p),'1')
+        buf=io.BytesIO()
+        with zipfile.ZipFile(buf,'w') as z:
+            z.writestr('run/validate/checkpoint.json',json.dumps(dict(config=stage_keys(clean(self.p),'1')['validate'],parents=[],identity='x')))
+            z.writestr('artifacts.json',json.dumps([dict(path='run/validate/../../x')]))
+        with self.assertRaisesRegex(ValueError,'path'):
+            worker.restore(buf.getvalue(),worker.digest(buf.getvalue()),clean(self.p),'1')
+
+    def test_unsupported_clock_domains(self):
+        with self.assertRaisesRegex(ValueError,'Multiple'):
+            pins.interface(dict(ports={},cells={str(i):dict(type='$dff',connections={'CLK':[i]}) for i in range(2)}))
+
+    def test_probe_fixture(self):
+        self.assertEqual(probe.project(True)['top'],'counter')
+        self.assertEqual(len(list(designs())),7)
 
 
-if __name__=='__main__':
-    unittest.main()
+if __name__=='__main__':unittest.main()

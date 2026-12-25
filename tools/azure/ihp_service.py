@@ -1,10 +1,10 @@
-"""Dispatch one private Azure request to the pinned Tiny Tapeout toolchain."""
+"""Dispatch one private Azure request to the independent IHP worker."""
 import hashlib
 import json
 import os
 
-PDK='ihp-sg13cmos5l'
-IMAGE='ghcr.io/librelane/librelane@sha256:95c84e53d1859d0c2a1a766038679845b0cfd215d317785880c909d949818e07'
+from contract import PDK, IMAGE, PLAN, clean, job_key, stage_keys
+
 PYTHON='/nix/store/c71pi327p8z322294z4kv2bj3pcrdaj2-python3-3.14.10-env/bin/python3'
 BOOT="""import base64,hashlib,io,json,os,sys,urllib.request,zipfile
 url=os.environ.pop('JOB_SOURCE')
@@ -20,14 +20,45 @@ raise SystemExit(0 if worker.run(req)=='completed' else 1)
 def worker_version():
     return hashlib.sha256((IMAGE+os.environ['IHP_WORKER']).encode()).hexdigest()
 
+def compatible(run, project):
+    if run.get('platform')!=PDK:
+        return 0
+    old=run.get('stageKeys',{})
+    new=stage_keys(project,worker_version())
+    through=min(PLAN.index(run['target']),PLAN.index(project['target']))
+    return sum(1 for k in PLAN[:through+1] if old.get(k)==new[k])
+
+
+def validate(original, raw):
+    if not isinstance(raw,dict) or raw.get('platform')!=PDK:
+        if isinstance(raw,dict) and raw.get('target')=='power':
+            raise ValueError('The separate PDN stage requires IHP.')
+        return original(raw)
+    target=raw.get('target')
+    if target not in PLAN:
+        raise ValueError('Invalid IHP target.')
+    # Keep the service's existing filename, role, size and project validation.
+    # Its legacy simulate target required a testbench, now generated if absent.
+    base=original(dict(raw,target='validate'))
+    for field in ('parameters','config','action'):
+        if field in raw:base[field]=raw[field]
+    base['target']=target
+    return clean(base)
+
+
 def spec(store,run,release):
     base='runs/'+run['id']+'/'
-    project=store.get(base+'input.json')[0]
-    if project['platform']!=PDK or project['target']!='gds':
-        raise ValueError('Expected an IHP GDSII project.')
+    project=clean(store.get(base+'input.json')[0])
+    engine=worker_version()
+    if project['platform']!=PDK or project['target']!=run['target'] or run['key']!=job_key(project,engine):
+        raise ValueError('Queued project or worker changed. Resubmit this request.')
     links={name:store.sign(base+name,'cw',1500) for name in ['state.json','bundle.zip']}
-    data=json.dumps(dict(project=project,version=release,id=run['id'],key=run['key'],
-                         kit=os.environ['IHP_WORKER'],links=links),separators=(',',':')).encode()
+    req=dict(project=project,version=release,id=run['id'],key=run['key'],engine=engine,
+             kit=os.environ['IHP_WORKER'],links=links)
+    if run.get('cache') and run.get('cacheHash'):
+        req.update(resume=store.sign('runs/'+run['cache']+'/bundle.zip','r',1200),
+                   resumeHash=run['cacheHash'],resumeId=run['cache'])
+    data=json.dumps(req,separators=(',',':')).encode()
     store.put(base+'request.json',data)
     env=[dict(name='JOB_SOURCE',value=store.sign(base+'request.json','r',1200)),
          dict(name='SOURCE_HASH',value=hashlib.sha256(data).hexdigest())]

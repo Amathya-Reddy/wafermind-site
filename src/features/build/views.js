@@ -15,6 +15,12 @@ const paths={
 }
 export function icon(k){return '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="'+(['play','stop'].includes(k)?'currentColor':'none')+'" stroke="currentColor" stroke-width="'+(k==='more'?3:1.7)+'" stroke-linejoin="round" stroke-linecap="round"><path d="'+paths[k]+'"/></svg>'}
 let disposeLayout
+export function closeModal(){
+ // The dialog's native close event is queued. Abort pending geometry now,
+ // before a just-finished batch can schedule more requests.
+ disposeLayout?.()
+ $('modal').close()
+}
 export function modal(title,html,wide=false){
  disposeLayout?.()
  $('modalTitle').textContent=title
@@ -295,6 +301,7 @@ export function layout(text,def=false,fetchPage){
    }
    const results=await Promise.allSettled(batch)
    if(signal.aborted)return
+   if(!$('modal').open||!canvas.isConnected){dispose();return}
    for(const result of results){
     if(result.status==='rejected'){failed++;continue}
     pages.push(result.value);loaded+=result.value.count

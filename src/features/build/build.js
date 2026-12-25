@@ -1,5 +1,6 @@
+import {normalize,dialog,portTable,readConfig} from './configuration.js'
 import {analyzeRun,categories,platformNote,validateClocks,detectedTemplate} from './diagnostics.js'
-import {$,esc,bytes,icon,modal,waveform,layout} from './views.js'
+import {$,esc,bytes,icon,modal,closeModal,waveform,layout} from './views.js'
 import {liveOutput,displayOutput,diagnostics,runWarnings,sourceKind,sameSources,pastedPair,verilogCode,declaredModules,moduleFilenames,designSummary,simulatorBookkeeping,logOrigin} from './output.js'
 import {example,starterBuildFiles} from './example.js'
 import {createDraftStore} from './drafts.js'
@@ -13,7 +14,7 @@ const keys=stages.map(s=>s[0]),label=k=>stages[keys.indexOf(k)]?.[1]||k
 const date=x=>new Date(x).toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})
 const $all=s=>Array.from(document.querySelectorAll(s))
 const options=stages.map(([k,n])=>'<option value="'+k+'">'+n+'</option>').join('')
-const close=()=>$('modal').close()
+const close=()=>closeModal()
 const uuid=()=>crypto.randomUUID()
 const drafts=createDraftStore(()=>localStorage,uuid)
 let identityVersion=0,user=null,scope='guest',projects=[],p,file,state,view='log',selected,raw=false,allEvents=[],artifactStage='',editTimer
@@ -62,8 +63,8 @@ function choose(item){
  flushEdit()
  runs.reset();p=item;
  if(p.platform!=='ihp-sg13cmos5l'){p.period=100;p.clock=''}
- p.platform='ihp-sg13cmos5l';p.target='gds';p.tiles??='1x1'
- issueFilter='';p.waveform??=true;state=null;allEvents=[];artifactStage='';selected=p.target;file=p.files[0]
+ p.platform='ihp-sg13cmos5l';normalize(p);if(!keys.includes(p.target))p.target='gds'
+ issueFilter='';p.waveform??=true;state=null;allEvents=[];artifactStage='';selected=p.last?p.target:'simulate';file=p.files[0]
  $('title').textContent=p.name
  for(const key of ['bench','top'])$(key).value=p[key]
  notice('');detect();save();showFile(file);flow();switchView('log')
@@ -120,8 +121,9 @@ function cursor(){
 function checkName(n,old,files=p.files){
  if(!/^[a-zA-Z_][\w.-]{0,70}\.s?v$/.test(n)||n.includes('..')||files.some(f=>f!==old&&f.name.toLowerCase()===n.toLowerCase()))throw Error('Choose a unique .v or .sv filename without spaces or paths.')
 }
-function dirty(){
- if(p.last&&!p.changed){p.changed=true;if(view==='output'||view==='issues')render()}
+function dirty(stage='validate'){
+ if(p.last&&(!p.invalidFrom||keys.indexOf(stage)<keys.indexOf(p.invalidFrom)))p.invalidFrom=stage
+ if(p.last&&!p.changed){p.changed=true;flow();render()}
  save()
 }
 function editFile(old,generated){
@@ -229,22 +231,84 @@ for(const key of ['top','bench'])$(key).onchange=()=>{
 }
 
 
-button('timingSettings',()=>{
- const settings='<h3>Physical timing only</h3><p>Clock constraints do not change simulation time. A standard Tiny Tapeout top uses clk.</p>'+
-  '<label>Clock input (optional)<input id="physicalClock" placeholder="Auto" value="'+esc(p.clock||'')+'"></label>'+
-  '<label>Period (ns)<input id="physicalPeriod" type="number" min="0.01" step="any" max="100000" value="'+esc(p.period)+'"></label>'+
-  '<label>Tile size<select id="tileSize">'+['1x1','1x2','2x2','3x2','4x2','4x4'].map(t=>'<option '+(p.tiles===t?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
-  '<label class="row"><input id="waveCapture" type="checkbox" style="width:auto" '+(p.waveform?'checked':'')+'> Record VCD</label><p>Start with 1×1 for small designs. Choose a larger tile if placement runs out of space. Larger layouts take longer to verify.</p>'+
-  '<button class="primary" id="applyTiming">Apply</button>'
- modal('IHP clock and layout',settings)
- button('applyTiming',()=>{
-  const clock=$('physicalClock').value.trim(),period=Number($('physicalPeriod').value)
-  if(!Number.isFinite(period)||period<.01||period>100000)throw Error('Use a period between 0.01 and 100,000 ns.')
-  if(clock&&!/^[a-zA-Z_]\\w*$/.test(clock))throw Error('Enter a clock port name.')
-  Object.assign(p,{clock,period,waveform:$('waveCapture').checked,tiles:$('tileSize').value})
-  close();dirty();flow();render()
+function configure(target,action){
+ if(submitting||active(state))return
+ flushEdit()
+ if(target==='simulate')return startBuild(target,'stage')
+ const current=p
+ const valid=p.changed&&(!p.invalidFrom||p.invalidFrom==='validate')?null:state
+ modal(action==='settings'?'Design settings':label(target)+' · Configure',dialog(p,target,action,valid),true)
+ const form=$('configForm')
+ const refresh=()=>{
+  if(!$('cfg-floorplan-mode'))return
+  const manual=$('cfg-floorplan-sizing').value==='manual'
+  for(const k of ['width','height','utilization','aspect']){
+   const el=$('cfg-floorplan-'+k)
+   el.closest('label').hidden=manual!==['width','height'].includes(k)
+   el.disabled=el.closest('label').hidden
+  }
+  $('manualPins').hidden=$('cfg-floorplan-mode').value==='auto'
+  const area=valid?.stages?.synth?.area
+  const m=+$('cfg-floorplan-margin').value,w=+$('cfg-floorplan-width').value-2*m,h=+$('cfg-floorplan-height').value-2*m
+  $('estimate').textContent=area&&(!p.invalidFrom||keys.indexOf(p.invalidFrom)>2)?
+   'Mapped area '+area.toFixed(2)+' µm²'+(manual&&w>0&&h>0?' · Estimated utilization '+(100*area/w/h).toFixed(2)+'% before row snapping':' · Automatic sizing reserves edge and rail space.'):'Run synthesis to measure cell area.'
+ }
+ if($('fillPins'))button('fillPins',()=>{
+  const ports=valid?.stages?.validate?.interface?.ports
+  if(!ports)throw Error('Run RTL validation first to fill from elaborated ports.')
+  $('pinRows').value=Object.entries(ports).map(([k,d])=>k+' '+(d.direction==='input'?'left':d.direction==='output'?'right':'bottom')+' lsb').join('\n')
  })
-})
+ form.oninput=refresh
+ form.oninvalid=e=>{for(let node=e.target.parentElement;node&&node!==form;node=node.parentElement)if(node.tagName==='DETAILS')node.open=true}
+ form.addEventListener?.('invalid',form.oninvalid,true)
+ refresh()
+ const confirm=async run=>{
+  if(p!==current||!$('modal').open)return
+  try{
+   if(!form.reportValidity())return
+   const copy=readConfig(p,target,$)
+   const diff=(a,b)=>JSON.stringify(a)!==JSON.stringify(b)
+   let first=keys.find(k=>diff(copy.config[k],p.config[k]))
+   if(p.config.power.vdd!==copy.config.power.vdd||p.config.power.gnd!==copy.config.power.gnd){
+    if(!first||keys.indexOf(first)>keys.indexOf('floorplan'))first='floorplan'
+   }
+   if(p.period!==copy.period)first='synth'
+   if(p.waveform!==copy.waveform)first='simulate'
+   if(p.top!==copy.top||diff(p.parameters,copy.parameters)||p.clock!==copy.clock)first='validate'
+   Object.assign(p,copy,{files:p.files})
+   $('top').value=p.top
+   if(first)dirty(first)
+   else save()
+   close();flow();render()
+   if(run)await startBuild(target,action)
+  }catch(e){
+   if($('modal').open)$('configError').textContent=e.message
+   else notice(e.message)
+  }
+ }
+ button('saveConfig',()=>confirm(false))
+ form.onsubmit=e=>{e.preventDefault();return confirm(true)}
+}
+button('timingSettings',()=>configure('gds','settings'))
+button('untilStage',()=>configure(selected,'until'))
+button('completeFlow',()=>configure('gds','complete'))
+
+function stageMetrics(k,item){
+ if(!item)return ''
+ const summary=({
+  validate:()=>portTable(item.interface,p),
+  simulate:()=>esc(item.coverage),
+  synth:()=>item.area?esc(item.cells+' cells · '+item.area.toFixed(2)+' µm²'):'',
+  floorplan:()=>item.die?esc('Die '+item.die+' µm · Core '+item.core+' µm · '+item.utilization.toFixed(2)+'% utilization'):'',
+  power:()=>Number.isFinite(item.gridViolations)?esc(item.gridViolations+' grid violations'):'',
+  place:()=>item.cells?esc(item.cells+' cells · '+item.utilization.toFixed(2)+'% occupied · '+item.violations+' violations'):'',
+  route:()=>item.congestion?esc('Global '+item.globalWireUm+' µm · Detailed '+item.detailedWireUm+' µm · '+item.vias+' vias · '+item.drc+' DRC errors')+'<p>Tracks, demand, use and overflow</p><code>'+esc(item.congestion)+'</code>':'',
+  timing:()=>item.timing?esc(item.timing+' · Setup / hold violations '+(item.setupViolations??'—')+' / '+(item.holdViolations??'—')+' · WNS '+(item.wns??'—')+' ns · TNS '+(item.tns??'—')+' ns · Hold slack '+(item.holdSlack??'—')+' ns · Hold TNS '+(item.holdTns??'—')+' ns')+
+   (Object.keys(item.criticalPaths||{}).length?'<details><summary>Critical paths by corner</summary>'+Object.entries(item.criticalPaths).map(([corner,path])=>'<p>'+esc(corner+' · '+path.from+' → '+path.to)+'</p>').join('')+'</details>':''):'',
+  gds:()=>item.file?esc(item.file+' · '+bytes(item.gdsBytes)+' · '+item.layers+' layers'):''
+ })[k]?.()
+ return summary?'<div class="stageStats">'+summary+'</div>':''
+}
 function flow(){
  // Keep the previous result available if the new submission is rejected.
  const run=submitting?null:state
@@ -253,28 +317,34 @@ function flow(){
  const through=keys.indexOf(target)
  const plan=run?.plan||keys.slice(0,through+1)
  const pending=!!active(run)
- $('run-label').textContent=submitting?'Submitting…':'Run'
+ $('run-label').textContent=submitting?'Submitting…':'Run simulation'
+ $('untilStage').disabled=$('completeFlow').disabled=$('timingSettings').disabled=!!pending||submitting
+ $('untilStage').hidden=['simulate','gds','validate'].includes(selected)
  $('run').hidden=pending;$('run').disabled=submitting;$('stop').hidden=!pending;$('stop').disabled=run?.status==='stopping'
  $('download').disabled=!run?.packaged||!run?.artifacts?.length||pending
  $('saveLog').disabled=$('download').disabled
  $('progress').textContent=submitting?'Submitting':run?p.changed?'Prior run':run.status==='completed'?'Complete':run.status:'Ready'
  $('progress').dataset.state=submitting?'submitting':pending?run.status:run&&p.changed?'prior':run?.status||'ready'
  const progress=document.querySelector('progress')
- progress.hidden=!run;progress.max=plan.length||1;progress.value=Object.values(run?.stages||{}).filter(s=>['completed','warning','skipped'].includes(s.status)).length
+ progress.hidden=!run;progress.max=plan.length||1;progress.value=Object.values(run?.stages||{}).filter(s=>['completed','warning','skipped','reused'].includes(s.status)).length
  renderSteps($('steps'), {
    selected, target, plan, state:run, pending:pending||submitting, submitting,
+   run:handle(key=>configure(key,'stage')),configured:p.configured,
+   invalid: p.changed?keys.slice(Math.max(0,keys.indexOf(p.invalidFrom))):[],
    inspect(key) {
      selected=key
      flow()
      if(run){selected==='simulate'&&run.stages?.simulate?switchView('output'):inspectLogs(selected)}
    },
  })
- const [k,name,tool,desc]=stages[keys.indexOf(selected)]||stages[0],item=run?.stages?.[k]
- $('stageinfo').innerHTML='<h3>'+tool+(item?' · '+esc(item.status):'')+'</h3>'+esc(item?.reason||desc)+(item?'<button class="link" id="stageDetails">Inspect stage →</button>':'')
+ const [k,name,tool,desc]=stages[keys.indexOf(selected)]||stages[0]
+ const stale=p.changed&&keys.indexOf(k)>=Math.max(0,keys.indexOf(p.invalidFrom))
+ const item=stale?null:run?.stages?.[k]
+ $('stageinfo').innerHTML='<h3>'+tool+(stale?' · Requires rebuild':item?' · '+esc(item.status):p.configured.includes(k)?' · Configured':' · Pending')+'</h3>'+esc(item?.reason||desc)+(k!=='validate'?stageMetrics(k,item):'')+(item?'<button class="link" id="stageDetails">Inspect stage →</button>':'')
  if(run?.command&&run.stage===k)$('stageinfo').insertAdjacentHTML('beforeend','<p>Running '+esc(run.command.tool)+' · '+esc(run.command.version)+'</p>')
  if(item?.checks)$('stageinfo').insertAdjacentHTML('beforeend',Object.entries(item.checks).map(([k,v])=>'<div class="'+(v.startsWith('passed')?'':'warning')+'">'+esc(k.toUpperCase())+' · '+esc(v)+'</div>').join(''))
- if(k==='gds'&&run?.packaged&&run?.status==='completed'&&run.target==='gds'){
-  const gds=run.artifacts.find(a=>a.path.endsWith('.gds'))
+ if(!p.changed&&k==='gds'&&run?.packaged&&run?.status==='completed'&&run.target==='gds'){
+  const gds=run.artifacts.find(a=>a.path===item?.file)||run.artifacts.find(a=>a.path.endsWith('.gds'))
   if(gds){$('stageinfo').insertAdjacentHTML('beforeend','<button id="getGds" class="link">'+icon('download')+'Download GDSII</button>')
    button('getGds',async()=>download(await getFile(gds.path),gds.path.split('/').at(-1)))}
  }
@@ -282,10 +352,10 @@ function flow(){
 }
 function stageDetail(k){
  const item=state.stages[k],i=state.plan.indexOf(k),assets=state.artifacts||[]
- const sources=assets.filter(a=>a.path.startsWith('source/')||a.stage===state.plan[i-1]&&/\.(odb|def|sdc|v|spef|gds)$/.test(a.path))
+ const sources=assets.filter(a=>a.path.startsWith('source/')||a.path.startsWith('src/')||a.stage===state.plan[i-1]&&/\.(odb|def|sdc|v|spef|gds)$/.test(a.path))
  const outputs=assets.filter(a=>a.stage===k)
  modal(label(k),'<h3>'+esc(item.tool)+' · '+esc(item.status)+'</h3><p>'+stages[keys.indexOf(k)][3]+'</p><p>'+esc(item.start?date(item.start):'')+' → '+esc(item.end?date(item.end):item.status)+' · '+esc(item.seconds??'–')+' s · '+esc(item.cpuSeconds??'–')+' CPU s · '+esc(item.warnings)+' warnings · '+esc(item.errors)+' errors</p>'+
- (item.reusedFrom?'<p>Reused compatible run '+esc(item.reusedFrom.slice(0,8))+'</p>':'')+
+ stageMetrics(k,item)+(item.reusedFrom?'<p>Reused compatible run '+esc(item.reusedFrom.slice(0,8))+'</p>':'')+
  (state.stage===k&&state.command?'<p>Running '+esc(state.command.tool)+' · '+esc(state.command.version)+'</p>':'')+
  (item.outputs?.length?'<details open><summary>Validated outputs</summary><pre class="preview">'+esc(item.outputs.join('\n'))+'</pre></details>':'')+
  '<details><summary>Inputs and prior results</summary><pre class="preview">'+esc(((state.stage===k&&state.command?.inputs)||item.inputs||sources.map(a=>a.path)).join('\n'))+'</pre></details><details open><summary>Stage files ('+outputs.length+')</summary>'+outputs.map(a=>row(a)).join('')+'</details><div class="row"><button id="stageLog">Open filtered logs</button></div>',true)
@@ -304,7 +374,7 @@ function issuePanel(box,intro,report){
  const notes='<p>'+esc(platformNote(state?.platform||p.platform))+' Check availability is separate from the results of a run.</p>'
  if(!state){
   box.innerHTML='<div class="diagnostics"><h3>Before you build</h3>'+notes+
-   '<p>Run uses one Tiny Tapeout clock. For other clock names, use Clock, tiles &amp; waveforms.</p>'+
+   '<p>The worker detects one direct register clock. Combinational designs skip the clock tree.</p>'+
    '<p>Run a build to inspect stage handoffs and grouped messages here.</p></div>'
   return
  }
@@ -376,8 +446,8 @@ function renderOutput(box,files,finished,intro,report){
  const summary='<div class="outhead"><strong class="'+(failed?'error':finished&&state.status==='completed'?'done':'')+'">'+esc(title)+'</strong>'+
   (warningCount||report.groups.length?'<button class="warnlink" id="showWarnings">'+(report.groups.length?report.groups.length+' group'+(report.groups.length===1?'':'s'):'Diagnostics')+(warningCount?' · '+warningCount+' warning'+(warningCount===1?'':'s'):'')+'</button>':'')+
   (failed?'<button id="showFailure">Inspect logs</button>':'')+
-  (state.status==='completed'&&state.packaged&&files.some(a=>a.path.endsWith('.gds'))?'<button class="primary" data-download="'+files.findIndex(a=>a.path.endsWith('.gds'))+'">Download GDSII</button>':'')+
-  action(/pin-map\.json$/,'Pin map')+action(/results\.md$/,'Precheck')+action(/\.vcd$/,'Waveform')+action(/\/1_2_yosys\.v$/,'Netlist')+action(/\/synth_stat\.txt$/,'Synthesis report')+action(/^layout\.json$/,'Layout')+
+  (!p.changed&&state.target==='gds'&&state.status==='completed'&&state.packaged&&files.some(a=>a.path.endsWith('.gds'))?'<button class="primary" data-download="'+files.findIndex(a=>a.path.endsWith('.gds'))+'">Download GDSII</button>':'')+
+  action(/interface\.json$/,'Ports')+action(/verification\.json$/,'Checks')+action(/\.vcd$/,'Waveform')+action(/Yosys\.Synthesis\/.*\.nl\.v$/,'Netlist')+action(/Yosys\.Synthesis\/.*stat.*$/,'Synthesis report')+action(/^layout\.json$/,'Layout')+
   (text?'<button id="expandOutput" title="Expand testbench output" aria-label="Expand testbench output">'+icon('expand')+'</button>':'')+transcriptAction+'</div>'
  let message=''
  if(!text){
@@ -454,20 +524,21 @@ function render(){
   if(!finished||!keyword&&!filter)box.scrollTop=box.scrollHeight
  }else if(view==='files'){
   if(!files.length){box.innerHTML=intro+empty('No indexed artifacts yet','Files are indexed after each stage.','folder');return}
-  box.innerHTML=(finished?'<div class="meta">Run '+esc(state.id.slice(0,8))+' · '+bytes(state.bytes)+' · '+files.length+' files</div>':'<div class="meta">Downloads unlock when the worker packages this run.</div>')+keys.map(k=>{
+  box.innerHTML=intro+(finished?'<div class="meta">Run '+esc(state.id.slice(0,8))+' · '+bytes(state.bytes)+' · '+files.length+' files</div>':'<div class="meta">Downloads unlock when the worker packages this run.</div>')+keys.map(k=>{
    const group=files.filter(a=>a.stage===k&&!/^layout\..+\.gz$/.test(a.path))
    if(!group.length)return ''
    const dirs=[...new Set(group.map(a=>a.path.includes('/')?a.path.split('/')[0]:'Project'))]
    return '<details '+(artifactStage===k?'open':'')+'><summary>'+label(k)+'  ·  '+group.length+'</summary>'+dirs.map(d=>'<details><summary>'+esc(d)+'</summary>'+group.filter(a=>(a.path.includes('/')?a.path.split('/')[0]:'Project')===d).map(row).join('')+'</details>').join('')+'</details>'
   }).join('');bindFiles()
  }else if(view==='visual'){
-  const supported=files.filter(a=>/\.vcd$|\/(?:2_floorplan|3_place|4_cts|5_route|6_final)\.def$|^layout\.json$/.test(a.path))
-  box.innerHTML=supported.length?supported.map(row).join(''):empty('No visual files yet','Simulation produces a VCD. Physical design stages add DEF views and GDSII geometry.','wave')
+  const supported=files.filter(a=>/\.vcd$|\.def$|^layout\.json$/.test(a.path))
+  box.innerHTML=intro+(supported.length?supported.map(row).join(''):empty('No visual files yet','Simulation produces a VCD. Physical design stages add DEF views and GDSII geometry.','wave'))
   bindFiles()
  }else{
   const a=state.stages||{},time=a.timing
   box.innerHTML=intro+'<div class="meta">'+esc(state.status)+' · '+esc(state.id.slice(0,8))+' · '+esc(state.platform)+' · '+esc(label(state.target))+'</div>'+
   (state.start?'<p class="meta">'+date(state.start)+' → '+(state.end?date(state.end):'running')+' · '+state.seconds+' s · '+state.cpuSeconds+' CPU s · '+bytes(state.peakBytes||0)+' peak · '+state.cores+' vCPU / '+state.memoryGiB+' GiB</p>':'')+
+  ['validate','simulate','synth','floorplan','power','place','route','timing'].map(k=>stageMetrics(k,a[k])).join('')+
   (time?.timing?'<p>Timing · '+esc(time.timing)+(Number.isFinite(time.worstSlack)?' · Worst setup slack '+esc(time.worstSlack)+' ns':'')+' · WNS '+esc(time.wns??'–')+' ns · TNS '+esc(time.tns??'–')+' ns</p>':'')+
   Object.entries(a.verify?.checks||{}).map(([k,v])=>'<p>'+esc(k.toUpperCase())+' · '+esc(v)+'</p>').join('')+
   '<div class="scroll"><table><tr><th>Stage</th><th>Status</th><th>Time</th><th>Warnings</th><th>Errors</th></tr>'+Object.entries(a).map(([k,v])=>'<tr><td><button class="link" data-stat="'+k+'">'+label(k)+'</button></td><td>'+esc(v.reusedFrom?'Reused':v.status)+'</td><td>'+esc(v.seconds??'–')+' s</td><td>'+v.warnings+'</td><td>'+v.errors+'</td></tr>').join('')+'</table></div>'
@@ -476,7 +547,7 @@ function render(){
 }
 function desc(a){
  const e=a.path.split('.').pop()
- return ({vcd:'Simulation waveform',gds:'GDSII stream',def:'Design exchange layout',v:a.path.startsWith('source/')?'Verilog source':'Verilog netlist or support file',sv:'SystemVerilog source',sdc:'Timing constraints',log:'Tool transcript',rpt:'Engineering report',json:'Structured data',odb:'OpenROAD database',spef:'Extracted parasitics',lyrdb:'Design rule markers',lvsdb:'Layout comparison',cdl:'Circuit netlist'})[e]||'Flow output'
+ return ({vcd:'Simulation waveform',gds:'GDSII stream',def:'Design exchange layout',v:(a.path.startsWith('source/')||a.path.startsWith('src/'))?'Verilog source':'Verilog netlist or support file',sv:'SystemVerilog source',sdc:'Timing constraints',log:'Tool transcript',rpt:'Engineering report',json:'Structured data',odb:'OpenROAD database',spef:'Extracted parasitics',lyrdb:'Design rule markers',lvsdb:'Layout comparison',cdl:'Circuit netlist'})[e]||'Flow output'
 }
 function row(a){
  const id=state.artifacts.indexOf(a),name=a.path.split('/').at(-1),disabled=active(state)||!state.packaged?'disabled':''
@@ -544,7 +615,7 @@ const runs=createRunController(client,{
   state=null;flow();render()
  },
 })
-async function startBuild(target){
+async function startBuild(target,action='stage'){
  if(submitting||active(state)||!keys.includes(target))return
  notice('')
  if(editTimer!=null)flushEdit()
@@ -553,13 +624,13 @@ async function startBuild(target){
  if(pair)return offerPair(pair)
  if(p.files.some(f=>/^\s*AND TB\s*\\?\s*$/im.test(f.text)))throw Error('Put the design and testbench in separate files. Remove the line “AND TB” and select Testbench for the second file.')
  if(p.files.some(f=>/^(?:\s*&#(?:x20|32);)|^\s*\\\x60timescale\b/im.test(f.text)))throw Error('The pasted text contains HTML or Markdown formatting. Paste plain Verilog with spaces, without HTML entities or extra backslashes.')
- if(target==='simulate'&&!p.files.some(f=>f.kind==='tb'))throw Error('Add a testbench or choose RTL validation.')
  if(p.files.some(f=>!f.text.trim()))throw Error('Complete or remove empty source files.')
  if(!p.top)throw Error('Select the top module in Project setup.')
  if(p.files.some(f=>f.kind==='tb')&&!p.bench)throw Error('Select the testbench module in Project setup.')
  const current=p,runScope=scope,snapshot=JSON.stringify({...current,target})
  const input=JSON.parse(snapshot);delete input.ihpRun;input.files=starterBuildFiles(input.files)
- input.target='gds';input.platform='ihp-sg13cmos5l'
+ input.target=target;input.action=action
+ for(const key of ['last','changed','configured','invalidFrom'])delete input[key]
  delete input.clocks;delete input.clockGroups;delete input.ioClocks
  if(input.top!=='counter'&&input.files.some(f=>f.kind==='tb'&&f.text===example.files[1].text)){
   input.files=input.files.filter(f=>!(f.kind==='tb'&&f.text===example.files[1].text))
@@ -572,13 +643,13 @@ async function startBuild(target){
  const result=await runs.submit(input)
  if(!result||runScope!==scope||current!==p)return
  const editedAfterSubmit=JSON.stringify({...current,target})!==snapshot
- current.last=result.id;current.changed=editedAfterSubmit;save()
+ current.target=target;current.last=result.id;current.changed=editedAfterSubmit;current.invalidFrom=editedAfterSubmit?'validate':undefined;save()
  selected=target;runs.watch(result.id,target)
  if(matchMedia('(max-width: 930px)').matches)document.querySelector('.console').scrollIntoView({
   block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'
  })
 }
-button('run',()=>startBuild('gds'))
+button('run',()=>startBuild('simulate'))
 button('stop',async()=>{
  $('stop').disabled=true
  try{await runs.cancel()}
@@ -594,12 +665,16 @@ button('history',async()=>{
   const item=await client.input(j.id)
   if(copy){item.name=(item.name.slice(0,56)+' copy');item.project=uuid();projects.push(item);close();choose(item);return}
   const existing=projects.find(x=>x.project===item.project)
-  if(existing){existing.last=j.id;close();choose(existing);notice('Viewing run '+j.id.slice(0,8)+'. The editor keeps your latest draft. Use Copy in History to restore the exact inputs.')}
+  if(existing){
+   normalize(item)
+   const match=x=>JSON.stringify([x.files,x.top,x.bench,x.clock,x.period,x.parameters,x.config,x.waveform])
+   existing.changed=match(existing)!==match(item);existing.invalidFrom=existing.changed?'validate':undefined
+   existing.last=j.id;close();choose(existing);notice('Viewing run '+j.id.slice(0,8)+'. The editor keeps your latest draft. Use Copy in History to restore the exact inputs.')}
   else{item.last=j.id;projects.push(item);close();choose(item)}
   runs.watch(j.id,j.target)
  })
 })
-button('guide',()=>modal('Build guide','<h3>Verilog to IHP GDSII</h3><p>Write a synthesizable module in x.v or upload your RTL. Confirm the detected top and click Run. Azure runs all stages automatically. Your RTL stays out of GitHub.</p><p>Standard tt_um_ modules keep their interface. For other modules, the worker maps clock, reset and enable, then assigns 8 inputs, 8 outputs and up to 8 shared pins. Review pin-map.json before using the chip.</p><p>Add an optional Verilog testbench for functional checks. The automatic 48-sample RTL and gate comparison is a smoke test. It cannot establish correctness or fabrication readiness.</p><p>The default is a 2 × 2 tile at 10 MHz. Change the clock and tile size in Project setup. Open Files for reports or download the complete archive. History can reopen past builds.</p>'))
+button('guide',()=>modal('Build guide','<h3>From Verilog to an IHP core</h3><p>Run simulation uses your bench or a deterministic smoke test. Generated vectors cover only sampled values. Write assertions for your design.</p><p>Choose a step to inspect it. Its play button runs that step again, building missing prerequisites. Run Until This Stage reuses compatible outputs. Run Complete Flow continues through GDSII. Changing RTL or constraints rebuilds affected stages.</p><p>Use RTL validation to see every signal bit. A physical terminal is a core connection. A packaged chip also needs pads, ESD protection and packaging design.</p><p>Inspect reports for timing and physical checks. A readable GDSII file alone does not establish signoff.</p>'))
 button('admin',async()=>{
  const data=await client.admin()
  const cells=(xs,tag)=>'<tr>'+xs.map(v=>'<'+tag+'>'+esc(v)+'</'+tag+'>').join('')+'</tr>'

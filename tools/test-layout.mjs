@@ -48,7 +48,9 @@ async function check(name){
  await open.waitFor()
  await page.evaluate(()=>{
   window.timing={}
-  document.querySelector('[data-preview]').closest('.outhead').addEventListener('click',()=>timing.start=performance.now())
+  document.addEventListener('click',e=>{
+   if(e.target.closest('[data-preview]'))timing.start=performance.now()
+  },true)
   new MutationObserver(()=>{
    const s=document.querySelector('#layoutStatus')
    if(!s)return

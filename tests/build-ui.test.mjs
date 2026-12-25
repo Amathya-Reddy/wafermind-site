@@ -10,6 +10,7 @@ import {createCodeOverlay} from '../src/features/build/editor.js'
 import {createJobsClient} from '../src/features/build/jobs.ts'
 import {createRunController,active} from '../src/features/build/run-controller.ts'
 import {createDraftStore} from '../src/features/build/drafts.js'
+import * as config from '../src/features/build/configuration.js'
 import * as starter from '../src/features/build/example.js'
 
 // Exercise the real UI handlers using a disposable DOM/storage model and a fake job API.
@@ -30,7 +31,7 @@ if(draft)local.set(guestKey,JSON.stringify({projects:[draft],current:draft.proje
 const requests=[]
 let writes=0,submissions=[],waiting=[],pendingEvents=[]
 function el(props={}) {
- return {value:'',checked:false,hidden:false,disabled:false,textContent:'',scrollTop:0,scrollLeft:0,selectionStart:0,scrollHeight:0,
+ return {closest:()=>({}),value:'',checked:false,hidden:false,disabled:false,textContent:'',scrollTop:0,scrollLeft:0,selectionStart:0,scrollHeight:0,
   dataset:{},setAttribute(){},setSelectionRange(){},focus(){},insertAdjacentHTML(){},classList:{toggle(){},remove(){}},
   close(){this.open=false},showModal(){this.open=true},scrollIntoView(){},append(){},click(){return this.onclick?.()},...props}
 }
@@ -38,7 +39,7 @@ for(const id of html.matchAll(/\bid="([^"]+)"/g))ids.set(id[1],el())
 for(const id of ['saved','modal','results','steps','progress'])assert.ok(ids.has(id))
 const $=id=>ids.get(id)
 const fakeProgress=el(),fakeConsole=el()
-const document={addEventListener(){}, querySelector(sel){return sel==='progress'?fakeProgress:fakeConsole},
+const document={createElement(){throw Error($('notice').textContent)},addEventListener(){}, querySelector(sel){return sel==='progress'?fakeProgress:fakeConsole},
  querySelectorAll(sel){if(sel==='[data-play]'||sel==='[data-step]'){
   const key=sel.slice(6,-1),nodes=[]
   for(const match of $('steps').innerHTML.matchAll(new RegExp('<button[^>]*data-'+key+'="([^"]+)"[^>]*>','g'))){
@@ -56,7 +57,7 @@ const modal=(title,html)=>{
  $('modal').open=true
  $('modalTitle').textContent=title
  $('modalbody').innerHTML=html
- for(const m of html.matchAll(/<(?:textarea|button|input|select)[^>]*id="([^"]+)"[^>]*>/g)){
+ for(const m of html.matchAll(/<(?:textarea|button|input|select|form|div|p|span)[^>]*id="([^"]+)"[^>]*>/g)){
   ids.set(m[1],el({value:m[0].match(/value="([^"]*)"/)?.[1]??''}))
  }
 }
@@ -65,7 +66,7 @@ function renderSteps(node,props) {
  for (const b of document.querySelectorAll('[data-step]')) b.onclick=()=>props.inspect(b.dataset.step)
  for (const b of document.querySelectorAll('[data-play]')) b.onclick=()=>props.run(b.dataset.play)
 }
-const ctx=vm.createContext({stages,renderSteps,...outputs,...diag,...starter,createCodeOverlay,createJobsClient,createRunController,active,createDraftStore,$,modal,esc,highlight,bytes,icon,document,structuredClone,TextEncoder,TextDecoderStream,
+const ctx=vm.createContext({stages,renderSteps,...config,...outputs,...diag,...starter,createCodeOverlay,createJobsClient,createRunController,active,createDraftStore,$,modal,closeModal:()=>$("modal").close(),esc,highlight,bytes,icon,document,structuredClone,TextEncoder,TextDecoderStream,
  setTimeout,clearTimeout,matchMedia:()=>({matches:false}),crypto:{randomUUID},AbortController,
  window:{addEventListener:(name,f)=>listeners.set(name,f)},
  get localStorage(){
@@ -135,34 +136,34 @@ test('returning to Build stays idle until History explicitly opens an existing r
  await document.openRun.click()
  await openFinish(0)
  assert.deepEqual(requests,[['GET','/jobs'],['GET','/jobs/job0/input'],['GET','/jobs/job0/events']])
- assert.match($('results').innerHTML,/GDSII exported/)
+ assert.match($('results').innerHTML,/Simulation complete/)
 })
 
-test('single Run, IHP defaults, edit persistence and physical timing use the correct entry handlers',async()=>{
+test('direct simulation, IHP defaults, edit persistence and physical timing use the correct entry handlers',async()=>{
 const {$,document,listeners,requests,play,getDraft,openFinish,submissions,waiting,writes}=openBuild()
 assert.deepEqual(requests,[])
-assert.equal(document.play.length,0)
+assert.equal(document.play.length,11)
 assert.equal($('platform'),undefined)
 assert.equal($('target'),undefined)
 const choosing=$('run').onclick()
 assert.equal($('run').disabled,true)
 assert.equal($('progress').textContent,'Submitting')
 assert.equal($('run-label').textContent,'Submitting…')
-assert.match($('results').innerHTML,/Submitting build to Final GDSII/)
+assert.match($('results').innerHTML,/Submitting build to Simulation/)
 await $('run').onclick()
 assert.equal(submissions.length,1)
-assert.equal(submissions[0].target,'gds')
+assert.equal(submissions[0].target,'simulate')
 assert.equal(submissions[0].platform,'ihp-sg13cmos5l')
 assert.equal(submissions[0].project,getDraft().project)
 assert.equal(getDraft().target,'gds')
 waiting.shift()()
 await choosing
 await openFinish(0)
-assert.match($('results').innerHTML,/GDSII exported/)
+assert.match($('results').innerHTML,/Simulation complete/)
 const doing=$('run').onclick()
-assert.equal(submissions[1].target,'gds')
-assert.match($('results').innerHTML,/Submitting build to Final GDSII/)
-assert.doesNotMatch($('results').innerHTML,/GDSII exported/)
+assert.equal(submissions[1].target,'simulate')
+assert.match($('results').innerHTML,/Submitting build to Simulation/)
+assert.doesNotMatch($('results').innerHTML,/Simulation complete/)
 // Edits made while the submission is waiting must not be treated as tested.
 $('editor').value+='\n// edited while waiting'
 $('editor').oninput()
@@ -179,7 +180,7 @@ $('editor').oninput()
 listeners.get('pagehide')()
 assert.ok(getDraft().files[0].text.endsWith('// final pending edit'))
 await $('timingSettings').onclick()
-assert.match($('modalbody').innerHTML,/Physical timing only/)
+assert.match($('modalbody').innerHTML,/Clock input/)
 assert.match($('modalbody').innerHTML,/do not change simulation time/)
 assert.ok($('physicalClock'))
 assert.ok($('physicalPeriod'))
@@ -328,7 +329,7 @@ test('an explicit run still works in a storage-restricted tab and does not clear
  await openFinish(0)
  assert.deepEqual(requests,[['POST','/jobs'],['GET','/jobs/job0/events']])
  assert.equal($('draft-warning').hidden,false)
- assert.match($('results').innerHTML,/GDSII exported/)
+ assert.match($('results').innerHTML,/Simulation complete/)
 })
 
 
@@ -339,19 +340,19 @@ test('a rejected resubmission restores the previous result and enables manual re
  waiting.shift()()
  await accepted
  await openFinish(0)
- assert.match($('results').innerHTML,/GDSII exported/)
+ assert.match($('results').innerHTML,/Simulation complete/)
  storage.rejectJob=true
  const refused=$('run').click()
  assert.equal($('progress').textContent,'Submitting')
- assert.match($('results').innerHTML,/Submitting build to Final GDSII/)
+ assert.match($('results').innerHTML,/Submitting build to Simulation/)
  assert.doesNotMatch($('steps').innerHTML,/Simulation · completed/)
  waiting.shift()()
  await refused
  assert.equal($('notice').textContent,'Request rejected')
  assert.equal($('run').disabled,false)
- assert.equal(play('gds'),undefined)
+ assert.equal(play('gds').disabled,false)
  assert.equal($('progress').textContent,'Complete')
- assert.match($('results').innerHTML,/GDSII exported/)
+ assert.match($('results').innerHTML,/Simulation complete/)
  assert.equal(submissions.length,2)
 })
 
@@ -361,7 +362,7 @@ test('a plain x.v edit no longer runs the unrelated stock counter bench',async()
  const posted=$('run').click()
  assert.equal(submissions[0].top,'x')
  assert.equal(submissions[0].files.length,1)
- assert.equal(submissions[0].target,'gds')
+ assert.equal(submissions[0].target,'simulate')
  assert.equal(submissions[0].platform,'ihp-sg13cmos5l')
  waiting.shift()()
  await posted

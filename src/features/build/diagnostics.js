@@ -43,7 +43,7 @@ export function handoffs(s){
  return (s.plan||Object.keys(s.stages||{})).map(stage=>{
   const step=s.stages?.[stage]||{},audit=step.handoffAudit
   const outputs=step.outputs||[],status=step.status||'queued'
-  const done=['completed','warning','skipped'].includes(status)
+  const done=['completed','warning','skipped','reused'].includes(status)
   let detail=step.reason||status,problem=''
   if(done&&audit&&(audit.platform!==s.platform||audit.outputs!==outputs.length))problem='Worker audit differs from the stage manifest'
   if(done&&s.packaged&&outputs.length){
@@ -88,7 +88,7 @@ export function analyzeRun(s,events){
  return {groups,rows,warnings,errors}
 }
 export function platformNote(platform){
- return ({'ihp-sg13cmos5l':'Ordinary modules get an automatic pin map. Download pin-map.json with your results.',sky130hd:'SKY130 HD has DRC and LVS decks.',gf180:'GF180MCU lacks DRC, LVS and static IR-drop checks in this flow.',asap7:'ASAP7 is predictive. DRC is available, LVS is unavailable.'})[platform]||'Check the selected process kit.'
+ return ({'ihp-sg13cmos5l':'Core terminals follow your RTL. Package pads and ESD structures are separate.',sky130hd:'SKY130 HD has DRC and LVS decks.',gf180:'GF180MCU lacks DRC, LVS and static IR-drop checks in this flow.',asap7:'ASAP7 is predictive. DRC is available, LVS is unavailable.'})[platform]||'Check the selected process kit.'
 }
 export function validateClocks({clocks,clockGroups,ioClocks}){
  const names=Object.keys(clocks),port=n=>/^[A-Za-z_][A-Za-z_0-9]{0,62}$/.test(n)

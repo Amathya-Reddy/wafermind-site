@@ -78,12 +78,13 @@ def declarations(ports):
         yield name, ('signed ' if p['signed'] else '') + (f'[{a}:{b}] ' if width > 1 or lo else '') + name
 
 
-def bench_adapter(top, cell, ports, parameters=None):
+def bench_adapter(top, cell, ports, parameters=None, supplies=None):
     # The post-route writer may reorder ports. Keep original positional order
     # for replay only, without changing the synthesized design or interface.
     args = ', '.join(ports[n]['direction']+' wire '+d for n, d in declarations(ports))
     params = ' #('+', '.join(f'parameter {k}={v}' for k,v in parameters.items())+')' if parameters else ''
-    return (f'module {top}{params}({args});\n {cell} wm_routed_dut(.*);\n'
+    rails = '' if not supplies else f" supply1 {supplies['vdd']};\n supply0 {supplies['gnd']};\n"
+    return (f'module {top}{params}({args});\n{rails} {cell} wm_routed_dut(.*);\n'
             ' initial $display("WM_GATE_DUT %m");\nendmodule\n')
 
 

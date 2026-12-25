@@ -20,6 +20,24 @@ FIXTURES['millimetre']=dict(FIXTURES['counter'],name='millimetre',config=dict(
 FIXTURES['param']=fixture('param','parm','module parm #(parameter WIDTH=3)(input [WIDTH-1:0] a,output [WIDTH-1:0] y);assign y=~a;endmodule','reg [15:0] a; wire [15:0] y; parm #(.WIDTH(16)) dut(.*); initial begin a=1; #2; if(y !== 16\'hfffe)$fatal; $display("PASS"); $finish; end',floorplan=dict(mode='manual',pins=[dict(port='a',side='bottom',order='msb'),dict(port='y',side='top',order='lsb')]),power=dict(vdd='VCORE',gnd='VSS',ring=True),synth=dict(strategy='AREA 0'),timing=dict(corner='typical',extraction='separate'),gds=dict(name='custom'))
 FIXTURES['param'].update(parameters={'WIDTH':16})
 
+FIXTURES['buslink']=fixture('buslink','bus_link',
+    """module bus_link(input wire drive, input wire [1:0] send, inout wire [1:0] link, output wire [1:0] echo);
+  assign link = drive ? send : 2'bzz;
+  assign echo = drive ? link : 2'b00;
+endmodule""",
+    """reg drive,remote; reg [1:0] send, external; wire [1:0] echo; tri [1:0] link;
+assign link = remote ? external : 2'bzz;
+bus_link dut(.*);
+initial begin
+   drive=0; remote=0; send=2'b01; external=2'b10; #10; if (link !== 2'bzz || echo !== 0) $fatal;
+   drive=1; #10; if (link !== 2'b01 || echo !== 2'b01) $fatal;
+   send=2'b10; #10; if (link !== 2'b10 || echo !== 2'b10) $fatal;
+   drive=0; #10; if (link !== 2'bzz) $fatal;
+   remote=1; external=2'b11; #10; if (link !== 2'b11 || echo !== 0) $fatal;
+   remote=0; #10; if (link !== 2'bzz) $fatal;
+   $display("PASS"); $finish;
+end""")
+
 FIXTURES['short-period']=dict(FIXTURES['counter'],period=1,target='timing')
 
 

@@ -48,11 +48,12 @@ def check_parameters(compiled, top, parameters):
         raise RuntimeError('The testbench must instantiate '+top+' using the selected parameter values.')
 
 
-def simulate(files,bench,name,wave=False,gate=False,project=None):
+def simulate(files,bench,name,wave=False,gate=False,project=None,powered=False):
     args=['iverilog','-g2012','-s',bench,'-o',name+'.out']
     if not gate and name=='reference':args.append('-DWM_RTL')
     if gate:
         lib=P(os.environ['PDK_ROOT'])/os.environ['PDK']/'libs.ref/sg13cmos5l_stdcell/verilog'
+        if powered:args.append('-DUSE_POWER_PINS')
         args+=['-DFUNCTIONAL','-DSIM']+[str(x) for x in lib.glob('*_udp.v')]+[str(lib/'sg13cmos5l_stdcell.v')]
     if wave:
         put('capture.sv','module wm_capture; initial begin $dumpfile("wave.vcd"); $dumpvars(0,'+bench+'); end endmodule\n')
@@ -175,15 +176,34 @@ def run_sim(p, io, rtl, tb):
                     reason=reason,status='skipped' if not tb and not vectors else 'completed')
 
 
+def replay_files(p, io, netlist, powered):
+    # The pinned unpowered IHP ebuf model passes high impedance through
+    # a Verilog buf, producing X. The stock power-aware model preserves Z.
+    if powered:
+        netlist = view('verify','pnl')
+    top = p['top']
+    cell = top+'_wm_routed'
+    source,n=re.subn(r'(?m)^(\s*module\s+)'+re.escape(top)+r'(?=\s*\()',r'\g<1>'+cell,P(netlist).read_text())
+    if n!=1:
+        raise RuntimeError('Cannot identify the routed module for testbench replay.')
+    put('run/verify/gates.routed.v',source)
+    supplies = p['config']['power'] if powered else None
+    put('run/verify/gates.adapter.sv','\x60undef FUNCTIONAL\n\x60undef SIM\n\x60undef USE_POWER_PINS\n'+
+        bench_adapter(top,cell,io['ports'],p['parameters'],supplies))
+    return ['gates.routed.v','gates.adapter.sv']
+
+
 def verify_netlist(p,io,tb,checks):
     ports = io['ports']
-    top = p['top']
     if not p['config']['verify']['functional']:
         checks['gates']='skipped by configuration'
         return
     netlist = view('verify','nl')
+    powered = bool(io['counts']['inout'] or re.search(r'\bsg13cmos5l_e(?:buf|inv)n_\d+\b',P(netlist).read_text()))
+    if powered or tb:
+        models = replay_files(p,io,netlist,powered)
     vectors = P('run/simulate/vectors.sv').resolve()
-    result = dict(samples=0,gateBench=None)
+    result = dict(samples=0,gateBench=None,powerAware=powered)
     if vectors.exists():
         ref=[s for s in vectors.with_name('reference.log').read_text().splitlines() if s.startswith('sample ')]
         try:
@@ -193,7 +213,8 @@ def verify_netlist(p,io,tb,checks):
         else:
             report('verify',f'Comparing {SAMPLES} routed and RTL output samples')
             with chdir('run/verify'):
-                actual=simulate([netlist,str(vectors)],'wm_check','gates',gate=True)
+                files=models if powered else [netlist]
+                actual=simulate(files+[str(vectors)],'wm_check','gates',gate=True,powered=powered)
                 check_trace(actual,ports,ref)
             checks['gates']=f'passed · {SAMPLES} matching samples'
             result['samples']=len(actual)
@@ -201,14 +222,8 @@ def verify_netlist(p,io,tb,checks):
         checks['gates']='unavailable · no generated trace'
     if tb:
         report('verify','Replaying post-layout testbench '+p['bench'])
-        cell=top+'_wm_routed'
-        source,n=re.subn(r'(?m)^(\s*module\s+)'+re.escape(top)+r'(?=\s*\()',r'\g<1>'+cell,P(netlist).read_text())
-        if n!=1:
-            raise RuntimeError('Cannot identify the routed module for testbench replay.')
         with chdir('run/verify'):
-            put('gates.routed.v',source)
-            put('gates.adapter.sv','\x60undef FUNCTIONAL\n\x60undef SIM\n'+bench_adapter(top,cell,ports,p['parameters']))
-            simulate(['gates.routed.v','gates.adapter.sv']+tb,p['bench'],'gates.bench',gate=True,project=p)
+            simulate(models+tb,p['bench'],'gates.bench',gate=True,project=p,powered=powered)
             if not re.search(r'^WM_GATE_DUT ',P('gates.bench.log').read_text(),re.M):
                 raise RuntimeError('Testbench did not instantiate the routed design.')
         checks['bench']='passed · '+p['bench']+' executed with functional cell models'
@@ -307,7 +322,9 @@ def main():
                     try:
                         gates=verify_netlist(p,io,tb,result['checks'])
                     except RuntimeError as e:
-                        result['checks']['gates']='failed · '+str(e)[:420]
+                        check='bench' if tb and 'gates' in result['checks'] else 'gates'
+                        result['checks'][check]='failed · '+str(e)[:420]
+                        put(root/'verification.json',json.dumps(result,indent=2))
                         report('result',result)
                         raise
                     result.update(gates or {})

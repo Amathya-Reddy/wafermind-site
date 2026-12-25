@@ -42,6 +42,34 @@ class Verification(unittest.TestCase):
         self.assertEqual(io['counts']['inout'],4)
         self.assertIn('[4:7]',pins.bench_adapter('top','dut',io['ports']))
 
+    def test_inout_replay_drives_custom_supplies_and_preserves_release(self):
+        io=pins.interface(dict(ports=dict(en=dict(direction='input',bits=[2]),
+            pad=dict(direction='inout',bits=[3]),sense=dict(direction='output',bits=[4])),cells={}))
+        p=clean(dict(self.p,top='bridge',bench='tb',config={'power':{'vdd':'VCORE','gnd':'VSS'}}))
+        design.put('run/verify/chip.v','module bridge();endmodule')
+        design.put('run/verify/chip.power.v',"""
+module bridge(inout VCORE,VSS,pad,input en,output sense);
+  assign pad = (VCORE && !VSS) ? (en ? 1'b1 : 1'bz) : 1'bx;
+  assign sense = en && pad;
+endmodule""")
+        design.put('run/verify/state.json',json.dumps({'nl':'@WORK@/run/verify/chip.v','pnl':'@WORK@/run/verify/chip.power.v'}))
+        design.put('run/simulate/vectors.sv',pins.stimulus('bridge',io,{}))
+        design.put('rtl.v','module bridge(input en,inout pad,output sense); assign sense=en; endmodule')
+        design.simulate(['rtl.v','run/simulate/vectors.sv'],'wm_check','run/simulate/reference')
+        tb=design.put('tb.v',"""
+module tb;
+ reg en=0; tri pad; wire sense; bridge b(.*);
+ initial begin #5; if (pad !== 1'bz) $fatal;
+   en=1; #5; if (pad !== 1'b1 || sense !== 1'b1) $fatal;
+   en=0; #5; if (pad !== 1'bz) $fatal; $finish;
+ end
+endmodule""")
+        checks={}
+        result=design.verify_netlist(p,io,[str(tb.absolute())],checks)
+        self.assertTrue(result['powerAware'])
+        self.assertEqual(result['samples'],pins.SAMPLES)
+        self.assertIn('passed',checks['bench'])
+
     def test_manual_coverage(self):
         io=io_map(a=4,y=-1)
         cfg=dict(mode='manual',spacing=2,pins=[dict(port='a',side='left',order='msb'),dict(port='y',side='right',order='lsb')])

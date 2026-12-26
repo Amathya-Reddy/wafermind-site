@@ -11,7 +11,7 @@ import zipfile
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools/azure'))
-import design, pins, worker, runtime, probe
+import design, pins, worker, runtime, probe, ihp_service
 from contract import clean, stage_keys, job_key
 from physical import dimensions, metrics
 from asic_designs import designs
@@ -30,6 +30,20 @@ class Verification(unittest.TestCase):
         self.enterContext(patch.object(worker,'WORK',path))
         design.put(runtime.PDK+'/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v','')
         self.p=runtime.fixture()
+
+    def test_stop_waits_for_azure_only_for_errors_after_cancel(self):
+        j=dict(platform=runtime.PDK,status='stopping',stopRequestedAt=100.5)
+        failure=dict(status='failed',end='1970-01-01T00:01:40.600000+00:00')
+        self.assertTrue(ihp_service.stop_pending(j,failure))
+        for report in [dict(failure,end='1970-01-01T00:01:40+00:00'),
+                       dict(failure,end='invalid'),dict(failure,status='completed'),{}]:
+            self.assertFalse(ihp_service.stop_pending(j,report))
+        self.assertFalse(ihp_service.stop_pending(dict(j,status='running'),failure))
+        for terminal in ['Stopped','Cancelled','Canceled']:
+            self.assertTrue(ihp_service.stopped(j,terminal))
+            self.assertFalse(ihp_service.stopped(dict(j,status='running'),terminal))
+        for terminal in ['Failed','Degraded','Succeeded']:
+            self.assertFalse(ihp_service.stopped(j,terminal))
 
     def test_wide(self):
         io=io_map(a=32,b=32,operation=4,clk=1,reset=1,result=-32)

@@ -1,4 +1,5 @@
 """Dispatch one private Azure request to the independent IHP worker."""
+from datetime import datetime
 import hashlib
 import json
 import os
@@ -19,6 +20,24 @@ raise SystemExit(0 if worker.run(req)=='completed' else 1)
 
 def worker_version():
     return hashlib.sha256((IMAGE+os.environ['IHP_WORKER']).encode()).hexdigest()
+
+def stop_pending(job, report):
+    """A terminated worker may publish an error while Azure is stopping it."""
+    if (job.get('platform')!=PDK or job.get('status')!='stopping'
+            or report.get('status')!='failed' or 'stopRequestedAt' not in job):
+        return False
+    try:
+        end=datetime.fromisoformat(report['end'])
+        return end.tzinfo is not None and end.timestamp()>=job['stopRequestedAt']
+    except (KeyError, ValueError, TypeError, OverflowError, OSError):
+        return False
+
+
+def stopped(job, provider):
+    if job['status']!='stopping':
+        return False
+    return job.get('platform')!=PDK or provider.lower() in ('cancelled','canceled','stopped')
+
 
 def compatible(run, project):
     if run.get('platform')!=PDK:

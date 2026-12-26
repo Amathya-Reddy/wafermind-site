@@ -43,9 +43,7 @@ def pack(path,files):
 
 def scheduler(text):
     """Upgrade only the known scheduler. Never guess about changed authorization code."""
-    if '# wm-stage-cache-v1' in text:
-        return text
-    edits=[
+    edits=[] if '# wm-stage-cache-v1' in text else [
         ('def submit(owner,p):','import ihp_service as _ihp\\ndef submit(owner,p):\\n    # wm-stage-cache-v1\\n    ihp=p["platform"]==_ihp.PDK'),
         ("and a['key']==key", "and (_ihp.compatible(a,p)>0 if ihp else a['key']==key)"),
         ("and STAGES.index(a['target'])<=STAGES.index(p['target'])", "and (ihp or STAGES.index(a['target'])<=STAGES.index(p['target']))"),
@@ -54,6 +52,31 @@ def scheduler(text):
         ("if cache and cache['target']==p['target']:", "if cache and cache['target']==p['target'] and cache['key']==key and p.get('action')!='stage':"),
         ("cacheHash=cacheHash,cache=cache['id'] if cache else None)", "cacheHash=cacheHash,cache=cache['id'] if cache else None,\\n            stageKeys=_ihp.stage_keys(p,_ihp.worker_version()) if ihp else {})")
     ]
+    # Compare against the current ledger row inside its conditional update.
+    # A status poll may have started before the user asked Azure to stop.
+    if '# wm-stop-v1' not in text:
+        edits.extend([
+            ("def change(uid,**fields):", "def change(uid,*,worker_report=None,**fields):  # wm-stop-v1"),
+            ("if job['status'] in END: return job['status']",
+             "if job['status'] in END: return job['status']\n"
+             "        if worker_report and _ihp.stop_pending(job,worker_report): return 'stopping'"),
+            ("elif j['status'] in ACTIVE: j['status']='stopping'",
+             "elif j['status'] in ACTIVE:\n"
+             "            if j.get('platform')==_ihp.PDK: j.setdefault('stopRequestedAt',time.time())\n"
+             "            j['status']='stopping'"),
+            ("if state.get('status') in END:\n        if state.get('status')=='completed':",
+             "if state.get('status') in END:\n"
+             "        report=state if state['status']=='failed' else None\n"
+             "        if state.get('status')=='completed':"),
+            ("final=change(uid,status=state['status']", "final=change(uid,worker_report=report,status=state['status']"),
+            ("if final!=state['status']:", "if final=='stopping':\n"
+             "            return {**base,'status':'stopping','stage':state.get('stage'),'packaged':False}\n"
+             "        if final!=state['status']:"),
+            ("change(j['id'],status='cancelled' if j['status']=='stopping' else 'failed',ended=time.time(),",
+             "stopped=_ihp.stopped(ledger()[j['id']],execution['properties']['status'])\n"
+             "                        change(j['id'],status='cancelled' if stopped else 'failed',ended=time.time(),"),
+            ("error='Run cancelled.' if j['status']=='stopping'", "error='Run cancelled.' if stopped")
+        ])
     if "a['owner']==owner and a['project']==p['project']" not in text or "verified_archive(cache['id'],prev)" not in text:
         raise ValueError('Review the changed service authorization and archive checks.')
     for old,new in edits:

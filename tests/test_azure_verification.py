@@ -13,7 +13,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools/azure'))
 import design, pins, worker, runtime, probe, ihp_service
 from contract import clean, stage_keys, job_key
-from physical import dimensions, metrics
+from physical import dimensions, grid_shapes, metrics
 from asic_designs import designs
 
 
@@ -121,6 +121,19 @@ endmodule""")
         self.assertNotEqual(job_key(a,'v1'),job_key(b,'v1'))
         self.assertEqual(stage_keys(a,'v1')['synth'],stage_keys(b,'v1')['synth'])
         self.assertNotEqual(stage_keys(a,'v1')['verify'],stage_keys(b,'v1')['verify'])
+
+    def test_connectivity_alone_cannot_accept_dropped_power_stripes(self):
+        power=clean(self.p)['config']['power']
+        self.assertEqual(power['width'],2.1)
+        shape=("+ ROUTED Metal1 440 + SHAPE FOLLOWPIN ( 0 0 ) ( 100 0 )\n"
+               " NEW Metal4 2100 + SHAPE STRIPE ( 0 0 ) ( 0 100 )\n"
+               " NEW TopMetal1 2100 + SHAPE STRIPE ( 0 0 ) ( 100 0 )")
+        text=f"SPECIALNETS 2 ;\n - VPWR {shape} ;\n - VGND {shape} ;\nEND SPECIALNETS"
+        self.assertEqual(grid_shapes(text,power)['VGND']['TopMetal1'],1)
+        with self.assertRaisesRegex(ValueError,'Missing TopMetal1 stripes on VPWR'):
+            grid_shapes(text.replace('TopMetal1 2100','TopMetal1 0',1),power)
+        with self.assertRaisesRegex(ValueError,'Incomplete Metal4 ring'):
+            grid_shapes(text,dict(power,ring=True))
 
     def test_dimensions(self):
         f=clean(self.p)['config']['floorplan']

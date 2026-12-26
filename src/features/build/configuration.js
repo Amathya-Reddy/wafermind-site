@@ -28,7 +28,7 @@ const help={
  validate:'Use the project files below. Edit sources and file roles in the workspace. Parameters are integer overrides on the top module.',
  synth:'Choose one scalar register clock or leave it blank for detection. A combinational core uses a virtual timing reference and skips CTS. Physical constraints do not change simulation time.',
  floorplan:'Automatic sizing uses mapped area, pin space and the IHP site grid. Manual dimensions include the margins. Pins are core terminals without package pads or ESD.',
- power:'Metal1 rails connect to the standard cells. Grid pitch measures the distance between pairs of stripes. The worker checks both nets.',
+ power:'Metal1 rails connect to the standard cells. Grid pitch measures the distance between pairs of stripes. Stripe width also sets ring width. Use 2.1 µm for the default Metal4 and TopMetal1 via arrays. Both layers are checked for each supply.',
  place:'Density controls how tightly the placer packs cells. Leave room for buffering and routing.',
  cts:'Clustering groups clock loads. Uncertainty reserves timing margin for skew and jitter. It does not guarantee a skew target. Clock and period are in Logic synthesis.',
  route:'Both directions must be routable. Lower available capacity to reserve track space. Detailed routing errors still stop the flow.',

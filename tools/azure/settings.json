@@ -1,7 +1,7 @@
 {
   "synth": {"library": "sg13cmos5l_stdcell", "strategy": "DELAY 4"},
   "floorplan": {"sizing":"auto","width":1000,"height":1000,"margin":10,"utilization":40,"aspect":1,"mode":"auto","spacing":1.2,"horizontal":"Metal3","vertical":"Metal2","pins":[]},
-  "power": {"vdd":"VPWR","gnd":"VGND","horizontal":"TopMetal1","vertical":"Metal4","width":2,"spacing":4,"pitch":50,"ring":false},
+  "power": {"vdd":"VPWR","gnd":"VGND","horizontal":"TopMetal1","vertical":"Metal4","width":2.1,"spacing":4,"pitch":50,"ring":false},
   "place": {"density":60,"timing":true,"routability":true,"mirror":true},
   "cts": {"cluster":16,"diameter":50,"uncertainty":0.1},
   "route": {"min":"Metal2","max":"TopMetal1","adjustment":0.1,"iterations":30,"repairs":6,"diodes":"none","allowCongestion":false},

@@ -14,6 +14,7 @@ test('upgrade a legacy draft and show only applicable controls',()=>{
  normalize(p)
  assert.equal(p.tiles,undefined)
  assert.equal(p.config.floorplan.width,1000)
+ assert.equal(p.config.power.width,2.1)
  assert.doesNotMatch(dialog(p,'synth','until'),/cfg-floorplan|cfg-place/)
  assert.match(dialog(p,'power','stage'),/cfg-floorplan/)
  assert.match(dialog(p,'power','stage'),/cfg-power-width/)

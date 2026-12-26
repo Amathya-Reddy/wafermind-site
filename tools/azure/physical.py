@@ -73,7 +73,8 @@ def options(stage, p, io, st, root):
     if reached('power'):
         cfg.update(PDN_MULTILAYER=True, PDN_ENABLE_RAILS=True,PDN_ENABLE_PINS=True,
                    PDN_HORIZONTAL_LAYER=power['horizontal'],PDN_VERTICAL_LAYER=power['vertical'],
-                   PDN_CORE_RING=power['ring'],PDN_CORE_RING_HSPACING=2,PDN_CORE_RING_VSPACING=2,PDN_CORE_RING_ALLOW_OUT_OF_DIE=False)
+                   PDN_CORE_RING=power['ring'],PDN_CORE_RING_HWIDTH=power['width'],PDN_CORE_RING_VWIDTH=power['width'],
+                   PDN_CORE_RING_HSPACING=2,PDN_CORE_RING_VSPACING=2,PDN_CORE_RING_ALLOW_OUT_OF_DIE=False)
         for axis in 'VH':
             for attr in ('width','spacing','pitch'):
                 cfg['PDN_'+axis+attr.upper()] = power[attr]
@@ -143,6 +144,27 @@ def pin_check(path, io):
     require(wanted==observed,'DEF terminal mismatch. Check port names, widths, directions and tri-state support. '+str(list(wanted.keys()^observed.keys())[:6]))
 
 
+def grid_shapes(text, power):
+    """Check what PDNGen kept. A connected subset can omit an entire layer."""
+    section=re.search(r'^SPECIALNETS\s+\d+\s*;(.*?)^END SPECIALNETS',text,re.M|re.S)
+    require(section,'Missing power grid in the physical database.')
+    nets=dict(re.findall(r'^\s*-\s+(\S+)\s+([^;]+);',section[1],re.M))
+    counts={}
+    for net in (power['vdd'],power['gnd']):
+        body=nets.get(net,'')
+        # A via has width 0 in the DEF and cannot count as a rail or strap.
+        shapes=re.findall(r'(?:ROUTED|NEW)\s+(\S+)\s+[1-9]\d*\s+\+ SHAPE (FOLLOWPIN|STRIPE|RING)\b',body)
+        require(('Metal1','FOLLOWPIN') in shapes,'Missing Metal1 rails on '+net)
+        counts[net]={}
+        for layer in (power['vertical'],power['horizontal']):
+            n=shapes.count((layer,'STRIPE'))
+            require(n,f'Missing {layer} stripes on {net}. Review via enclosures and grid pitch. Try the 2.1 µm stripe default with Metal4 and TopMetal1.')
+            if power['ring']:
+                require(shapes.count((layer,'RING'))>=2,f'Incomplete {layer} ring on {net}. Check margin, width and via enclosure.')
+            counts[net][layer]=n
+    return counts
+
+
 def metrics(stage, state, root, p, io):
     m = state.metrics
     result = {}
@@ -154,6 +176,8 @@ def metrics(stage, state, root, p, io):
     if stage=='floorplan':
         result.update(die=m['design__die__bbox'], core=m['design__core__bbox'],
                       utilization=round(100*float(m['design__instance__area'])/float(m['design__core__area']),4))
+    if stage in ('power','route'):
+        result['stripes']=grid_shapes(P(state['def']).read_text(),p['config']['power'])
     if stage=='power':
         for net in [p['config']['power'][k] for k in ('vdd','gnd')]:
             require(m.get('design__power_grid_violation__count__net:'+net)==0,'Power connectivity unavailable or failed for '+net)

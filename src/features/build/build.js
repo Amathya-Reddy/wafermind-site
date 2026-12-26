@@ -300,7 +300,7 @@ function stageMetrics(k,item){
   simulate:()=>esc(item.coverage),
   synth:()=>item.area?esc(item.cells+' cells · '+item.area.toFixed(2)+' µm²'):'',
   floorplan:()=>item.die?esc('Die '+item.die+' µm · Core '+item.core+' µm · '+item.utilization.toFixed(2)+'% utilization'):'',
-  power:()=>Number.isFinite(item.gridViolations)?esc(item.gridViolations+' grid violations'):'',
+  power:()=>Number.isFinite(item.gridViolations)?esc([item.gridViolations+' grid violations',...Object.entries(item.stripes||{}).map(([net,layers])=>net+' · '+Object.entries(layers).map(([layer,n])=>n+' × '+layer).join(', '))].join(' · ')):'',
   place:()=>item.cells?esc(item.cells+' cells · '+item.utilization.toFixed(2)+'% occupied · '+item.violations+' violations'):'',
   route:()=>item.congestion?esc('Global '+item.globalWireUm+' µm · Detailed '+item.detailedWireUm+' µm · '+item.vias+' vias · '+item.drc+' DRC errors')+'<p>Tracks, demand, use and overflow</p><code>'+esc(item.congestion)+'</code>':'',
   timing:()=>item.timing?esc(item.timing+' · Setup / hold violations '+(item.setupViolations??'—')+' / '+(item.holdViolations??'—')+' · WNS '+(item.wns??'—')+' ns · TNS '+(item.tns??'—')+' ns · Hold slack '+(item.holdSlack??'—')+' ns · Hold TNS '+(item.holdTns??'—')+' ns')+

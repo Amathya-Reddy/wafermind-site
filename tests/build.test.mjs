@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {highlight,esc,waveTime,busValue} from '../src/features/build/views.js'
+import {highlight,esc} from '../src/features/build/views.js'
 import {liveOutput,displayOutput,diagnostics,runWarnings,sourceKind,sameSources,pastedPair,declaredModules,moduleFilenames,designSummary,simulatorBookkeeping,logOrigin} from '../src/features/build/output.js'
 import {example,starterBuildFiles} from '../src/features/build/example.js'
 const read=path=>readFile(new URL('../'+path,import.meta.url),'utf8')
@@ -69,18 +69,6 @@ test('pasted design and testbench can be imported together with formatting remov
  assert.equal(pair[1].text,'\x60timescale 1ns/1ps\nmodule checks;\n  initial #2 $finish;\nendmodule\n')
  assert.equal(pastedPair('module alu;\n// AND TB\nendmodule'),null)
  assert.equal(pastedPair('module alu; endmodule\nAND TB\nbroken'),null)
-})
-
-test('waveform cursor preserves the time scale and bus values',()=>{
- const time=waveTime(196000,'1ps')
- assert.equal(time.unit,'ns')
- assert.equal(time.format(196000),'196')
- assert.equal(time.format(26500),'26.5')
- assert.equal(waveTime(150,'10 ps').format(150),'1.5')
- assert.equal(busValue('1111',10),'15')
- assert.equal(busValue('1010',16),'a')
- assert.equal(busValue('xz10',10),'xz10')
- assert.equal(busValue('1'.repeat(64),10),'18446744073709551615')
 })
 
 test('file names track single module edits without collisions or changing file types',()=>{

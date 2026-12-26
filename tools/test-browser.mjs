@@ -8,6 +8,7 @@ import { candidate, fingerprint, serve } from './site-candidate.mjs'
 import { isolate } from './test-network.mjs'
 import { checkWorkbench, checkPhysicalOutput, checkBuildMotion, checkStages } from './test-build-browser.mjs'
 import { checkTour } from './test-lab-browser.mjs'
+import { checkSurfer } from './test-surfer.mjs'
 
 const files = candidate()
 const chunk = name => {
@@ -216,6 +217,7 @@ try {
     await delayedTree(browser)
     await recovery(browser)
     await checkWorkbench(browser, base)
+    await checkSurfer(browser, base)
     await checkStages(browser, base)
     await checkBuildMotion(browser, base)
     await checkPhysicalOutput(browser, base)

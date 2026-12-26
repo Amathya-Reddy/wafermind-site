@@ -66,7 +66,7 @@ The browser suite intercepts SDK and job requests for its isolated fixtures. It 
 | Module under `src/features/build/` | Responsibility |
 | --- | --- |
 | `build.js` | Bind controls and render the selected project, stage, run and history. Only explicit run controls call the submission handler. |
-| `editor.js` and `views.js` | Reuse unchanged highlighted chunks, keep strings and comments intact, and leave selection and undo in the native textarea. Views also render waveform and layout previews. |
+| `editor.js` and `views.js` | Reuse unchanged highlighted chunks, keep strings and comments intact, and leave selection and undo in the native textarea. Views manage the Surfer dialog and render physical layout previews. |
 | `drafts.js` | Store guest and verified-user drafts separately and retain failed writes in memory. |
 | `jobs.ts` | Construct requests and reject stale responses after identity changes. |
 | `events.ts` and `run-controller.ts` | Read streamed UTF-8 records, isolate cancellation and reconnects, and stop after four consecutive empty or failed connections. Reconnecting never resubmits the job. |
@@ -77,6 +77,14 @@ The browser suite intercepts SDK and job requests for its isolated fixtures. It 
 - Home loads the interactive tree and its CSS only on a tree route. A late import cannot replace another route. If loading fails the topic index remains accessible.
 - Founder starts the 3D viewer when its portrait is visible. The poster gets the first opportunity to paint, with a two-second decode timeout. The contact form starts independently.
 - Lab uses `src/features/lab/resolution.js` for previews, lessons and fullscreen playback. On larger canvases a mean draw time over 33.3 ms for eight frames can reduce each buffer dimension to 86%, then 75%. It targets a floor of 540,000 pixels on those canvases, recovers in steps after consistently fast frames, and uses the original resolution on pause. The CSS size, camera, controls, lesson timing and half-adder logic stay independent of the buffer.
+
+### Waveform viewing
+
+Open **Waveform** in Output or select a VCD in Visuals, Files or a stage inspection. Wafermind fetches the artifact through the existing job client. Surfer opens the full VCD through a temporary browser blob URL. Up to 24 signals are selected from the first 64 KiB of the header to start. Add others from the hierarchy. On narrow screens use Surfer’s View menu to show the hierarchy and toolbar. Closing the dialog releases the URL and the viewer instance. Download VCD remains available when WebAssembly or WebGL is unavailable.
+
+The viewer runs in its own document with a local-only connection policy. The pinned [Surfer 0.7.0 source](https://gitlab.com/surfer-project/surfer/-/tree/55124fa8ea1bc29b57f26bc7118608884cbd77ab) is distributed under EUPL-1.2. The JS and WASM come from the upstream web build at https://app.surfer-project.org/ and live under `assets/vendor/surfer-55124fa8/`, alongside the license and source notice. Only the original module and its gzip-compressed binary are included. Wafermind supplies its own frame and loader in `src/features/build/surfer.js` and `assets/build/surfer-frame.js`. When upgrading, verify both SHA-384 values against upstream HTML, use `gzip -9n` on the WASM, and review the version-specific message types. Update the asset paths, release allowlist and integrity tests together.
+
+The browser suite requires Icarus Verilog. It runs the worker’s simulation and archive functions locally, then opens the generated counter and wide-bus traces through the real Build interface with an isolated job transport. It checks signal selection, a nested signal, cursor timing, large files, exact downloads, mobile layout and recovery from a failed load.
 
 ## Service boundaries
 

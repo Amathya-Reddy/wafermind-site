@@ -8,10 +8,10 @@ import { once } from 'node:events'
 import { pages, aliases } from './pages.mjs'
 export { pages, aliases }
 const mime = {
-  gds: 'application/octet-stream', html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml',
+  gz: 'application/gzip', gds: 'application/octet-stream', html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml',
   png: 'image/png', webp: 'image/webp', ttf: 'font/ttf', woff2: 'font/woff2', txt: 'text/plain'
 }
-const licenses = new Set(['assets/vendor/LICENSE', 'assets/geist-license.txt', 'assets/lab/licenses.txt',
+const licenses = new Set(['assets/vendor/LICENSE', 'assets/vendor/surfer-55124fa8/LICENSE.txt', 'assets/geist-license.txt', 'assets/lab/licenses.txt',
   'assets/lab/SKY130-LICENSE.txt'])
 
 export const resolvePath = path => path.endsWith('/') ? path + 'index.html' : path
@@ -29,7 +29,7 @@ export function candidate(root = 'dist') {
       const path = dir + '/' + entry.name
       if (entry.isSymbolicLink() || entry.name.startsWith('.')) throw Error('Review asset: ' + path)
       if (entry.isDirectory()) walk(path)
-      else if (path === 'assets/build/tt_um_amathya_reddy_serial_bridge.gds' || licenses.has(path) || /\.(js|css|woff2|ttf|svg|png|webp)$/.test(path)) add(path)
+      else if (path === 'assets/vendor/surfer-55124fa8/surfer_bg.wasm.gz' || path === 'assets/build/tt_um_amathya_reddy_serial_bridge.gds' || licenses.has(path) || /\.(js|css|woff2|ttf|svg|png|webp)$/.test(path)) add(path)
       else throw Error('Unapproved asset type: ' + path)
     }
   }

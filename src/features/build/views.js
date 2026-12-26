@@ -1,3 +1,4 @@
+import {mountSurfer} from './surfer.js'
 import {decodePage,paintPage} from './geometry.js'
 export const $=id=>document.getElementById(id)
 export const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -15,15 +16,14 @@ const paths={
   file:'M5 3h9l5 5v13H5zM14 3v6h5M8 13h8m-8 4h6'
 }
 export function icon(k){return '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="'+(['play','stop'].includes(k)?'currentColor':'none')+'" stroke="currentColor" stroke-width="'+(k==='more'?3:1.7)+'" stroke-linejoin="round" stroke-linecap="round"><path d="'+paths[k]+'"/></svg>'}
-let disposeLayout
+let disposeViewer
 export function closeModal(){
- // The dialog's native close event is queued. Abort pending geometry now,
- // before a just-finished batch can schedule more requests.
- disposeLayout?.()
+ // Release the viewer immediately. The native close event is queued.
+ disposeViewer?.()
  $('modal').close()
 }
 export function modal(title,html,wide=false){
- disposeLayout?.()
+ disposeViewer?.()
  $('modalTitle').textContent=title
  $('modalbody').innerHTML=html
  $('modal').classList.toggle('wide',wide)
@@ -39,83 +39,9 @@ export function highlight(s){
  }
  return out+esc(s.slice(at))+'\n'
 }
-export function waveTime(t,unit){
- const scale=unit.match(/^([\d.]+)\s*(fs|ps|ns|us|ms|s)$/i)
- if(!scale)return {format:n=>String(n),unit:'ticks'}
- const units=['fs','ps','ns','us','ms','s']
- let i=units.indexOf(scale[2].toLowerCase()),factor=Number(scale[1])
- while(t*factor>=1000&&i<units.length-1){factor/=1000;i++}
- return {format:n=>String(Number((n*factor).toPrecision(10))),unit:units[i]}
-}
-export function busValue(bits,radix){
- return /^[01]+$/.test(bits)?BigInt('0b'+bits).toString(radix):bits
-}
-export function waveform(text){
- const signals=new Map(), data=new Map(), widths=new Map(), hierarchy=[]
- let t=0, changes=0
- for(let l of text.split(/\r?\n/)){
-  l=l.trim()
-  const a=l.split(/\s+/)
-  if(a[0]==='$scope'){hierarchy.push(a[2]);continue}
-  if(a[0]==='$upscope'){hierarchy.pop();continue}
-  if(a[0]==='$var'&&signals.size<48&&!signals.has(a[3])){signals.set(a[3],[...hierarchy.slice(1),a[4]].join('.'));widths.set(a[3],Number(a[2]));data.set(a[3],[]);continue}
-  if(l[0]==='#'){t=Number(l.slice(1));continue}
-  if(!/^[01xXzZbB]/.test(l))continue
-  const vector=/^[bB]/.test(l),key=vector?a[1]:l.slice(1)
-  if(data.has(key))data.get(key).push([t,vector?a[0].slice(1):l[0]])
-  if(++changes>60000)break
- }
- if(!signals.size||!(t>0))throw Error('No timed digital traces found. Download the waveform to inspect it.')
- const unit=text.match(/\$timescale\s+([\d.]+\s*\w+)/)?.[1]||'ticks'
- const time=waveTime(t,unit)
- let cursor=t
- modal('Simulation waveform','<p>0 – '+time.format(t)+' '+time.unit+' · Select a point on the trace to inspect signal values.'+(changes>60000?' · First 60,000 changes':'')+'</p>'+
-  '<div class="wavebox"><canvas id="wave" aria-label="Digital waveforms"></canvas></div>'+
-  '<div class="row wavecontrols"><label>Bus values<select id="radix"><option value="10">Decimal</option><option value="16">Hexadecimal</option><option value="2">Binary</option></select></label>'+
-  '<label>Horizontal zoom<input id="zoom" type="range" min="1" max="10" value="1"></label>'+
-  '<label>Cursor <output id="waveTime" for="waveCursor"></output><input id="waveCursor" type="range" min="0" max="'+t+'" value="'+t+'"></label></div>'+
-  '<div class="wavereadings" id="waveReadings"></div>',true)
- const canvas=$('wave')
- function draw(){
-  const radix=Number($('radix').value)
-  cursor=Number($('waveCursor').value)
-  $('waveTime').textContent=time.format(cursor)+' '+time.unit
-  const values=[]
-  const w=Math.max(680,canvas.parentElement.clientWidth-12)*Number($('zoom').value),h=signals.size*40+40
-  canvas.style.width=w+'px';canvas.style.height=h+'px';canvas.width=w*1.5;canvas.height=h*1.5
-  const c=canvas.getContext('2d');c.scale(1.5,1.5);c.font='12px Plex, monospace'
-  const x=n=>125+(w-174)*n/t
-  for(let i=0;i<=10;i++){let pos=x(t*i/10);c.fillStyle='#243748';c.fillRect(pos,24,1,h);c.fillStyle='#8ca5bc';const tick=time.format(t*i/10);c.fillText(tick,pos-c.measureText(tick).width/2,14)}
-  let y=34
-  for(const [key,name] of signals){
-   c.fillStyle='#d6e3ef';c.fillText(name.slice(0,15),10,y+14)
-   const pts=data.get(key),sample=pts.findLast(point=>point[0]<=cursor)?.[1]??'x'
-   values.push('<span>'+esc(name)+' <b>'+esc(busValue(sample,radix))+'</b></span>')
-   pts.forEach(([time,val],i)=>{
-    const left=x(time),right=x(pts[i+1]?.[0]??t),unknown=/[xz]/i.test(val)
-    c.strokeStyle=unknown?'#f3b375':'#58e2c7';c.lineWidth=1.5;c.beginPath()
-    if(widths.get(key)>1){
-     c.rect(left,y,Math.max(0,right-left),20);c.fillStyle='#c1e9e2'
-     if(right-left>12){
-      const value=busValue(val,radix)
-      if(right-left>c.measureText(value).width+7)c.fillText(value,left+4,y+15)
-     }
-    }else{
-     const level=y+(val==='1'?0:unknown?10:20)
-     if(i)c.moveTo(left,y+(pts[i-1][1]==='1'?0:20))
-     c.lineTo(left,level);c.lineTo(right,level)
-    }
-    c.stroke()
-   });y+=40
-  }
-  c.fillStyle='#f4c071';c.fillRect(x(cursor),22,1.5,h-28)
-  $('waveReadings').innerHTML=values.join('')
- }
- canvas.onclick=e=>{
-  const w=canvas.getBoundingClientRect().width
-  $('waveCursor').value=Math.round(t*Math.max(0,Math.min(1,(e.offsetX-125)/(w-174))));draw()
- }
- $('waveCursor').oninput=$('radix').onchange=$('zoom').oninput=draw;draw()
+export function waveform(file,name){
+ modal('Surfer','',true)
+ disposeViewer=mountSurfer($('modal'),file,name,()=>{disposeViewer=null})
 }
 export function layout(text,def=false,fetchPage){
  let layers,bounds,note,paged=false
@@ -273,9 +199,9 @@ export function layout(text,def=false,fetchPage){
   canvas.onwheel=canvas.onpointerdown=canvas.onpointermove=null
   pages.length=0;iterator=null;buffer.width=snapshot.width=0
   $('modal').removeEventListener('close',dispose)
-  disposeLayout=null
+  disposeViewer=null
  }
- disposeLayout=dispose
+ disposeViewer=dispose
  $('modal').addEventListener('close',dispose)
  if(!paged){
   for(const key of keys)pages.push({key,data:layers[key]})

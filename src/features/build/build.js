@@ -428,6 +428,7 @@ function issuePanel(box,intro,report){
 
 // A GDS click opens its manifest, regardless of the stream's download size.
 function previewFits(a){
+ if(a.path.endsWith('.vcd'))return true
  if(a.path.endsWith('.gds'))return state.artifacts.some(f=>f.path==='layout.json'&&previewFits(f))
  return a.path==='layout.json'?a.size<=24*1024*1024:a.size<5000000
 }
@@ -573,9 +574,12 @@ function bindFiles(){
   if(path==='layout.json'&&!state.artifacts.some(f=>f.path===path))throw Error('Choose Final GDSII to render the merged stream.')
   modal('Opening artifact','<p>Loading '+esc(path)+'…</p>')
   const opening=$('modalbody').firstChild
-  const text=await (await getFile(path,id)).text()
-  if(id!==state?.id||!$('modal').open||!opening.isConnected)return
-  if(path.endsWith('.vcd'))return waveform(text)
+  const current=()=>id===state?.id&&$('modal').open&&opening.isConnected
+  const blob=await getFile(path,id)
+  if(!current())return
+  if(path.endsWith('.vcd'))return waveform(blob,path.split('/').at(-1))
+  const text=await blob.text()
+  if(!current())return
   if(path.endsWith('.def')||path==='layout.json')return layout(text,path.endsWith('.def'),(part,signal)=>client.artifact(id,part,signal))
   modal(a.path,'<p>'+esc(desc(a))+' · '+bytes(a.size)+' · '+esc(a.tool)+'</p><pre class="preview">'+esc(text.slice(0,400000))+'</pre>'+(text.length>400000?'Preview limited to 400,000 characters.':'')+'<button id="getArtifact">Download file</button>',true)
   button('getArtifact',async()=>download(await getFile(path,id),path.split('/').at(-1)))

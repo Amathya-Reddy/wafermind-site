@@ -6,7 +6,7 @@ import { once } from 'node:events'
 import { chromium } from 'playwright'
 import { candidate, fingerprint, serve } from './site-candidate.mjs'
 import { isolate } from './test-network.mjs'
-import { checkWorkbench, checkPhysicalOutput, checkBuildMotion } from './test-build-browser.mjs'
+import { checkWorkbench, checkPhysicalOutput, checkBuildMotion, checkStages } from './test-build-browser.mjs'
 import { checkTour } from './test-lab-browser.mjs'
 
 const files = candidate()
@@ -93,7 +93,7 @@ async function smoke(browser, width) {
       await page.locator('#next-visit').click()
       await page.locator('#prev-visit').click()
     } else if (route === 'build/') {
-      assert.equal(await page.locator('[data-step]').count(), 10)
+      assert.equal(await page.locator('[data-step]').count(), 11)
       await page.locator('[data-step="simulate"]').click()
       assert.equal(await page.locator('#progress').innerText(), 'Ready')
       await page.locator('#editor').fill('module local_edit; endmodule')
@@ -216,6 +216,7 @@ try {
     await delayedTree(browser)
     await recovery(browser)
     await checkWorkbench(browser, base)
+    await checkStages(browser, base)
     await checkBuildMotion(browser, base)
     await checkPhysicalOutput(browser, base)
     await checkTour(browser, base)

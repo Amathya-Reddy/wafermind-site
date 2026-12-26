@@ -42,7 +42,7 @@
   <span id="saved" class="subtle" role="status"></span>
   <div class="row actions">
     <button id="history"><i data-icon="history"></i>History</button>
-    <button id="run" class="primary"><i data-icon="play"></i><span id="run-label">Run</span></button>
+    <button id="run" class="primary"><i data-icon="play"></i><span id="run-label">Run simulation</span></button>
     <button id="stop" class="danger" hidden><i data-icon="stop"></i>Cancel run</button>
   </div>
 </section>
@@ -62,15 +62,18 @@
   <div id="files"></div>
   <div class="fileActions"><button id="testgen" class="link" hidden>+ Create testbench</button></div>
   <div class="section"><h2>Project setup</h2>
-    <div class="ihp-kit"><strong>IHP SG13CMOS5L</strong> · 130 nm<br><small>Tiny Tapeout · LibreLane</small></div>
+    <div class="ihp-kit"><strong>IHP SG13CMOS5L</strong> · 130 nm<br><small>Standard-cell core · LibreLane</small></div>
     <label>Top module<input id="top" list="modules" autocomplete="off" spellcheck="false" required></label>
     <datalist id="modules"></datalist>
     <label id="benchLabel">Testbench module<input id="bench" list="modules" autocomplete="off" spellcheck="false"></label>
-    <button class="link" id="timingSettings">Clock, tiles &amp; waveforms</button>
+    <button class="link" id="timingSettings">Design settings</button>
     <small id="kitNote"></small>
     <small id="aliases" style="overflow-wrap:anywhere"></small>
   </div>
-  <div class="sidefoot"><button class="link" id="guide"><i data-icon="help"></i>Build guide</button></div>
+  <div class="sidefoot">
+    <button class="link" id="limitations"><i data-icon="info"></i>Limitations</button>
+    <button class="link" id="guide"><i data-icon="help"></i>Build guide</button>
+  </div>
 </aside>
       <div class="middle">
         <section class="panel editorpanel" aria-label="Source editor">
@@ -121,15 +124,16 @@
         </g>
       </svg>
       <strong>Ready to build</strong>
-      <span>Write or upload Verilog and click Run. Azure builds your IHP layout and reports.</span>
+      <span>Run a simulation or select a stage to configure the physical design.</span>
     </div>
   </template>
 </section>
       </div>
       <aside class="panel pipeline">
   <div class="panelhead"><h2>Design flow</h2><span class="tag" id="progress" role="status">Ready</span></div>
-  <div class="target"><p class="pipelinehint" id="stage-help">Run starts the full IHP flow. Select any step to inspect it.</p><progress value="0" max="10" hidden></progress></div>
+  <div class="target"><p class="pipelinehint" id="stage-help">Select a step to inspect it. Use its play button to run it.</p><progress value="0" max="11" hidden></progress></div>
   <div id="steps"></div>
+  <div id="flowActions"><button id="untilStage">Run Until This Stage</button><button id="completeFlow" class="primary">Run Complete Flow</button></div>
   <div id="stageinfo"></div>
 </aside>
     </div>
@@ -139,7 +143,7 @@
     </footer>
   </main>
   <dialog id="modal"><div class="modalhead"><h2 id="modalTitle"></h2><button id="close" class="bare" aria-label="Close" data-icon="x"></button></div><div id="modalbody"></div></dialog>
-  <script type="module" src="/bundles/build.astro_astro_type_script_index_0_lang.C-cnbD1b.js"></script>
+  <script type="module" src="/bundles/build.astro_astro_type_script_index_0_lang.8ens4YTr.js"></script>
 
   </body>
 </html>

@@ -45,7 +45,7 @@ def check(file, name, directory):
     out.mkdir()
     worker.WORK = out
     with chdir(out):
-        dest = Path('tt_submission') / file.name
+        dest = Path('export') / file.name
         dest.parent.mkdir()
         shutil.copyfile(file, dest)
         start = time.monotonic()

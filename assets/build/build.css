@@ -144,3 +144,44 @@ button.step-play:focus-visible{outline-offset:-2px}
 #die{width:min(100%,90vh);height:auto;margin-inline:auto;touch-action:none;cursor:grab}
 #die:active{cursor:grabbing}
 #layers{max-height:16vh;overflow:auto}
+
+/* Stage controls stay separate from the inspect-only stage buttons. */
+#flowActions{display:grid;gap:6px;padding:5px 14px 12px;grid-column:1}
+#flowActions button,.config-footer button{font-size:13px;white-space:normal}
+#steps .step.reused .node{color:var(--aqua);border-color:var(--aqua)}
+#steps .requires-rebuild .node{border-color:var(--warn);color:var(--warn);background:#372d22}
+#steps .configured .node{border-color:#7698d6;color:#bdd4ff}
+#steps .step-row .step-play{border-color:transparent;background:transparent}
+#steps .step-row .step-play:hover{background:#153e41}
+#steps .step-row .step-play:disabled{opacity:.26}
+#configForm{line-height:1.5;color:var(--text);font-size:13px}
+#configForm>details{border:1px solid var(--line);border-radius:10px;padding:4px 16px;margin:10px 0;background:var(--sub)}
+#configForm>details[open]{padding-bottom:16px;border-color:#376263}
+#configForm summary{padding-block:10px;font-size:14px}
+#configForm summary small{float:right;color:var(--aqua);font:12px var(--mono);margin-top:4px}
+#configForm p,#configForm .config-intro,.stageStats{color:#aabdd0;font-size:13px;margin:4px 0 12px;overflow-wrap:anywhere}
+.field-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:12px 18px}
+#configForm label{min-width:0;align-content:end;font-size:13px;color:#d9e8f4;margin:0}
+#configForm label.toggle{display:flex;align-items:center;gap:9px;padding-block:8px}
+#configForm .toggle input{min-height:0;width:17px;height:17px;accent-color:var(--aqua)}
+#configForm textarea{background:var(--panel);color:var(--text);border:1px solid #385060;border-radius:8px;font:13px/1.6 var(--mono);padding:12px;resize:vertical}
+#configForm .field-grid+#estimate,#manualPins,#configForm .field-grid+p{margin-top:14px}
+.config-footer{position:sticky;bottom:-18px;display:flex;align-items:center;justify-content:flex-end;gap:10px;background:var(--panel);border-top:1px solid var(--line);padding:14px 0 20px;z-index:1}
+#configError{color:#ffbbac;flex:1}
+.port-list{overflow:auto;max-height:195px;margin:10px 0}
+.stageStats{padding:8px 0;line-height:1.6}
+@media(min-width:721px) and (max-width:930px){#steps{grid-area:1/2/5/3}}
+@media(max-width:930px){#steps{grid-template-rows:repeat(6,1fr)}.step-row:nth-child(5) .step:before{display:block}.step-row:nth-child(6) .step:before{display:none}}
+@media(max-width:720px){
+ #configForm>details{padding-inline:10px}
+ #configForm summary small{display:block;float:none}
+ .config-footer{flex-wrap:wrap}
+ #configError:not(:empty){flex-basis:100%}
+ .step-row .step{padding-inline:3px}
+ #flowActions{grid-template-columns:repeat(auto-fit,minmax(138px,1fr))}
+}
+.sidefoot{display:grid;gap:3px}
+#clockPanel{margin-top:12px}
+.domain-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));align-items:end;gap:10px;margin-block:12px;padding:12px;border:1px solid var(--line);border-radius:8px}
+.domain-row input{width:100%}
+.domain-row button{justify-self:start}

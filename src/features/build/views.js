@@ -7,6 +7,7 @@ const paths={
   edit:'M4 16 16 4l4 4L8 20H4z M13 7l4 4',down:'m6 9 6 6 6-6',play:'M6 4v16l14-8z',stop:'M5 5h14v14H5z',
   history:'M3 11a9 9 0 1 1 2 7 M3 5v6h6M12 7v5l3 2',plus:'M12 4v16M4 12h16',upload:'M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5',
   download:'M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5',expand:'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5',
+  info:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v6m0-10v.5',
   help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2m0 3v.1',
   folder:'M2 6a2 2 0 0 1 2-2h6l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM2 10h20',
   wave:'M2 17h5V7h6v10h5V7h4',chart:'M4 19v-6m7 6V5m7 14V9',terminal:'m4 6 6 6-6 6m9 0h7',x:'M6 6l12 12M6 18 18 6',
@@ -15,6 +16,12 @@ const paths={
 }
 export function icon(k){return '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="'+(['play','stop'].includes(k)?'currentColor':'none')+'" stroke="currentColor" stroke-width="'+(k==='more'?3:1.7)+'" stroke-linejoin="round" stroke-linecap="round"><path d="'+paths[k]+'"/></svg>'}
 let disposeLayout
+export function closeModal(){
+ // The dialog's native close event is queued. Abort pending geometry now,
+ // before a just-finished batch can schedule more requests.
+ disposeLayout?.()
+ $('modal').close()
+}
 export function modal(title,html,wide=false){
  disposeLayout?.()
  $('modalTitle').textContent=title
@@ -295,6 +302,7 @@ export function layout(text,def=false,fetchPage){
    }
    const results=await Promise.allSettled(batch)
    if(signal.aborted)return
+   if(!$('modal').open||!canvas.isConnected){dispose();return}
    for(const result of results){
     if(result.status==='rejected'){failed++;continue}
     pages.push(result.value);loaded+=result.value.count

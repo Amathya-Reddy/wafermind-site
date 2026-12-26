@@ -1,96 +1,41 @@
-name: IHP 130 nm · RTL to GDSII
+name: Independent IHP core acceptance
 on:
   workflow_dispatch:
-    inputs:
-      project:
-        type: string
-        description: 'Wafermind project code or serial for the UART, I2C and SPI example. Use public RTL only.'
-        required: true
-        default: serial
 permissions:
   contents: read
 jobs:
-  gds:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 40
+  asic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        fixture: [inverter, counter, alu, regfile, fifo, serial, pipeline, millimetre, param, buslink, large-source, dual, related, transfer, syncpath, short-period, sequence]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          repository: Amathya-Reddy/uart-i2c-spi-asic
-          ref: dfdfef13fd55ace8239fe182bd8e36aec3e59801
           persist-credentials: false
-      - uses: actions/checkout@v7
-        with:
-          path: wm-bridge
-          sparse-checkout: |
-            tools/ihp.py
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-      - name: Validate the build request
-        run: python3 wm-bridge/tools/ihp.py
-      - name: Harden and export GDSII
-        uses: TinyTapeout/tt-gds-action@ttihp27a
-        with:
-          pdk: ihp-sg13cmos5l
-      - name: Collect layout, timing and reports
+      - name: Run repository fixtures with the pinned Azure toolchain
+        env:
+          FIXTURE: ${{ matrix.fixture }}
         run: |
-          mkdir -p wafermind
-          cp tt_submission/*.{gds,lef,v} wafermind/
-          cp runs/wokwi/final/metrics.* wafermind/
-          cp runs/wokwi/final/render/*.png wafermind/
-          cp tt_submission/commit_id.json wafermind/template-commit.json
-          cp tt_submission/pdk.json wafermind/
-          printf '%s\n' "Build $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" "Workflow revision $GITHUB_SHA" 'The template commit identifies the source template. See rtl.sha256 for the exact design and tt_submission for the input files.' > wafermind/BUILD.txt
-          cp info.yaml wafermind/
-          find src -type f -name '*.v' -o -name '*.sv' | sort | xargs sha256sum > wafermind/rtl.sha256
-          sha256sum wafermind/*.gds > wafermind/gds.sha256
-      - uses: actions/upload-artifact@v7
-        with:
-          name: GDSII-and-metrics
-          path: wafermind/
-          if-no-files-found: error
-  precheck:
-    needs: gds
-    runs-on: ubuntu-26.04
-    timeout-minutes: 30
-    steps:
-      - uses: TinyTapeout/tt-gds-action/precheck@ttihp27a
-  rtl:
-    if: inputs.project == 'serial'
-    runs-on: ubuntu-26.04
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          repository: Amathya-Reddy/uart-i2c-spi-asic
-          ref: dfdfef13fd55ace8239fe182bd8e36aec3e59801
-          persist-credentials: false
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.11'
-      - run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y iverilog
-          pip install -r test/requirements.txt
-          cd test
-          make
-          python -m cocotb_tools.check_results results.xml
+          image=$(cd tools/azure && python3 -c 'import contract; print(contract.IMAGE)')
+          mkdir evidence
+          docker run --rm --cpus=2 --memory=4g -v "$PWD":/src:ro -v "$PWD/evidence":/out \
+            -e FIXTURE -e PDK=ihp-sg13cmos5l -e PDK_ROOT=/tmp/kit -e QT_QPA_PLATFORM=offscreen \
+            -e PYTHONDONTWRITEBYTECODE=1 --entrypoint /bin/sh "$image" -ec '
+              cd /src/tools/azure
+              python3 -B -c "import runtime; runtime.prepare(\"gds\")"
+              cd /src
+              python3 -B tests/run_asic.py /out "$FIXTURE"
+            '
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: RTL-test-results
+          name: ihp-${{ matrix.fixture }}
           path: |
-            test/results.xml
-            test/tb.fst
-  gl_test:
-    needs: gds
-    if: inputs.project == 'serial'
-    runs-on: ubuntu-26.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          repository: Amathya-Reddy/uart-i2c-spi-asic
-          ref: dfdfef13fd55ace8239fe182bd8e36aec3e59801
-          persist-credentials: false
-      - uses: TinyTapeout/tt-gds-action/gl_test@ttihp27a
+            evidence/**/bundle.zip
+            evidence/**/summary.json
+            evidence/**/run.log
+          if-no-files-found: error

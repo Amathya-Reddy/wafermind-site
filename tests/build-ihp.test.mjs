@@ -1,42 +1,29 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {gunzipSync} from 'node:zlib'
 import {createHash} from 'node:crypto'
 import {readFileSync} from 'node:fs'
+import {normalize,parsePins,dialog} from '../src/features/build/configuration.js'
 import {example} from '../src/features/build/example.js'
-import {snapshot,pack,dispatch,destination,serialDraft,repo} from '../src/features/build/ihp.js'
 import {createWake} from '../src/features/build/wake.js'
-import {spawnSync} from 'node:child_process'
 
-test('known layout matches the serial project, and changes always use the custom path',async()=>{
+test('preserve the original serial layout for viewer regressions',()=>{
   assert.equal(createHash('sha256').update(readFileSync('assets/build/tt_um_amathya_reddy_serial_bridge.gds')).digest('hex'),'20b176081e4e222b18a427569ee53767a53bc9f47514b8e01d4408dbda3642c9')
-  const project=serialDraft('fixture001')
-  assert.equal(await pack(snapshot(project),'2x2',1e7),'serial')
-  project.files[0].text+='\n// edit'
-  assert.notEqual(await pack(snapshot(project),'2x2',1e7),'serial')
-  project.files[0].name='../project.v'
-  await assert.rejects(pack(snapshot(project),'2x2',1e7),/filename/)
-  await assert.rejects(pack(snapshot(example),'7x1',1e7),/tile/)
 })
-test('the editor hands RTL to the Python workflow and excludes testbenches',async()=>{
-  const payload=await pack(snapshot(example),'1x1',1e7)
-  const data=JSON.parse(gunzipSync(Buffer.from(payload,'base64')).toString())
-  assert.deepEqual(data.files.map(f=>f.name),['counter.v','wm_wrapper.v'])
-  const result=spawnSync('python3',['-c','from tools.ihp import unpack;import sys;print(unpack(sys.stdin.read())[0])'],{input:payload,encoding:'utf8'})
-  assert.equal(result.status,0,result.stderr)
-  assert.equal(result.stdout.trim(),'tt_um_wafermind_counter')
+test('upgrade a legacy draft and show only applicable controls',()=>{
+ const p={...structuredClone(example),tiles:'1x1'}
+ normalize(p)
+ assert.equal(p.tiles,undefined)
+ assert.equal(p.config.floorplan.width,1000)
+ assert.equal(p.config.power.width,2.1)
+ assert.doesNotMatch(dialog(p,'synth','until'),/cfg-floorplan|cfg-place/)
+ assert.match(dialog(p,'power','stage'),/cfg-floorplan/)
+ assert.match(dialog(p,'power','stage'),/cfg-power-width/)
+ assert.doesNotMatch(dialog(p,'power','stage'),/cfg-place/)
 })
-test('only a fixed GitHub endpoint can receive one dispatch and no credentials in payload',async()=>{
-  for(const name of ['../unknown','a/b?c','example.com/x','a/b/c','x@domain/path'])assert.throws(()=>destination(name))
-  const key='github_pat_'+'a'.repeat(35)
-  const id=await dispatch(async(url,req)=>{
-    assert.equal(url,'https://api.github.com/repos/'+repo+'/actions/workflows/ihp.yml/dispatches')
-    assert.equal(req.redirect,'error')
-    assert.equal(req.headers.Authorization,'Bearer '+key)
-    assert.deepEqual(JSON.parse(req.body),{ref:'main',inputs:{project:'serial'}})
-    return Response.json({workflow_run_id:42})
-  },repo,'serial',key)
-  assert.equal(id,42)
+test('parse manual buses and reject invalid sides or script fragments',()=>{
+ assert.deepEqual(parsePins('a left msb 7.5'),[{port:'a',side:'left',order:'msb',at:7.5}])
+ assert.throws(()=>parsePins('a north lsb'))
+ assert.throws(()=>parsePins('x;! right msb'))
 })
 test('health wake coalesces concurrent requests and never sends identity or a project',async()=>{
   let time=0,calls=0
@@ -52,4 +39,13 @@ test('health wake coalesces concurrent requests and never sends identity or a pr
   await Promise.all([wake(),wake()])
   time=10000;await wake();assert.equal(calls,1)
   time=120001;await wake();assert.equal(calls,2)
+})
+
+test('check clock groups and I/O ownership before submitting the request',async()=>{
+ const {checkDomains}=await import('../src/features/build/configuration.js')
+ const row={clock:'slow',period:40,group:'external',ports:['valid','result']}
+ assert.deepEqual(checkDomains('fast',[row]),[row])
+ for(const override of [{group:'bad;script'},{clock:'fast'},{period:0},{ports:['valid','valid']},{ports:['slow']}]){
+  assert.throws(()=>checkDomains('fast',[{...row,...override}]))
+ }
 })

@@ -11,7 +11,7 @@ export async function checkWorkbench(browser, base) {
   const acceptance = Promise.withResolvers()
   const transcript = 'VCD info: dumpfile example.vcd opened for output.\nPASS simulated fixture\n'
   const job = {
-    id: 'fake', status: 'completed', target: 'gds', stage: 'simulate', platform: 'ihp-sg13cmos5l',
+    id: 'fake', status: 'completed', target: 'simulate', stage: 'simulate', platform: 'ihp-sg13cmos5l',
     plan: ['simulate'], stages: { simulate: { status: 'completed' } }, packaged: true,
     artifacts: [{ path: 'transcript/simulation.log', size: transcript.length, tool: 'vvp' }],
   }
@@ -21,7 +21,7 @@ export async function checkWorkbench(browser, base) {
     const { pathname, searchParams } = new URL(request.url())
     const headers = { 'Access-Control-Allow-Origin': new URL(base).origin }
     requests.push(request.method() + ' ' + pathname)
-    if (pathname === '/jobs' && request.method() === 'POST' && request.postDataJSON().target === 'gds' && request.postDataJSON().platform === 'ihp-sg13cmos5l') {
+    if (pathname === '/jobs' && request.method() === 'POST' && request.postDataJSON().target === 'simulate' && request.postDataJSON().platform === 'ihp-sg13cmos5l') {
       await acceptance.promise
       return route.fulfill({ headers, json: { id: job.id } })
     }
@@ -37,16 +37,16 @@ export async function checkWorkbench(browser, base) {
   })
   try {
     await page.goto(base + 'build/')
-    assert.equal(await page.locator('#platform,#target,#ihp,[data-play]').count(),0)
+    assert.equal(await page.locator('#platform,#target,#ihp').count(),0)
     assert.match(await page.locator('.ihp-kit').innerText(), /IHP SG13CMOS5L/)
-    assert.equal(await page.locator('#run').innerText(), 'Run')
+    assert.equal(await page.locator('#run').innerText(), 'Run simulation')
     await page.locator('[data-step="simulate"]').click()
     assert.deepEqual(requests, [])
     await page.locator('#run').click()
-    await page.getByText('Submitting build to Final GDSII', { exact: true }).waitFor()
+    await page.getByText('Submitting build to Simulation', { exact: true }).waitFor()
     assert.equal(await page.locator('#progress').innerText(), 'Submitting')
     assert.equal(await page.locator('#run').isDisabled(), true)
-    assert.equal(await page.locator('[data-play]').count(), 0)
+    assert.equal(await page.locator('[data-play]:disabled').count(), 11)
     acceptance.resolve()
     await page.getByText('PASS simulated fixture', { exact: true }).waitFor()
     assert.doesNotMatch(await page.locator('#results').innerText(), /VCD info/)
@@ -101,7 +101,7 @@ export async function checkPhysicalOutput(browser, base) {
   const stages = { simulate: { status: 'completed', warnings: 0, errors: 0 } }
   const run = {
     id: 'example', status: 'running', target: 'gds', stage: 'route', platform: 'ihp-sg13cmos5l',
-    plan: ['validate','simulate','synth','floorplan','place','cts','route','timing','verify','gds'],
+    plan: ['validate','simulate','synth','floorplan','power','place','cts','route','timing','verify','gds'],
     stages, packaged: false, artifacts: [log],
   }
   const simulated = { ...run, stage: 'simulate', events: [
@@ -143,7 +143,9 @@ export async function checkPhysicalOutput(browser, base) {
   try {
     await page.goto(base + 'build/')
     await page.locator('[data-step="gds"]').waitFor()
-    await page.locator('#run').click()
+    await page.locator('#completeFlow').click()
+    assert.equal(await page.locator('details[data-config]').count(),10)
+    await page.locator('#confirmRun').click()
     await page.getByText('running', { exact: true }).waitFor()
     await page.locator('[data-view="output"]').click()
     await page.getByText('PASS live fixture', { exact: true }).waitFor()
@@ -228,4 +230,87 @@ export async function checkBuildMotion(browser, base) {
     }
   }
   console.log('Build selection motion, dialog focus, editor restore, manual start and reduced motion passed')
+}
+
+export async function checkStages(browser, base) {
+  const page = await browser.newPage({serviceWorkers:'block',viewport:{width:1366,height:850}})
+  page.setDefaultTimeout(9500)
+  const errors=[], posts=[]
+  page.on('pageerror', e=>errors.push(e.message))
+  await isolate(page,base,errors)
+  await page.route('https://*.azurecontainerapps.io/jobs**',async route=>{
+    const req=route.request()
+    if(req.method()==='POST')posts.push(req.postDataJSON())
+    return route.fulfill({headers:{'Access-Control-Allow-Origin':new URL(base).origin},status:400,json:{error:'Test transport stopped after submission.'}})
+  })
+  try{
+    await page.goto(base+'build/')
+    const limits=page.locator('#limitations')
+    const guide=page.locator('#guide')
+    assert.ok((await limits.boundingBox()).y<(await guide.boundingBox()).y)
+    await limits.click()
+    assert.match(await page.locator('#modalbody').innerText(),/4 GiB/)
+    await page.locator('#close').click()
+    await page.locator('#timingSettings').click()
+    await page.locator('[data-config=synth]>summary').click()
+    await page.locator('#clockPanel>summary').click()
+    await page.locator('#addClock').click()
+    await page.locator('[data-clock]').fill('clk')
+    await page.locator('[data-group]').fill('external')
+    await page.locator('#saveConfig').click()
+    assert.match(await page.locator('#configError').innerText(),/Duplicate clock/)
+    await page.locator('[data-clock]').fill('slow_clk')
+    await page.locator('[data-period]').fill('40')
+    await page.locator('[data-ports]').fill('slow_reset, slow')
+    await page.locator('#saveConfig').click()
+    await page.reload()
+    await page.locator('[data-play="synth"]').click()
+    assert.equal(await page.locator('[data-period]').inputValue(),'40')
+    assert.equal(await page.locator('[data-ports]').inputValue(),'slow_reset, slow')
+    await page.locator('[data-remove]').click()
+    await page.locator('#saveConfig').click()
+    await page.locator('[data-play="floorplan"]').click()
+    assert.equal(await page.locator('#confirmRun').textContent(),'Run This Stage')
+    await page.locator('#cfg-floorplan-sizing').selectOption('manual')
+    await page.locator('#cfg-floorplan-width').fill('10')
+    await page.locator('#confirmRun').click()
+    assert.match(await page.locator('#configError').innerText(),/margins/)
+    assert.equal(posts.length,0)
+    await page.locator('#cfg-floorplan-width').fill('1234')
+    await page.locator('#saveConfig').click()
+    await page.reload()
+    await page.setViewportSize({width:390,height:844})
+    await page.locator('[data-play="floorplan"]').click()
+    assert.equal(await page.locator('#cfg-floorplan-width').inputValue(),'1234')
+    assert.equal(await page.locator('#modal').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true)
+    await page.locator('#close').click()
+    await page.locator('[data-step="synth"]').click()
+    await page.locator('#untilStage').click()
+    assert.equal(await page.locator('#cfg-floorplan-sizing').count(),0)
+    await page.locator('#physicalPeriod').fill('24.5')
+    await page.locator('#cfg-synth-strategy').selectOption('AREA 0')
+    assert.equal(posts.length,0)
+    await Promise.all([page.waitForResponse(r=>r.url().endsWith('/jobs')),page.locator('#confirmRun').click()])
+    assert.deepEqual(posts.map(p=>[p.target,p.action,p.period,p.config.synth.strategy]),[['synth','until',24.5,'AREA 0']])
+    assert.equal(posts[0].config.floorplan.width,1234)
+    assert.equal('tiles' in posts[0],false)
+    assert.deepEqual(errors,[])
+    console.log('Stage selection, invalid margins, persisted settings, mobile modal and synthesis request passed')
+    await page.setViewportSize({width:1366,height:850})
+    const payload=[{name:'chip.v',mimeType:'text/plain',buffer:Buffer.from('module bigger(input a, output y); assign y=~a; endmodule\n'+'// test payload\n'.repeat(40000))},
+      ...Array.from({length:24},(_,i)=>({name:'part_'+i+'.v',mimeType:'text/plain',buffer:Buffer.from('module part_'+i+'; endmodule')}))]
+    await page.locator('#picker').setInputFiles(payload)
+    await page.waitForFunction(()=>document.querySelector('#tabs').textContent.includes('part_23.v')||!!document.querySelector('#importNew'),null,{timeout:45000})
+    if(await page.locator('#importNew').isVisible())await page.locator('#importNew').click()
+    if(await page.locator('#importHere').isVisible())await page.locator('#importHere').click()
+    await page.locator('#tabs button').filter({hasText:'part_23.v'}).waitFor()
+    await page.locator('#top').fill('bigger')
+    await page.locator('#top').dispatchEvent('change')
+    await Promise.all([page.waitForResponse(r=>r.url().endsWith('/jobs'),{timeout:45000}),page.locator('#run').click()])
+    assert.ok(posts[1].files.length>=25)
+    assert.ok(posts[1].files.find(f=>f.name==='chip.v').text.length>600000)
+    assert.deepEqual(errors,[])
+    console.log('Large source upload and more than 16 files reach the API')
+
+  }finally{await page.close()}
 }

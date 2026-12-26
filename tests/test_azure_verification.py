@@ -206,6 +206,32 @@ endmodule""")
         with self.assertRaisesRegex(ValueError,'path'):
             worker.restore(buf.getvalue(),worker.digest(buf.getvalue()),clean(self.p),'1')
 
+    def test_clock_relationships_and_cache(self):
+        from physical import constraints
+        io=pins.interface(dict(ports=dict(fast=dict(direction='input',bits=[2]),slow=dict(direction='input',bits=[3]),
+              y=dict(direction='output',bits=[4,5]),en=dict(direction='input',bits=[6])),
+              cells={str(i):dict(type='$dff',connections={'CLK':[i]}) for i in (2,3)}),'fast')
+        def request(**kw):
+            domain=dict(clock='slow',period=40,group='ext',ports=['y'])
+            return clean(dict(self.p,clock='fast',period=10,config=dict(synth=dict(domains=[{**domain,**kw}]))))
+        path=Path('clock.sdc')
+        a,b=request(),request(group='main')
+        constraints(path,a,io,.1,(1,2))
+        self.assertIn('set_clock_groups -asynchronous',path.read_text())
+        self.assertIn('set_output_delay -clock wm_clk1 2 [get_ports {y[0] y[1]}]',path.read_text())
+        constraints(path,b,io,.1,(1,2))
+        self.assertNotIn('set_clock_groups',path.read_text())
+        ka,kb=stage_keys(a,'v1'),stage_keys(b,'v1')
+        self.assertEqual(ka['simulate'],kb['simulate'])
+        self.assertNotEqual(ka['synth'],kb['synth'])
+        for bad in (dict(clock='fast'),dict(ports=['slow']),dict(ports=['x','x']),dict(period=True),
+                    dict(group='t;cl'),dict(clock='slow]'),dict(period=float('nan')),dict(ports=['en}'])):
+            with self.assertRaises(ValueError):request(**bad)
+        for bad in (dict(clock='unknown'),dict(ports=['other'])):
+            with self.assertRaises(ValueError):constraints(path,request(**bad),io,0,(0,0))
+        with self.assertRaisesRegex(ValueError,'exactly'):
+            constraints(path,clean(self.p),io,0,(0,0))
+
     def test_unsupported_clock_domains(self):
         with self.assertRaisesRegex(ValueError,'Multiple'):
             pins.interface(dict(ports={},cells={str(i):dict(type='$dff',connections={'CLK':[i]}) for i in range(2)}))

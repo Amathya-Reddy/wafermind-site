@@ -15,7 +15,7 @@ def interface(module, requested=''):
             clocks.update(cell['connections']['CLK'])
         if cell['type'].startswith(('$memwr', '$memrd')) and '1' in cell['parameters'].get('CLK_ENABLE', ''):
             clocks.update(cell['connections']['CLK'])
-    selected = ''
+    direct = {}
     for name, data in module['ports'].items():
         if not re.fullmatch(NAME, name):
             raise ValueError(f'Escaped port {name} is unsupported. Use a simple Verilog identifier.')
@@ -24,18 +24,19 @@ def interface(module, requested=''):
         role = 'data'
         if direction == 'input' and width == 1:
             if data['bits'][0] in clocks:
-                selected = name
+                direct[data['bits'][0]] = name
                 role = 'clock'
             elif re.search(r'(rst|reset)', name, re.I):
                 role = 'reset'
         ports[name] = dict(direction=direction, width=width, offset=data.get('offset', 0),
                            ascending=bool(data.get('upto')), signed=bool(data.get('signed')), role=role)
-    if len(clocks) > 1 or clocks and not selected:
-        raise ValueError('This flow supports a single direct scalar clock. Multiple or internally generated clocks were detected.')
-    if requested and requested != selected:
-        raise ValueError('The clock must match the elaborated flip-flop clock input' +
-                         (' ('+selected+').' if selected else '. This design has no clocked registers.'))
-    return dict(ports=ports, counts=counts, total=sum(counts.values()), clock=selected)
+    if clocks-direct.keys():
+        raise ValueError('Multiple or internally generated clock nets could not be traced to direct scalar inputs. Use a clock enable instead of gating or dividing a clock.')
+    names=list(direct.values())
+    selected=requested or next(iter(names),'')
+    if requested and requested not in names:
+        raise ValueError('The clock must match a register clock input. Detected '+(', '.join(names) or 'no clocked registers')+'.')
+    return dict(ports=ports, counts=counts, total=sum(counts.values()), clock=selected, clocks=names)
 
 
 def terminals(name, port):
@@ -90,6 +91,7 @@ def bench_adapter(top, cell, ports, parameters=None, supplies=None):
 
 def stimulus(top, interface, params):
     ports, clock = interface['ports'], interface['clock']
+    clocks = interface.get('clocks', [clock] if clock else [])
     rng = random.Random(51913)
     lines = ['\x60timescale 1ns/1ps', 'module wm_check;']
     inputs, outputs = [], []
@@ -113,7 +115,7 @@ def stimulus(top, interface, params):
     lines.append('initial begin')
     for i in range(-2, SAMPLES):
         for name in inputs:
-            if name == clock:
+            if name in clocks:
                 continue
             p = ports[name]
             w = p['width']
@@ -130,7 +132,12 @@ def stimulus(top, interface, params):
             else:
                 value = rng.getrandbits(w)
             lines.append(f"{name} = {w}'h{value:x};")
-        lines.append(f'#5; {clock}=1; #5; {clock}=0; #1;' if clock else '#10;')
+        # Exercise every register bank while the data pins are stable. This
+        # is deterministic functional stimulus, independent of SDC periods.
+        if not clocks:
+            lines.append('#10;')
+        for name in clocks:
+            lines.append(f'#5; {name}=1; #5; {name}=0; #1;')
         if i >= 0:
             lines.append(f'$display("sample {i} '+' '.join(['%b']*len(outputs))+'", '+', '.join(outputs)+');')
     return '\n'.join(lines+['$finish;', 'end', 'endmodule', ''])

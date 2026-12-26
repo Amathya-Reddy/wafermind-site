@@ -41,7 +41,7 @@ def clean(project):
     require(tech and p.get('target') in PLAN, 'Unknown fabrication process or target.')
     require(p.get('action','until') in ('stage','until','complete'), 'Invalid execution action.')
     require(p.get('action') != 'complete' or p['target'] == 'gds', 'Complete flow must end at GDSII.')
-    require(not any(p.get(k) for k in ['clocks','ioClocks','clockGroups']), 'Multiple clock domains are unsupported.')
+    require(not any(p.get(k) for k in ['clocks','ioClocks','clockGroups']), 'Use synth.domains to configure additional clocks.')
     require(re.fullmatch(NAME,p['top']) and (not p.get('clock') or re.fullmatch(NAME,p['clock'])), 'Invalid top or clock.')
     require(not p.get('bench') or re.fullmatch(NAME,p['bench']), 'Invalid testbench.')
     require(type(p.get('period')) in (int,float) and .01 <= p['period'] <= 100000, 'Invalid period in ns.')
@@ -69,6 +69,21 @@ def clean(project):
                 require(type(v) is type(d), 'Invalid '+k+' in '+stage)
     s,f,power,pl,c,r,t,v,g = cfg.values()
     require(s['library']==tech['library'] and s['strategy'] in ['DEFAULT','DELAY 4','AREA 0'], 'Unsupported technology library or strategy.')
+    if s['domains']:
+        require(p.get('clock'), 'Name the primary clock before adding other clock domains.')
+    clocks, assigned = {p.get('clock')}, set()
+    for row in s['domains']:
+        require(isinstance(row, dict) and set(row)=={'clock','period','group','ports'} and
+                all(isinstance(row[k],str) and re.fullmatch(NAME,row[k]) for k in ('clock','group')) and
+                type(row['period']) in (float,int) and .01<=row['period']<=100000 and
+                isinstance(row['ports'],list) and all(isinstance(x,str) and re.fullmatch(NAME,x) for x in row['ports']),
+                'Use a clock name, period in ns, group name and list of whole data ports.')
+        require(row['clock'] not in clocks,'Duplicate clock '+row['clock'])
+        clocks.add(row['clock'])
+        for name in row['ports']:
+            require(name not in assigned,'Duplicate I/O clock assignment for '+name)
+            assigned.add(name)
+    require(not clocks.intersection(assigned), 'A clock cannot be a data port.')
     require(f['sizing'] in ('auto','manual') and f['mode'] in ('auto','manual'), 'Choose automatic or manual sizing and pins.')
     require(0<f['utilization']<100 and 0<pl['density']<100, 'Utilization and density must be between 0 and 100%.')
     require(f['sizing']=='auto' or min(f['width'],f['height'])>2*f['margin'], 'Core margins consume the entire die.')

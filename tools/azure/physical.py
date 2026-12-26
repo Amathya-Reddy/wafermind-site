@@ -34,17 +34,35 @@ def dimensions(f, area, count):
     return f['width'],f['height']
 
 
+def domains(p, io):
+    rows = [dict(clock=io['clock'], period=p['period'], group='main', ports=[]), *p['config']['synth']['domains']]
+    detected = set(io['clocks'])
+    requested = {row['clock'] for row in rows if row['clock']}
+    require(requested==detected,'Configure exactly the detected direct clocks in Logic synthesis. Found '+(', '.join(sorted(detected)) or 'none')+'.')
+    data = io['ports'].keys()-detected
+    assigned = {name for row in rows for name in row['ports']}
+    require(assigned<=data,'Unknown timing assignment for '+', '.join(sorted(assigned-data)))
+    rows[0]['ports']=sorted(data-assigned)
+    return rows
+
+
 def constraints(path, p, io, uncertainty, delays):
-    clock = io['clock']
-    text = f'create_clock -name wm_clk -period {p["period"]}'
-    if clock:
-        text += ' [get_ports {'+clock+'}]'
-    text += '\nset_clock_uncertainty '+str(uncertainty)+' [get_clocks wm_clk]\n'
-    if io['counts']['input'] > bool(clock) or io['counts']['inout']:
-        text += f'set_input_delay -clock wm_clk {delays[0]} [all_inputs -no_clocks]\n'
-    if io['counts']['output'] or io['counts']['inout']:
-        text += f'set_output_delay -clock wm_clk {delays[1]} [all_outputs]\n'
-    path.write_text(text)
+    rows = domains(p, io)
+    lines, groups = [], {}
+    for i, row in enumerate(rows):
+        name = 'wm_clk'+(str(i) if i else '')
+        groups.setdefault(row['group'],[]).append(name)
+        source = ' [get_ports {'+row['clock']+'}]' if row['clock'] else ''
+        lines.append(f'create_clock -name {name} -period {row["period"]}{source}')
+        lines.append(f'set_clock_uncertainty {uncertainty} [get_clocks {name}]')
+        for direction,delay in zip(('input','output'),delays):
+            bits = [pin for port in row['ports'] if io['ports'][port]['direction'] in (direction,'inout')
+                    for pin in terminals(port,io['ports'][port])]
+            if bits:
+                lines.append(f'set_{direction}_delay -clock {name} {delay} [get_ports {{'+' '.join(bits)+'}]')
+    if len(groups)>1:
+        lines.append('set_clock_groups -asynchronous'+''.join(' -group [get_clocks {'+' '.join(names)+'}]' for names in groups.values()))
+    path.write_text('\n'.join(lines)+'\n')
     return str(path.resolve())
 
 
@@ -55,7 +73,8 @@ def options(stage, p, io, st, root):
     un = cts['uncertainty'] if reached('cts') and io['clock'] else 0
     pnr = constraints(root/'pnr.sdc',p,io,un,(0,0))
     cfg = dict(DESIGN_NAME=p['top'], VERILOG_FILES=[str(P('src',f['name']).resolve()) for f in p['files'] if f['kind']=='rtl'],
-               CLOCK_PORT=io['clock'] or None,CLOCK_PERIOD=p['period'],
+               CLOCK_PORT=io['clocks'] if len(io['clocks'])>1 else io['clock'] or None,
+               CLOCK_PERIOD=min(row['period'] for row in domains(p,io)),
                SYNTH_PARAMETERS=[f'{k}={v}' for k,v in p['parameters'].items()],
                SYNTH_STRATEGY=s['strategy'],PNR_SDC_FILE=pnr,SIGNOFF_SDC_FILE=pnr,
                PAD_GDS=[],PAD_LEFS=[],OPENROAD_THREADS=2,STA_THREADS=2,KLAYOUT_DRC_THREADS=2,MAGIC_DEF_LABELS=False,
@@ -165,6 +184,45 @@ def grid_shapes(text, power):
     return counts
 
 
+def estimates(root, expected):
+    """Use measured report fields only. The tool estimates switching activity."""
+    power, grid = {}, {}
+    for corner in expected:
+        file=root/'OpenROAD.STAPostPNR'/corner/'power.rpt'
+        if not file.is_file():continue
+        match=re.search(r'^Total\s+([0-9.eE+-]+)\s+([0-9.eE+-]+)\s+([0-9.eE+-]+)\s+([0-9.eE+-]+)\s',file.read_text(),re.M)
+        if match and all(math.isfinite(float(x)) for x in match.groups()):
+            power[corner]=dict(zip(('internal','switching','leakage','total'),map(float,match.groups())))
+    path=root/'OpenROAD.IRDropReport/irdrop.rpt'
+    if path.is_file():
+        for part in path.read_text().split('IR report')[1:]:
+            values={a.strip():b.strip() for a,b in re.findall(r'^([^:\n]+): (.*)$',part,re.M)}
+            worst=values.get('Worstcase IR drop','').split()
+            if values.get('Net') and values.get('Corner') and len(worst)==2 and worst[1]=='V' and math.isfinite(float(worst[0])):
+                grid[values['Net']]=dict(corner=values['Corner'],volts=float(worst[0]))
+    data=dict(powerWatts=power,worstDrop=grid,activity='Tool estimates without measured switching activity')
+    (root/'power.json').write_text(json.dumps(data,indent=2))
+    return data
+
+
+def clock_reports(root, expected, rows):
+    """Check actual OpenSTA sources and periods at every requested corner."""
+    details=[]
+    for corner in expected:
+        path=root/'OpenROAD.STAPostPNR'/corner/'clock.rpt'
+        if not path.is_file():continue
+        blocks=path.read_text().split('Clock: ')[1:]
+        for block in blocks:
+            match=re.match(r'(\w+)\nSources: ([^\n]*)\nGenerated: no\nVirtual: \w+\nPropagated: \w+\nPeriod: ([\d.]+)',block)
+            if not match:continue
+            name,port,period=match.groups()
+            for i,row in enumerate(rows):
+                if (name=='wm_clk'+(str(i) if i else '') and port.strip()==row['clock']
+                        and math.isclose(float(period),row['period'],abs_tol=1e-6)):
+                    details.append(dict(corner=corner,clock=port.strip() or 'virtual',period=float(period),group=row['group']))
+    return details
+
+
 def metrics(stage, state, root, p, io):
     m = state.metrics
     result = {}
@@ -186,6 +244,11 @@ def metrics(stage, state, root, p, io):
         result.update(cells=int(m['design__instance__count']),utilization=float(m['design__instance__utilization'])*100,
                       violations=int(m['design__violations']))
         require(result['violations']==0,'Detailed placement has violations.')
+    if stage=='cts':
+        log=(root/'OpenROAD.CTS/openroad-cts.log').read_text()
+        result['trees']={name:int(n) for name,n in re.findall(r'Clock net "([^"]+)" has (\d+) sinks?',log)}
+        if len(io['clocks'])>1:
+            require(set(io['clocks'])<=result['trees'].keys(),'CTS did not confirm sinks for every clock. Check for optimized-away registers.')
     if stage=='route':
         log=(root/'OpenROAD.GlobalRouting/openroad-globalrouting.log').read_text()
         result.update(globalWireUm=float(m['global_route__wirelength']),detailedWireUm=float(m['route__wirelength']),
@@ -204,6 +267,9 @@ def metrics(stage, state, root, p, io):
         expected=['nom_typ_1p20V_25C']
         if p['config']['timing']['corner']=='all':
             expected+=['nom_slow_1p08V_125C','nom_fast_1p32V_m40C']
+        rows=domains(p,io)
+        result['clockReports']=clock_reports(root,expected,rows)
+        result.update(estimates(root,expected))
         paths = {}
         for corner in expected:
             for mode in ('min','max'):
@@ -213,7 +279,7 @@ def metrics(stage, state, root, p, io):
                 if match:
                     paths[corner+'/'+mode]={'from':match[1],'to':match[2],'report':str(path)}
         fields={'worstSlack','holdSlack','tns','holdTns','setupViolations','holdViolations','wns'}
-        if fields.issubset(result) and len(paths)==2*len(expected):
+        if fields.issubset(result) and len(paths)==2*len(expected) and len(result['clockReports'])==len(rows)*len(expected):
             result['timing']='negative slack' if result['setupViolations'] or result['holdViolations'] or min(result['worstSlack'],result['holdSlack'])<0 else 'reported paths met'
         result['criticalPaths']=paths
         result['corners']=[path.name for path in (root/'OpenROAD.STAPostPNR').iterdir() if (path/'max.rpt').is_file()]

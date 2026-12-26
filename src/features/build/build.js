@@ -1,5 +1,5 @@
-import {normalize,dialog,portTable,readConfig} from './configuration.js'
-import {analyzeRun,categories,platformNote,validateClocks,detectedTemplate} from './diagnostics.js'
+import {normalize,dialog,portTable,readConfig,domainRow,analysisDetails,limitations} from './configuration.js'
+import {analyzeRun,categories,platformNote,detectedTemplate} from './diagnostics.js'
 import {$,esc,bytes,icon,modal,closeModal,waveform,layout} from './views.js'
 import {liveOutput,displayOutput,diagnostics,runWarnings,sourceKind,sameSources,pastedPair,verilogCode,declaredModules,moduleFilenames,designSummary,simulatorBookkeeping,logOrigin} from './output.js'
 import {example,starterBuildFiles} from './example.js'
@@ -239,6 +239,14 @@ function configure(target,action){
  const valid=p.changed&&(!p.invalidFrom||p.invalidFrom==='validate')?null:state
  modal(action==='settings'?'Design settings':label(target)+' · Configure',dialog(p,target,action,valid),true)
  const form=$('configForm')
+ if($('addClock')){
+  const rows=$('domains')
+  button('addClock',()=>{
+   rows.insertAdjacentHTML('beforeend',domainRow())
+   rows.lastElementChild.querySelector('[data-clock]').focus()
+  })
+  rows.onclick=e=>{if(e.target.matches('[data-remove]'))e.target.closest('.domain-row').remove()}
+ }
  const refresh=()=>{
   if(!$('cfg-floorplan-mode'))return
   const manual=$('cfg-floorplan-sizing').value==='manual'
@@ -302,9 +310,10 @@ function stageMetrics(k,item){
   floorplan:()=>item.die?esc('Die '+item.die+' µm · Core '+item.core+' µm · '+item.utilization.toFixed(2)+'% utilization'):'',
   power:()=>Number.isFinite(item.gridViolations)?esc([item.gridViolations+' grid violations',...Object.entries(item.stripes||{}).map(([net,layers])=>net+' · '+Object.entries(layers).map(([layer,n])=>n+' × '+layer).join(', '))].join(' · ')):'',
   place:()=>item.cells?esc(item.cells+' cells · '+item.utilization.toFixed(2)+'% occupied · '+item.violations+' violations'):'',
+  cts:()=>Object.entries(item.trees||{}).map(([name,n])=>esc(name+' · '+n+' clock sinks')).join('<br>'),
   route:()=>item.congestion?esc('Global '+item.globalWireUm+' µm · Detailed '+item.detailedWireUm+' µm · '+item.vias+' vias · '+item.drc+' DRC errors')+'<p>Tracks, demand, use and overflow</p><code>'+esc(item.congestion)+'</code>':'',
   timing:()=>item.timing?esc(item.timing+' · Setup / hold violations '+(item.setupViolations??'—')+' / '+(item.holdViolations??'—')+' · WNS '+(item.wns??'—')+' ns · TNS '+(item.tns??'—')+' ns · Hold slack '+(item.holdSlack??'—')+' ns · Hold TNS '+(item.holdTns??'—')+' ns')+
-   (Object.keys(item.criticalPaths||{}).length?'<details><summary>Critical paths by corner</summary>'+Object.entries(item.criticalPaths).map(([corner,path])=>'<p>'+esc(corner+' · '+path.from+' → '+path.to)+'</p>').join('')+'</details>':''):'',
+   analysisDetails(item)+(Object.keys(item.criticalPaths||{}).length?'<details><summary>Critical paths by corner</summary>'+Object.entries(item.criticalPaths).map(([corner,path])=>'<p>'+esc(corner+' · '+path.from+' → '+path.to)+'</p>').join('')+'</details>':''):'',
   gds:()=>item.file?esc(item.file+' · '+bytes(item.gdsBytes)+' · '+item.layers+' layers'):''
  })[k]?.()
  return summary?'<div class="stageStats">'+summary+'</div>':''
@@ -374,7 +383,7 @@ function issuePanel(box,intro,report){
  const notes='<p>'+esc(platformNote(state?.platform||p.platform))+' Check availability is separate from the results of a run.</p>'
  if(!state){
   box.innerHTML='<div class="diagnostics"><h3>Before you build</h3>'+notes+
-   '<p>The worker detects one direct register clock. Combinational designs skip the clock tree.</p>'+
+   '<p>RTL validation identifies direct clocks. Configure additional clocks under Logic synthesis. Combinational designs skip the clock tree.</p>'+
    '<p>Run a build to inspect stage handoffs and grouped messages here.</p></div>'
   return
  }
@@ -637,7 +646,6 @@ async function startBuild(target,action='stage'){
   if(!input.files.some(f=>f.kind==='tb'))input.bench=''
   notice('The original counter testbench does not target this module. Running generated vectors instead.')
  }
- validateClocks({clocks:input.clocks||{},clockGroups:input.clockGroups||[],ioClocks:input.ioClocks||{}})
  if(input.files.reduce((n,f)=>n+new TextEncoder().encode(f.text).length,0)>262144)throw Error('The project exceeds the 256 KiB source limit.')
  submissionTarget=target
  const result=await runs.submit(input)
@@ -674,6 +682,7 @@ button('history',async()=>{
   runs.watch(j.id,j.target)
  })
 })
+button('limitations',()=>modal('Limitations',limitations,true))
 button('guide',()=>modal('Build guide','<h3>From Verilog to an IHP core</h3><p>Run simulation uses your bench or a deterministic smoke test. Generated vectors cover only sampled values. Write assertions for your design.</p><p>Choose a step to inspect it. Its play button runs that step again, building missing prerequisites. Run Until This Stage reuses compatible outputs. Run Complete Flow continues through GDSII. Changing RTL or constraints rebuilds affected stages.</p><p>Use RTL validation to see every signal bit. A physical terminal is a core connection. A packaged chip also needs pads, ESD protection and packaging design.</p><p>Inspect reports for timing and physical checks. A readable GDSII file alone does not establish signoff.</p>'))
 button('admin',async()=>{
  const data=await client.admin()

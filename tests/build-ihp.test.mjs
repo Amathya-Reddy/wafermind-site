@@ -40,3 +40,12 @@ test('health wake coalesces concurrent requests and never sends identity or a pr
   time=10000;await wake();assert.equal(calls,1)
   time=120001;await wake();assert.equal(calls,2)
 })
+
+test('check clock groups and I/O ownership before submitting the request',async()=>{
+ const {checkDomains}=await import('../src/features/build/configuration.js')
+ const row={clock:'slow',period:40,group:'external',ports:['valid','result']}
+ assert.deepEqual(checkDomains('fast',[row]),[row])
+ for(const override of [{group:'bad;script'},{clock:'fast'},{period:0},{ports:['valid','valid']},{ports:['slow']}]){
+  assert.throws(()=>checkDomains('fast',[{...row,...override}]))
+ }
+})

@@ -21,12 +21,12 @@ const fields={
  cts:[['cluster','Maximum sinks per cluster'],['diameter','Maximum cluster diameter (µm)'],['uncertainty','Clock uncertainty (ns)']],
  route:[['min','Lowest metal',layers],['max','Highest metal',layers],['adjustment','Routing capacity reduction (0–1)'],['iterations','Detailed routing iterations'],['repairs','Antenna repair iterations'],['diodes','Add port diodes',['none','in','out','both']],['allowCongestion','Allow global congestion']],
  timing:[['corner','Timing corners',['all','typical']],['extraction','Via and wire resistance',['merge','separate']],['inputDelay','Input delay (ns)'],['outputDelay','Output delay (ns)']],
- verify:[['drc','Magic and KLayout DRC'],['lvs','Netgen LVS from GDSII'],['antenna','Check routed antennas'],['functional','Compare outputs and replay bench']],
+ verify:[['drc','Magic and KLayout DRC'],['lvs','Netgen LVS from GDSII'],['antenna','Check routed antennas'],['functional','Compare outputs and replay bench'],['formal','Prove combinational RTL against routed gates (Yosys SAT)']],
  gds:[['name','Export basename (blank uses top)'],['lef','Include LEF in export folder']]
 }
 const help={
  validate:'Use the project files below. Edit sources and file roles in the workspace. Parameters are integer overrides on the top module.',
- synth:'Choose one scalar register clock or leave it blank for detection. A combinational core uses a virtual timing reference and skips CTS. Physical constraints do not change simulation time.',
+ synth:'Leave a single clock blank for detection. For multiple clocks, name the primary clock and configure the others below. Mapping uses the shortest period. A combinational core uses a virtual timing reference and skips CTS. Physical constraints do not change simulation time.',
  floorplan:'Automatic sizing uses mapped area, pin space and the IHP site grid. Manual dimensions include the margins. Pins are core terminals without package pads or ESD.',
  power:'Metal1 rails connect to the standard cells. Grid pitch measures the distance between pairs of stripes. Stripe width also sets ring width. Use 2.1 µm for the default Metal4 and TopMetal1 via arrays. Both layers are checked for each supply.',
  place:'Density controls how tightly the placer packs cells. Leave room for buffering and routing.',
@@ -73,6 +73,56 @@ export function parsePins(value){
   return {port,side,order,...(at===undefined?{}:{at:+at})}
  })
 }
+export function domainRow(row={clock:'',period:20,group:'',ports:[]}){
+ return '<div class="domain-row"><label>Clock input<input required data-clock value="'+esc(row.clock)+'" placeholder="slow_clk"></label>'+
+  '<label>Period (ns)<input type="number" min="0.01" max="100000" step="any" required data-period value="'+esc(row.period)+'"></label>'+
+  '<label>Timing group<input required data-group value="'+esc(row.group)+'" placeholder="main or new name"></label>'+
+  '<label>Data ports<input data-ports value="'+esc(row.ports.join(', '))+'" placeholder="slow_reset, slow"></label>'+
+  '<button type="button" data-remove>Remove</button></div>'
+}
+function domainPanel(rows,io){
+ return '<details id="clockPanel" '+(rows.length||io?.clocks?.length>1?'open':'')+'><summary>Additional clocks</summary>'+
+ '<p>Set the primary input above. It belongs to group <strong>main</strong>. Add one row for each other clock. List its whole input and output ports, separated by commas. Unlisted ports use the primary clock.</p>'+
+ '<p>Use <strong>main</strong> for a related clock with the same starting edge. Give independent clocks different group names. Timing ignores paths between groups. You must design and verify safe crossings.</p>'+
+ (io?.clocks?.length?'<p>Detected clock inputs · '+esc(io.clocks.join(', '))+'</p>':'')+
+ '<div id="domains">'+rows.map(domainRow).join('')+'</div><button id="addClock" type="button">+ Add clock</button></details>'
+}
+export function checkDomains(clock,rows){
+ const clocks=new Set([clock]),data=new Set(),name=v=>/^[A-Za-z_]\w*$/.test(v)
+ if(rows.length&&!clock)throw Error('Name the primary clock before adding other clocks.')
+ for(const row of rows){
+  if(!name(row.clock)||!name(row.group)||!(row.period>=.01&&row.period<=100000))throw Error('Use a clock name, period and timing group for each clock.')
+  if(clocks.has(row.clock))throw Error('Duplicate clock '+row.clock)
+  clocks.add(row.clock)
+  for(const port of row.ports){
+   if(!name(port)||data.has(port))throw Error('Use whole data port names once each. Check '+port)
+   data.add(port)
+  }
+ }
+ for(const key of clocks)if(data.has(key))throw Error('Remove clock '+key+' from data ports.')
+ return rows
+}
+export function analysisDetails(item){
+ const power=Object.entries(item.powerWatts||{}),grid=Object.entries(item.worstDrop||{})
+ return (item.clockReports?.length?'<details><summary>Clock periods checked by OpenSTA</summary>'+
+   item.clockReports.map(r=>'<p>'+esc(r.corner+' · '+r.clock+' · '+r.period+' ns · '+r.group)+'</p>').join('')+'</details>':'')+
+   '<details><summary>Estimated power and voltage drop</summary><p>Uses assumed switching activity. Read power.rpt and irdrop.rpt for details.</p>'+
+   (power.length?power.map(([c,v])=>'<p>'+esc(c+' · '+(v.total*1e6).toPrecision(4)+' µW total · '+(v.leakage*1e6).toPrecision(3)+' µW leakage')+'</p>').join(''):'<p>Power estimates unavailable</p>')+
+   (grid.length?grid.map(([n,v])=>'<p>'+esc(n+' · '+(v.volts*1000).toPrecision(3)+' mV worst drop · '+v.corner)+'</p>').join(''):'<p>Voltage drop unavailable</p>')+'</details>'
+}
+export const limitations=`
+ <p>Build creates digital standard-cell cores using IHP SG13CMOS5L at 130 nm. A core can be studied and reused inside a larger chip.</p>
+ <h3>What fits on the worker</h3>
+ <p>Each job has 2 CPU cores, 4 GiB of memory and up to 15 minutes including setup and saving results. Large designs may run out of time or memory. Try a smaller block or stop at an earlier stage.</p>
+ <p>Use up to 16 files and 256 KiB of source. Each generated file must fit within 96 MiB. The output archive can hold up to 512 MiB before compression and 5,000 files. Download results within seven days.</p>
+ <h3>Designs that need extra work</h3>
+ <p>Use direct, one-bit clock inputs. Internally divided, gated and phase-shifted clocks are unsupported. Groups with different names skip timing between them. Build cannot tell whether data crosses safely.</p>
+ <p>Memories use registers and logic. Dedicated SRAM blocks, analog circuits, package pads, static protection and automatic scan-chain insertion are outside this flow.</p>
+ <p>Keep sources self-contained. Build cannot run custom scripts, external includes, file-based memory loads or raw timing commands. Use simple names and the settings provided.</p>
+ <h3>What the checks cover</h3>
+ <p>Generated tests sample 64 cases and leave bidirectional pins floating. Use a testbench with assertions. The optional proof covers combinational logic with binary inputs only.</p>
+ <p>Gate simulation uses functional models. Use the extracted timing reports and SDF files to study delays. Full delay simulation and automatic crossing checks are unavailable. Power and voltage drop use estimated activity. These checks cannot certify a chip for fabrication.</p>`
+
 export function dialog(p,target,action,run){
  const through=keys.indexOf(target),io=run?.stages?.validate?.interface
  const sections=stages.slice(0,through+1).filter(([s])=>s!=='simulate').map(([s,title,tool])=>{
@@ -82,12 +132,13 @@ export function dialog(p,target,action,run){
    '<label>Parameters · NAME=integer<input id="parameters" placeholder="WIDTH=32, DEPTH=8" value="'+esc(Object.entries(p.parameters).map(([k,v])=>k+'='+v).join(', '))+'"></label>'+
    '<label class="toggle"><input id="waveCapture" type="checkbox" '+(p.waveform?'checked':'')+'>Record VCD waveform</label>'
   if(s==='synth')form='<label>Fabrication technology<select id="configTech"><option value="ihp-sg13cmos5l">IHP SG13CMOS5L · 130 nm</option></select></label>'+
-   '<label>Clock input<input id="physicalClock" value="'+esc(p.clock)+'" placeholder="Detect from registers" pattern="[A-Za-z_][A-Za-z0-9_]*"></label>'+
+   '<label>Clock input (primary)<input id="physicalClock" value="'+esc(p.clock)+'" placeholder="Detect from registers" pattern="[A-Za-z_][A-Za-z0-9_]*"></label>'+
    '<label>Period / path budget (ns)<input id="physicalPeriod" required type="number" min="0.01" max="100000" step="any" value="'+esc(p.period)+'"></label>'
   const controls=fields[s]?.map(f=>field(s,f,values[f[0]]))||[]
   if(s==='power')form+=controls.splice(0,2).join('')
-  return '<details data-config="'+s+'" '+(active||!done&&s==='validate'?'open':'')+'><summary><strong>'+title+'</strong><small>'+tool+' · '+(active?'Selected':done?'Saved':'Review defaults')+'</small></summary>'+
+  return '<details data-config="'+s+'" '+(active||!done&&s==='validate'||s==='synth'&&io?.clocks?.length>1?'open':'')+'><summary><strong>'+title+'</strong><small>'+tool+' · '+(active?'Selected':done?'Saved':'Review defaults')+'</small></summary>'+
    '<p>'+help[s]+'</p><div class="field-grid">'+form+(s==='power'?'':controls.join(''))+'</div>'+
+   (s==='synth'?domainPanel(values.domains,io):'')+
    (s==='power'?'<details><summary>Advanced grid settings</summary><div class="field-grid">'+controls.join('')+'</div></details>':'')+
    (s==='validate'?'<p>'+p.files.map(f=>esc(f.name)+' · '+esc(f.kind.toUpperCase())).join(' &nbsp; ')+'</p>'+portTable(io,p):'')+
    (s==='floorplan'?'<p id="estimate"></p>'+portTable(io,p)+pins(values.pins):'')+'</details>'
@@ -113,6 +164,12 @@ export function readConfig(p,target,$){
   }
  }
  const {floorplan:f,power,route,place}=copy.config
+ if(configured.includes('synth')){
+  copy.config.synth.domains=checkDomains(copy.clock,[...$('domains').querySelectorAll('.domain-row')].map(row=>{
+   const get=key=>row.querySelector('[data-'+key+']').value.trim()
+   return {clock:get('clock'),period:+get('period'),group:get('group'),ports:get('ports').split(/[,\s]+/).filter(Boolean)}
+  }))
+ }
  if(configured.includes('floorplan')){
   if(f.mode==='manual'){
    f.pins=parsePins($('pinRows').value)

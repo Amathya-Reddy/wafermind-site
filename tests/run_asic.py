@@ -38,7 +38,88 @@ initial begin
    $display("PASS"); $finish;
 end""")
 
+for name in ('inverter','param'):
+    FIXTURES[name]['config']['verify']=dict(formal=True)
+
 FIXTURES['short-period']=dict(FIXTURES['counter'],period=1,target='timing')
+
+
+def two_clocks(group='sensor'):
+    p=fixture('dual','two_timers',"""
+module two_timers(input fast_clk, slow_clk, fast_reset, slow_reset,
+                  output reg [7:0] fast, slow);
+ always @(posedge fast_clk) fast <= fast_reset ? 0 : fast + 1;
+ always @(posedge slow_clk) slow <= slow_reset ? 0 : slow + 1;
+endmodule
+""","""reg fast_clk=0, slow_clk=0, fast_reset=1, slow_reset=1;
+wire [7:0] fast,slow;
+two_timers dut(.*);
+always #5 fast_clk=~fast_clk;
+always #20 slow_clk=~slow_clk;
+initial begin
+ #41; if(fast!==0 || slow!==0) $fatal;
+ fast_reset=0; slow_reset=0;
+ #160; if(fast!==16 || slow!==4) $fatal;
+ fast_reset=1;
+ #40; if(fast!==0 || slow!==5) $fatal;
+ $display("PASS two clocks"); $finish;
+end""",synth=dict(domains=[dict(clock='slow_clk',period=40,group=group,ports=['slow_reset','slow'])]))
+    return dict(p,clock='fast_clk',period=10)
+
+
+FIXTURES['dual']=two_clocks()
+FIXTURES['related']=dict(two_clocks('main'),name='related')
+
+
+def transfer(group):
+    # A level synchronizer, exercised well away from the capture edges.
+    # Simulation can verify the shift latency, never metastability.
+    p=fixture('transfer','level_transfer',"""
+module level_transfer(input fast_clk, slow_clk, fast_reset, slow_reset, flag,
+                      output reg [1:0] source, output reg [1:0] sync);
+ always @(posedge fast_clk) source <= fast_reset ? 0 : {source[0],flag};
+ always @(posedge slow_clk) sync <= slow_reset ? 0 : {sync[0],source[1]};
+endmodule
+""","""reg fast_clk=0, slow_clk=0, fast_reset=1, slow_reset=1,flag=0;
+wire [1:0] source,sync;
+level_transfer dut(.*);
+always #5 fast_clk=~fast_clk;
+always #20 slow_clk=~slow_clk;
+initial begin
+ #41; if(source!==0 || sync!==0) $fatal;
+ fast_reset=0; slow_reset=0; flag=1;
+ #40; if(source!==3 || sync!==1) $fatal;
+ #40; if(sync!==3) $fatal;
+ flag=0;
+ #80; if(sync!==0) $fatal;
+ $display("PASS transfer"); $finish;
+end""",synth=dict(domains=[dict(clock='slow_clk',period=40,group=group,ports=['slow_reset','sync'])]))
+    return dict(p,clock='fast_clk',period=10)
+
+
+FIXTURES['transfer']=transfer('external')
+FIXTURES['syncpath']=transfer('main')
+
+
+def check_clocks(out,project,result):
+    stages=result['stages']
+    clocks={'fast_clk':10,'slow_clk':40}
+    assert set(stages['cts']['trees'])==clocks.keys()
+    timing=stages['timing']
+    assert timing['timing']=='reported paths met' and len(timing['clockReports'])==6
+    assert len(timing['powerWatts'])==3 and set(timing['worstDrop'])=={'VPWR','VGND'}
+    related=project['config']['synth']['domains'][0]['group']=='main'
+    for corner in timing['corners']:
+        assert {r['clock']:r['period'] for r in timing['clockReports'] if r['corner']==corner}==clocks
+        folder=out/'run/timing/OpenROAD.STAPostPNR'/corner
+        assert ('set_clock_groups' in (folder/'resolved.sdc').read_text())!=related
+        for mode in ('min','max'):
+            report=(folder/(mode+'.rpt')).read_text()
+            assert 'Path Group: wm_clk\n' in report and 'Path Group: wm_clk1\n' in report
+            if project['top']=='level_transfer':
+                assert any('clocked by wm_clk)' in block.split('Endpoint:')[0] and
+                           'clocked by wm_clk1)' in block.split('Path Group:')[0]
+                           for block in report.split('Startpoint:')[1:])==related
 
 
 def run(out, project, previous=None, cancel=False, expect=True):
@@ -140,6 +221,10 @@ if __name__=='__main__':
             sequence(out/'sequence')
         else:
             result=run(out/design,FIXTURES[design])
+            if design in ('transfer','syncpath','dual','related'):
+                check_clocks(out/design,FIXTURES[design],result)
+            if design in ('inverter','param'):
+                assert result['stages']['verify']['checks']['formal'].startswith('passed')
             if design=='short-period':
                 timing=result['stages']['timing']
                 assert timing['status']=='warning' and timing['wns']<0 and timing['setupViolations']>0

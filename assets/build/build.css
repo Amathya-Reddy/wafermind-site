@@ -180,3 +180,8 @@ button.step-play:focus-visible{outline-offset:-2px}
  .step-row .step{padding-inline:3px}
  #flowActions{grid-template-columns:repeat(auto-fit,minmax(138px,1fr))}
 }
+.sidefoot{display:grid;gap:3px}
+#clockPanel{margin-top:12px}
+.domain-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));align-items:end;gap:10px;margin-block:12px;padding:12px;border:1px solid var(--line);border-radius:8px}
+.domain-row input{width:100%}
+.domain-row button{justify-self:start}

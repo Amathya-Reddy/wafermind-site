@@ -168,6 +168,8 @@ def run_sim(p, io, rtl, tb):
         else:
             reason='No driven outputs for automatic comparison.'
         coverage=(reason or f'{SAMPLES} deterministic input samples. Bidirectional pins float. No proof of equivalence.')
+        if len(io['clocks'])>1:
+            coverage+=' Generated vectors pulse clocks in sequence. Use a bench for real frequencies and crossings.'
         if not tb:
             put('simulation.log','Generated smoke test · '+coverage+'\n'+(P('reference.log').read_text() if vectors else ''))
         for line in P('simulation.log').read_text(errors='replace').splitlines()[:35]:
@@ -191,6 +193,44 @@ def replay_files(p, io, netlist, powered):
     put('run/verify/gates.adapter.sv','\x60undef FUNCTIONAL\n\x60undef SIM\n\x60undef USE_POWER_PINS\n'+
         bench_adapter(top,cell,io['ports'],p['parameters'],supplies))
     return ['gates.routed.v','gates.adapter.sv']
+
+
+def prove_combinational(p,io,rtl,checks):
+    if not p['config']['verify']['formal']:
+        return
+    if io['clock'] or io['counts']['inout'] or not io['counts']['output']:
+        checks['formal']='skipped · select combinational logic with driven outputs and no inouts'
+        return
+    top=p['top']
+    lib=P(os.environ['PDK_ROOT'])/os.environ['PDK']/'libs.ref/sg13cmos5l_stdcell/lib/sg13cmos5l_stdcell_typ_1p20V_25C.lib'
+    params=''.join(f' -chparam {n} {v}' for n,v in p['parameters'].items())
+    log='run/verify/equivalence.log'
+    script=put('run/verify/equivalence.ys',f"""read_verilog -sv {' '.join(rtl)}
+hierarchy -check -top {top}{params}
+prep -top {top} -flatten
+rename {top} wm_original
+design -stash original
+read_liberty -ignore_miss_func -ignore_miss_dir -ignore_miss_data_latch {lib}
+read_verilog {view('verify','nl')}
+prep -top {top} -flatten
+rename {top} wm_layout
+design -copy-from original wm_original
+miter -equiv -flatten wm_original wm_layout wm_proof
+hierarchy -check -top wm_proof
+opt_clean
+check -assert
+sat -verify -prove trigger 0 -show-inputs -show-outputs -timeout 20 wm_proof
+""")
+    report('verify','Yosys SAT · comparing RTL with the routed netlist for all binary inputs')
+    try:
+        command(['yosys','-s',str(script)],log,limit=40)
+    except (RuntimeError,sp.TimeoutExpired):
+        data=P(log).read_text(errors='replace')
+        checks['formal']=('failed · counterexample found' if 'model found: FAIL' in data or 'proof did fail' in data
+                          else 'unavailable · proof incomplete, inspect equivalence.log')
+    else:
+        checks['formal']=('passed · all binary input combinations' if 'SAT proof finished - no model found: SUCCESS!' in P(log).read_text()
+                          else 'unavailable · missing proof result')
 
 
 def verify_netlist(p,io,tb,checks):
@@ -244,7 +284,9 @@ def export(p):
         if fmt=='lef' and not p['config']['gds']['lef']:
             continue
         target=out/(name+'.'+ext)
-        shutil.copyfile(view('gds',fmt),target)
+        # The routed database carries the optimization SDC. Deliver final I/O
+        # delays and grouping from the actual extracted analysis as well.
+        shutil.copyfile('run/timing/analysis.sdc' if fmt=='sdc' else view('gds',fmt),target)
         if not target.stat().st_size:
             raise RuntimeError('Empty '+ext+' output.')
     gds=out/(name+'.gds')
@@ -328,6 +370,7 @@ def main():
                         report('result',result)
                         raise
                     result.update(gates or {})
+                    prove_combinational(p,io,rtl,result['checks'])
                     if any(not s.startswith('passed') for s in result['checks'].values()):
                         result.update(status='warning',reason='Review disabled, unavailable or failed verification checks.')
                     put(root/'verification.json',json.dumps(result,indent=2))

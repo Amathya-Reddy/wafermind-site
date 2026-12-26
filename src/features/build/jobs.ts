@@ -31,7 +31,7 @@ export function createJobsClient({ request, identity, guest }: JobsOptions) {
     if (!response.ok) {
       const error = await response.json().catch(() => null)
       checkAccount()
-      throw Error(error?.error || 'The service is unavailable. Please retry.')
+      throw Error(error?.error || (response.status === 413 ? 'The upload exceeded the cloud request envelope. Split the design into blocks.' : 'The service is unavailable. Please retry.'))
     }
     if (mode === 'events') {
       if (!response.body) throw Error('Missing job event stream.')

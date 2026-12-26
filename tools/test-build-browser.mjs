@@ -296,5 +296,21 @@ export async function checkStages(browser, base) {
     assert.equal('tiles' in posts[0],false)
     assert.deepEqual(errors,[])
     console.log('Stage selection, invalid margins, persisted settings, mobile modal and synthesis request passed')
+    await page.setViewportSize({width:1366,height:850})
+    const payload=[{name:'chip.v',mimeType:'text/plain',buffer:Buffer.from('module bigger(input a, output y); assign y=~a; endmodule\n'+'// test payload\n'.repeat(40000))},
+      ...Array.from({length:24},(_,i)=>({name:'part_'+i+'.v',mimeType:'text/plain',buffer:Buffer.from('module part_'+i+'; endmodule')}))]
+    await page.locator('#picker').setInputFiles(payload)
+    await page.waitForFunction(()=>document.querySelector('#tabs').textContent.includes('part_23.v')||!!document.querySelector('#importNew'),null,{timeout:45000})
+    if(await page.locator('#importNew').isVisible())await page.locator('#importNew').click()
+    if(await page.locator('#importHere').isVisible())await page.locator('#importHere').click()
+    await page.locator('#tabs button').filter({hasText:'part_23.v'}).waitFor()
+    await page.locator('#top').fill('bigger')
+    await page.locator('#top').dispatchEvent('change')
+    await Promise.all([page.waitForResponse(r=>r.url().endsWith('/jobs'),{timeout:45000}),page.locator('#run').click()])
+    assert.ok(posts[1].files.length>=25)
+    assert.ok(posts[1].files.find(f=>f.name==='chip.v').text.length>600000)
+    assert.deepEqual(errors,[])
+    console.log('Large source upload and more than 16 files reach the API')
+
   }finally{await page.close()}
 }

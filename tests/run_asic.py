@@ -101,6 +101,26 @@ FIXTURES['transfer']=transfer('external')
 FIXTURES['syncpath']=transfer('main')
 
 
+def large_sources():
+    # Exercise the transport, elaboration and all file roles beyond the old
+    # per-file, combined-source and file-count quotas. A small mapped design
+    # keeps this test focused on the actual source-size path.
+    padding = '// source payload used to exercise the upload path\n'
+    rtl = 'module big_source(input a,b,output y); wire [24:0] chain; assign chain[0]=a;\n'
+    rtl += '\n'.join(f'lane_{i} u{i}(chain[{i}],chain[{i+1}]);' for i in range(24))
+    rtl += '\nassign y=chain[24]^b; endmodule\n'+padding*7000
+    files=[dict(name='big_source.v',kind='rtl',text=rtl)]
+    for i in range(24):
+        files.append(dict(name=f'lane_{i}.v',kind='rtl',
+                          text=f'module lane_{i}(input a,output y); assign y=~a; endmodule\n'+padding*550))
+    return fixture('large-source','big_source',files,
+        'reg a,b; wire y; big_source dut(.*); integer i; initial begin for(i=0;i<4;i=i+1) begin {a,b}=i; #1;if(y!==(a^b))$fatal;end $display("PASS large sources");$finish;end',
+        verify=dict(formal=True))
+
+
+FIXTURES['large-source']=large_sources()
+
+
 def check_clocks(out,project,result):
     stages=result['stages']
     clocks={'fast_clk':10,'slow_clk':40}

@@ -132,7 +132,6 @@ function editFile(old,generated){
  button('apply',()=>{
   const name=$('filename').value.trim();checkName(name,old)
   const f=old||{text:generated?.text||''}
-  if(!old&&p.files.length>=16)throw Error('The project already contains 16 files.')
   Object.assign(f,{name,kind:$('role').value});if(!old)p.files.push(f)
   close();showFile(f);detect();dirty();flow();render()
  })
@@ -179,11 +178,9 @@ $('editor').onpaste=e=>{
 $('picker').onchange=handle(async()=>{
  const draft=p,picked=[...$('picker').files];$('picker').value=''
  if(!picked.length)return
- if(picked.length>16)throw Error('Up to 16 files per project.')
  const next=[]
  for(const item of picked){
   checkName(item.name,null,next)
-  if(item.size>262144)throw Error('Each file must be at most 256 KiB.')
   const text=await item.text()
   next.push({name:item.name,text,kind:sourceKind(item.name,text)})
  }
@@ -194,7 +191,6 @@ $('picker').onchange=handle(async()=>{
  const add=(replace=false)=>{
   const before=p.files.some(f=>f.kind==='tb')
   const current=replace?p.files.filter(f=>!next.some(n=>n.name.toLowerCase()===f.name.toLowerCase())):p.files
-  if(current.length+next.length>16)throw Error('Up to 16 files per project.')
   p.files=[...current,...next]
   showFile(rtl||next[0]);detect();dirty();flow();render();notice('')
  }
@@ -646,7 +642,6 @@ async function startBuild(target,action='stage'){
   if(!input.files.some(f=>f.kind==='tb'))input.bench=''
   notice('The original counter testbench does not target this module. Running generated vectors instead.')
  }
- if(input.files.reduce((n,f)=>n+new TextEncoder().encode(f.text).length,0)>262144)throw Error('The project exceeds the 256 KiB source limit.')
  submissionTarget=target
  const result=await runs.submit(input)
  if(!result||runScope!==scope||current!==p)return

@@ -114,7 +114,7 @@ export const limitations=`
  <p>Build creates digital standard-cell cores using IHP SG13CMOS5L at 130 nm. A core can be studied and reused inside a larger chip.</p>
  <h3>What fits on the worker</h3>
  <p>Each job has 2 CPU cores, 4 GiB of memory and up to 15 minutes including setup and saving results. Large designs may run out of time or memory. Try a smaller block or stop at an earlier stage.</p>
- <p>Use up to 16 files and 256 KiB of source. Each generated file must fit within 96 MiB. The output archive can hold up to 512 MiB before compression and 5,000 files. Download results within seven days.</p>
+ <p>Projects have no fixed RTL file count or code size quota. Uploads must fit the 96 MiB request envelope and available memory. Each worker file must fit within 96 MiB. Large projects may need to be split into blocks. Save a draft export if browser storage is full. The output archive can hold up to 512 MiB before compression and 5,000 files. Download results within seven days.</p>
  <h3>Designs that need extra work</h3>
  <p>Use direct, one-bit clock inputs. Internally divided, gated and phase-shifted clocks are unsupported. Groups with different names skip timing between them. Build cannot tell whether data crosses safely.</p>
  <p>Memories use registers and logic. Dedicated SRAM blocks, analog circuits, package pads, static protection and automatic scan-chain insertion are outside this flow.</p>

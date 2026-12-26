@@ -20,13 +20,22 @@ export function chunksOf(text) {
 // The native textarea remains the only editing surface. Change the inert overlay
 // in place, leaving the caret, selection, undo history and scrolling to the browser.
 export function createCodeOverlay(layer, numbers) {
-  let previous = [], lines = 0
+  let previous = [], lines = 0, plain = false
   return text => {
     const count = text.split('\n').length
     if (count !== lines) {
       numbers.textContent = Array.from({ length: count }, (_, i) => i + 1).join('\n') + '\n'
       lines = count
     }
+    // Avoid allocating hundreds of thousands of syntax spans for large sources.
+    // The complete native textarea remains editable and submits the full source.
+    if (text.length > 200000) {
+      layer.textContent = text + '\n'
+      previous = []
+      plain = true
+      return
+    }
+    if (plain) { layer.replaceChildren(); plain = false }
     const chunks = chunksOf(text)
     let first = 0, end = chunks.length, oldEnd = previous.length
     while (first < end && chunks[first] === previous[first]) first++

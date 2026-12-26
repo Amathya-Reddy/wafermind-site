@@ -3,6 +3,7 @@ from datetime import datetime
 import hashlib
 import json
 import os
+import threading
 
 from contract import PDK, IMAGE, PLAN, clean, job_key, stage_keys
 
@@ -17,6 +18,31 @@ sys.path.insert(0,'/opt/wm')
 import worker
 raise SystemExit(0 if worker.run(req)=='completed' else 1)
 """
+
+# Bound the full JSON envelope to the existing worker file ceiling.
+# Serialize payload ingestion to avoid concurrent large decoded requests
+# exhausting the control plane. The worker retains its own process limits.
+REQUEST_BYTES=96*1024**2
+_upload_gate=threading.BoundedSemaphore(1)
+
+
+def submit_project(handler,owner,validate,submit):
+    size=int(handler.headers.get('Content-Length','0'))
+    if size<=0:
+        raise ValueError('Missing upload length.')
+    if size>REQUEST_BYTES:
+        raise ValueError('Upload exceeds the worker request envelope of 96 MiB. Split the project into blocks.')
+    if not _upload_gate.acquire(False):
+        raise ValueError('Another project upload is being saved. Please retry shortly.')
+    try:
+        raw=handler.rfile.read(size)
+        if len(raw)!=size:raise ValueError('The request ended before all source files arrived.')
+        project=validate(json.loads(raw))
+        del raw
+        return submit(owner,project)
+    finally:
+        _upload_gate.release()
+
 
 def worker_version():
     return hashlib.sha256((IMAGE+os.environ['IHP_WORKER']).encode()).hexdigest()
@@ -56,7 +82,7 @@ def validate(original, raw):
     target=raw.get('target')
     if target not in PLAN:
         raise ValueError('Invalid IHP target.')
-    # Keep the service's existing filename, role, size and project validation.
+    # Keep the service's existing filename, role and project validation.
     # Its legacy simulate target required a testbench, now generated if absent.
     base=original(dict(raw,target='validate'))
     for field in ('parameters','config','action'):

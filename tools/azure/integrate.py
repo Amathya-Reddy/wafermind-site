@@ -52,6 +52,15 @@ def scheduler(text):
         ("if cache and cache['target']==p['target']:", "if cache and cache['target']==p['target'] and cache['key']==key and p.get('action')!='stage':"),
         ("cacheHash=cacheHash,cache=cache['id'] if cache else None)", "cacheHash=cacheHash,cache=cache['id'] if cache else None,\\n            stageKeys=_ihp.stage_keys(p,_ihp.worker_version()) if ihp else {})")
     ]
+    if '# wm-upload-v2' not in text:
+        edits.append((
+            "            size=int(self.headers.get('Content-Length','0'))\n"
+            "            require(0<size<600000,'Invalid upload length.')\n"
+            "            p=validate(json.loads(self.rfile.read(size)))\n"
+            "            uid=submit(owner,p)",
+            "            # wm-upload-v2\n"
+            "            uid=_ihp.submit_project(self,owner,validate,submit)"
+        ))
     # Compare against the current ledger row inside its conditional update.
     # A status poll may have started before the user asked Azure to stop.
     if '# wm-stop-v1' not in text:
@@ -86,6 +95,22 @@ def scheduler(text):
     return text
 
 
+def source_validation(text):
+    """Remove the legacy source quotas for IHP; preserve the other validation."""
+    changes=[
+        ("require(isinstance(files,list) and 1<=len(files)<=16,'Select 1 to 16 files.')",
+         "require(isinstance(files,list) and len(files)>=1,'Select at least one file.')\n"
+         "    if platform!='ihp-sg13cmos5l': require(len(files)<=16,'Select 1 to 16 files.')"),
+        ("require(sum(len(f['text'].encode()) for f in clean)<=262144,'Source limit is 256 KiB.')",
+         "if platform!='ihp-sg13cmos5l': require(sum(len(f['text'].encode()) for f in clean)<=262144,'Source limit is 256 KiB.')")
+    ]
+    for old,new in changes:
+        if new in text:continue
+        if text.count(old)!=1:raise ValueError('Review source validation compatibility at '+old)
+        text=text.replace(old,new)
+    return text
+
+
 def integrate(source):
     with zipfile.ZipFile(source) as z:
         service={n:z.read(n) for n in z.namelist()}
@@ -94,6 +119,7 @@ def integrate(source):
         previous,found,_=service[name].partition(marker)
         if 'ihp_service.py' in service and not found:
             raise ValueError('Cannot safely replace existing extension in '+name)
+        if name=='model.py':previous=source_validation(previous.decode()).encode()
         service[name]=previous.rstrip()+b'\n'+body.encode()
     service['api.py']=scheduler(service['api.py'].decode()).encode()
     for name in SHARED+['ihp_service.py']:

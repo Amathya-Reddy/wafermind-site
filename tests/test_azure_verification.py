@@ -31,6 +31,17 @@ class Verification(unittest.TestCase):
         design.put(runtime.PDK+'/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v','')
         self.p=runtime.fixture()
 
+    def test_project_upload_resource_guard(self):
+        import io
+        from types import SimpleNamespace
+        raw=b'{"files":[]}'+b' '*700000
+        handler=lambda n,data: SimpleNamespace(headers={'Content-Length':str(n)},rfile=io.BytesIO(data))
+        self.assertEqual(ihp_service.submit_project(handler(len(raw),raw),'owner',lambda d:d,lambda o,d:(o,d)),
+                         ('owner',{'files':[]}))
+        for n,data in [(0,b''),(len(raw)+1,raw),(ihp_service.REQUEST_BYTES+1,b'')]:
+            with self.assertRaises(ValueError):
+                ihp_service.submit_project(handler(n,data),'owner',lambda d:d,lambda o,d:d)
+
     def test_stop_waits_for_azure_only_for_errors_after_cancel(self):
         j=dict(platform=runtime.PDK,status='stopping',stopRequestedAt=100.5)
         failure=dict(status='failed',end='1970-01-01T00:01:40.600000+00:00')

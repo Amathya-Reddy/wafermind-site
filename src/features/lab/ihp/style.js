@@ -1,5 +1,5 @@
 export const style = `
-:host{display:block;--dim:#aac0d0;--edge:#26394b;--ink:#f1f7ff;--mint:#62eed0;--mono:Plex,ui-monospace,monospace;font:15px/1.45 Geist,system-ui,sans-serif;color:var(--ink);background:radial-gradient(ellipse at top left,#102538,#080f19 58%);min-height:calc(100dvh - 110px);color-scheme:dark}
+:host{display:block;--dim:#aac0d0;--edge:#26394b;--ink:#f1f7ff;--mint:#62eed0;--mono:Plex,ui-monospace,monospace;font:15px/1.45 Geist,system-ui,sans-serif;color:var(--ink);background:radial-gradient(ellipse at top left,#102538,#080f19 58%);min-height:calc(100dvh - 66px);color-scheme:dark}
 *{box-sizing:border-box} h1,h2,h3,p{margin:0} a,button,select,input{font:inherit} a{color:var(--mint);text-decoration:none}
 button,select,.button{cursor:pointer;background:#102031;border:1px solid #31465b;border-radius:9px;color:var(--ink);font-size:13px;font-weight:550;min-height:38px;padding:7px 12px;transition:background .16s,border-color .16s}
 button:hover,select:hover,.button:hover{background:#193249;border-color:#547690}button:disabled{opacity:.44;cursor:default}
@@ -67,8 +67,27 @@ pre{font:13px/1.5 var(--mono);padding:12px;white-space:pre-wrap;overflow-wrap:an
  #choose{width:64%;padding:7px;margin-left:0;font-size:12px}#area{min-height:0;height:clamp(255px,42dvh,540px);flex:auto}
  .lesson{padding:15px;gap:10px}#inside{min-height:0}.bar{padding:7px 9px}.bar button{font-size:12px;padding:6px 8px}.bar .code{display:none}
  .actions button{padding:7px 9px;font-size:12px}.log{display:block}.log b{display:block;margin-bottom:5px}
- #playbar{position:sticky;bottom:6px;padding:6px;background:#0e1a28f2;border-radius:8px;order:-1}
+ #playbar{position:sticky;top:4px;z-index:2;padding:4px 0;background:#0e1a28fa;border-radius:8px;order:-1}
  .lesson{overflow:visible}footer{gap:12px}#coord{font-size:10px}.actions .button{font-size:12px;padding:8px}
+}
+@media(max-width:760px){
+ .wrap{padding:12px 12px 24px} .title{margin-bottom:10px}
+ .actions button,nav button,#choose,#playbar button,.bar button,#save,.button{min-height:40px}
+ .bar .pills,.title .actions{width:100%;display:grid;grid-template-columns:1fr 1fr 1fr auto}
+ .title .actions{grid-template-columns:repeat(auto-fit,minmax(78px,1fr))}
+ .bar button,.actions button{padding-inline:5px}
+ #area{height:clamp(225px,35svh,390px)}
+ #zoom button{min-height:40px;min-width:40px}
+ #caption{padding:7px 12px}
+ #choose{font-size:14px}
+ .lesson{padding:11px 14px 16px}
+ .body{padding:14px}dialog h2{font-size:17px}
+ dialog header.row{display:grid;grid-template-columns:1fr auto}
+}
+@media(max-width:360px){
+ .wrap{padding-inline:8px}.bar button,.actions button{padding-inline:2px;font-size:11px}
+ #choose{margin-inline:0 7px;font-size:12px}aside header{padding-inline:9px}
+ .lesson{padding-inline:10px}#kind{font-size:11px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 `

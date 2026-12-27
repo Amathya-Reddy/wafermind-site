@@ -98,8 +98,8 @@ export async function mountIHP(main, signal) {
   <style>${style}</style>
   <div class="wrap" id="wrap">
     <div class="title">
-      <div><div class="eyebrow">Wafermind   /   IHP SG13CMOS5L   ·   130 nm</div>
-        <h1>Half-adder <span style="color:var(--dim)">/</span> Layer lab</h1>
+      <div><div class="eyebrow">IHP SG13CMOS5L   ·   130 nm</div>
+        <h1>Half-adder layer lab</h1>
       </div>
       <div class="actions">
         <button id="run">RTL to GDSII</button>
@@ -153,7 +153,7 @@ export async function mountIHP(main, signal) {
     </div>
     <footer>
       <p>Each level represents one GDS layer and purpose. The 14 drawings, 8 pin and text entries and 1 boundary include 13,375 records. The sequence illustrates the layout. It does not specify a foundry mask count or establish sign-off.</p>
-      <div class="actions"><button id="about">Data &amp; sources</button><a class="button" href="https://wafermind.site/build/" target="_blank" rel="noopener">Open Build →</a></div>
+      <div class="actions"><button id="about">Data &amp; sources</button><a class="button" href="/build/" target="_blank" rel="noopener">Open Build →</a></div>
     </footer>
     <dialog id="info" aria-labelledby="dialogTitle"><header class="row"><h2 id="dialogTitle"></h2><button id="close">Close</button></header><div id="body" class="body"></div></dialog>
   </div>`
@@ -166,7 +166,7 @@ export async function mountIHP(main, signal) {
   }
   function persist() {
     try {
-      localStorage.setItem(key, JSON.stringify({ i, step, seen }))
+      localStorage.setItem(key, JSON.stringify({ i, step, seen, finished: !!$('next').dataset.finish }))
     } catch {
       /* private browsing */
     }
@@ -188,7 +188,6 @@ export async function mountIHP(main, signal) {
     draw(ctx, w, h)
   }
   function paint() {
-    const a = layers[i]
     scene('plan', (c, w, h) =>
       plan(c, w, h, layers, i, step, {
         view,
@@ -253,6 +252,7 @@ export async function mountIHP(main, signal) {
     $('task').textContent = a.steps[step][0]
     $('desc').textContent = a.steps[step][1]
     $('save').title = a.file
+    $('plan').setAttribute('aria-label', a.name + ' on ' + a.key + '. Drag to pan or rotate. Pinch or scroll to zoom.')
     $('detailLabel').textContent =
       'Detail  /  x ' + (x - w / 2).toFixed(2) + ' – ' + (x + w / 2).toFixed(2) + ' µm'
     $('slice').hidden = i >= 14
@@ -296,6 +296,7 @@ export async function mountIHP(main, signal) {
     play = enable
     clearTimeout(timer)
     $('play').textContent = play ? 'Pause' : 'Play'
+    $('play').setAttribute('aria-pressed', String(play))
     if (play) timer = setTimeout(() => move(1, true), 8000)
   }
   function go(level, s, auto = false) {
@@ -307,7 +308,7 @@ export async function mountIHP(main, signal) {
     step = s
     render()
     playback(auto)
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (typeof $('inside').animate === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       $('inside').animate(
         [
           { opacity: 0.4, transform: 'translateY(4px)' },
@@ -322,21 +323,25 @@ export async function mountIHP(main, signal) {
         })
     }
   }
+  function finish() {
+    playback(false)
+    selectView('full')
+    const pending = seen.findIndex((mask) => mask !== 15)
+    status(
+      pending < 0
+        ? 'All 23 levels complete. Explore the full layout or replay any level.'
+        : 'Some steps are unvisited. Continue at level ' + (pending + 1) + '.',
+    )
+    $('next').textContent = pending < 0 ? 'Replay →' : 'Continue →'
+    $('next').dataset.finish = 'yes'
+    persist()
+  }
   function move(direction, auto = false) {
     const pos = i * 4 + step + direction
     if (direction === 1) seen[i] |= 1 << step
     if (pos >= total * 4) {
-      playback(false)
       render()
-      selectView('full')
-      const pending = seen.findIndex((mask) => mask !== 15)
-      status(
-        pending < 0
-          ? 'All 23 levels complete. Explore the full layout or replay any level.'
-          : 'Some steps are unvisited. Continue at level ' + (pending + 1) + '.',
-      )
-      $('next').textContent = pending < 0 ? 'Replay →' : 'Continue →'
-      $('next').dataset.finish = 'yes'
+      finish()
       return
     }
     go(Math.floor(pos / 4), pos % 4, auto)
@@ -412,8 +417,8 @@ export async function mountIHP(main, signal) {
     },
     { passive: false },
   )
-  listen(root, 'keydown', (e) => {
-    if ($('info').open || e.target.tagName === 'SELECT' || e.ctrlKey || e.altKey || e.metaKey) return
+  listen(document, 'keydown', (e) => {
+    if ($('info').open || e.composedPath()[0]?.tagName === 'SELECT' || e.ctrlKey || e.altKey || e.metaKey) return
     if (e.key === 'ArrowRight') advance()
     else if (e.key === 'ArrowLeft') move(-1)
     else if (e.key === '+' || e.key === '=') scale(1.6)
@@ -475,6 +480,9 @@ export async function mountIHP(main, signal) {
     )
     $('license').onclick = () => saveFile('IHP-License.txt', data.license, 'text/plain')
   })
+  listen(document, 'visibilitychange', () => {
+    if (document.hidden && play) playback(false)
+  })
   const observer = new ResizeObserver(redraw)
   for (const id of ['area', 'detail', 'section']) observer.observe($(id))
   signal.addEventListener(
@@ -489,4 +497,5 @@ export async function mountIHP(main, signal) {
     { once: true },
   )
   render()
+  if (cached?.finished && i === total - 1 && step === 3 && seen[i] & 8) finish()
 }

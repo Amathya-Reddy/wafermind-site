@@ -42,7 +42,7 @@ function FabMap() {
       <Launch />
     </div>
     <div className="journey-intro"><b>One Circuit, One Journey</b> <span>From Verilog to Silicon to Systems</span>
-      <a className="ihp-link" href="#ihp">IHP layer lab <Glyph name="ArrowUpRight" size={15} /></a>
+      <a className="ihp-link" href="/lab/">IHP layer lab <Glyph name="ArrowUpRight" size={15} /></a>
     </div>
     <div className="map-space"><div id="world">
       <svg className="path" aria-hidden="true" viewBox="0 0 1200 600" preserveAspectRatio="none" />

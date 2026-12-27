@@ -12,13 +12,13 @@ function check(path, link) {
   assert.ok(files.has(resolvePath(url.pathname)), path + ' -> ' + link)
   if (['#main', '#editor', '#contact', '#inbox'].includes(url.hash)) {
     assert.ok(files.get(resolvePath(url.pathname)).toString().includes('id="' + url.hash.slice(1) + '"'), path + link)
-  } else if (url.pathname === '/lab/' && url.hash) {
+  } else if (url.pathname === '/lessons/' && url.hash) {
     const [, lesson] = url.hash.split('/')
     assert.ok(route.some(l => l.id === lesson), link)
   }
 }
 
-test('the candidate has five entry pages, licenses, no tooling and a stable digest', () => {
+test('the candidate has the entry pages and linked lessons, licenses, no tooling and a stable digest', () => {
   assert.deepEqual([...files.keys()].filter(x => x.endsWith('.html')), [...pages, ...aliases].map(x => '/' + x))
   for (const path of files.keys()) assert.ok(path.startsWith('/assets/') || path.startsWith('/bundles/') || [...pages, ...aliases].includes(path.slice(1)))
   assert.equal(fingerprint(files), fingerprint(candidate()))

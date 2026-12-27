@@ -200,21 +200,11 @@ function navigate({ resumeAt } = {}) {
         : page === 'books'
           ? 'Reading list'
           : 'Fab Atlas'
-  document.title = label + ' · Lab · Wafermind'
+  document.title = label + ' · Lessons · Wafermind'
   document.body.className = ''
   window.scrollTo(0, 0)
   if (!['lab', 'tour', 'litho'].includes(page) || step < 0) leaveMovie()
-  if (page === 'ihp') {
-    drawHeader('map')
-    document.title = 'IHP layer lab · Wafermind'
-    const { signal } = abort
-    main.textContent = 'Opening the IHP half-adder…'
-    import('./ihp/lab.js').then(({ mountIHP }) => {
-      if (!signal.aborted) return mountIHP(main, signal)
-    }).catch(() => {
-      if (!signal.aborted) main.innerHTML = 'Could not load the IHP layout. <a href="#map">Back to Fab Atlas</a>'
-    })
-  } else if (page === 'flow') {
+  if (page === 'flow') {
     drawHeader('flow')
     mountAtlas(main, abort.signal, { view: 'flow', duration })
   } else if (page === 'books') {

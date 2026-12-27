@@ -7,6 +7,7 @@ import { chromium } from 'playwright'
 import { candidate, fingerprint, serve } from './site-candidate.mjs'
 import { isolate } from './test-network.mjs'
 import { checkWorkbench, checkPhysicalOutput, checkBuildMotion, checkStages } from './test-build-browser.mjs'
+import { checkLayerLab } from './test-layer-lab.mjs'
 import { checkTour } from './test-lab-browser.mjs'
 import { checkSurfer } from './test-surfer.mjs'
 
@@ -20,7 +21,7 @@ const { server, base } = await serve(files)
 const errors = []
 const routes = [
   ['', '.segment'],
-  ['lab/', '.sector'],
+  ['lab/', '#plan'],
   ['build/', '[data-step="simulate"]'],
   ['founder/', '#avatar-controls:not([hidden])'],
   ['account/', '#google-signin:enabled'],
@@ -72,6 +73,10 @@ async function smoke(browser, width) {
       assert.equal(await page.evaluate(() => performance.getEntriesByType('resource')
         .some(entry => /\/tree\.(?:[\w-]+\.)?(js|css)/.test(entry.name))), false)
     } else if (route === 'lab/') {
+      await checkLayerLab(page, width)
+      await page.goto(base + 'lessons/')
+      await page.locator('.sector').first().waitFor()
+      await checkHeader(page)
       assert.equal(await page.locator('.sector').count(), 6)
       if (!phone) {
         await page.locator('#in').click()
@@ -131,11 +136,11 @@ async function checkRedirects(browser) {
   const page = await browser.newPage({ serviceWorkers: 'block' })
   await isolate(page, base, errors)
   for (const [route, ready] of routes) {
-    const suffix = '?link=test%2B1' + (route === 'lab/' ? '#path/1' : '#saved')
+    const suffix = '?link=test%2B1' + (route === 'lab/' ? '#ihp' : '#saved')
     const legacy = route ? route.slice(0, -1) + '.html' : 'index.html'
     await page.goto(base + legacy + suffix)
     await page.waitForURL(base + route + suffix, { timeout: 10000 })
-    if (route === 'lab/') await page.locator('#visit-title').waitFor()
+    if (route === 'lab/') await page.locator('#plan').waitFor()
     if (route === 'build/') {
       await page.locator(ready).first().waitFor()
       assert.equal(await page.locator('#progress').innerText(), 'Ready')

@@ -109,7 +109,7 @@ test('all local route targets and learning resources exist', () => {
       if (link.startsWith('https://')) continue
       const [file, hash] = link.split('#')
       if (file) assert.ok(existsSync('dist' + file), file)
-      if (!hash || hash === 'tree' || hash === 'wheel' || file === '/lab/') continue
+      if (!hash || hash === 'tree' || hash === 'wheel' || file === '/lessons/') continue
       assert.ok(resolve(hash.replace(/^(domain\/|wheel\/|tree\/|atlas-)/, '')), link)
     }
   }

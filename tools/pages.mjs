@@ -1,6 +1,6 @@
 import { routes, navigation } from '../src/lib/routes.ts'
 
-export const pages = navigation.map(key => routes[key].path.slice(1) + 'index.html')
+export const pages = Object.values(routes).map(route => route.path.slice(1) + 'index.html')
 export const aliases = navigation.filter(key => key !== 'index').map(key => key + '.html')
 
 export function redirect(file) {

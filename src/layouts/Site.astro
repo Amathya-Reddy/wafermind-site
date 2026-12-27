@@ -6,7 +6,8 @@ const { page } = Astro.props
 const info = routes[page]
 const styles: Record<Page, string[]> = {
   index: ['lab/lab', 'lab-navigation', 'knowledge/atlas'],
-  lab: ['lab/lab', 'lab/journey', 'lab-navigation', 'lab/path'],
+  lab: ['lab/ihp'],
+  lessons: ['lab/lab', 'lab/journey', 'lab-navigation', 'lab/path'],
   build: ['build/build', 'build/motion'],
   founder: ['style', 'lab-navigation', 'contact'],
   account: ['account', 'inbox', 'lab-navigation'],

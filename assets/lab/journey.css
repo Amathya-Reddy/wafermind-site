@@ -1432,3 +1432,18 @@ html.cinema,
     top: 2vh;
   }
 }
+
+.journey-intro .ihp-link {
+  margin-left: auto;
+  border: 1px solid #38665f;
+  background: #11302f;
+  color: var(--bright);
+  padding: 7px 12px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.journey-intro .ihp-link:hover { background: #194843; }
+@media (max-width: 760px) {
+  .journey-intro .ihp-link { margin-left: 0; }
+  .journey-intro { flex-wrap: wrap; }
+}

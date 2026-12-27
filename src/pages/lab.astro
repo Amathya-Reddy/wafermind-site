@@ -1,12 +1,35 @@
 ---
 import Site from '../layouts/Site.astro'
-import LabNavigation from '../components/lab/LabNavigation.tsx'
 ---
 <Site page="lab">
-  <LabNavigation slot="tools" client:load />
   <main id="main" tabindex="-1">
-    <noscript>Enable JavaScript to run Fab Atlas. You can also browse the <a href="/">semiconductor atlas</a>.</noscript>
+    <div id="lab-start">
+      <h1>IHP half-adder layer lab</h1>
+      <p>Explore 23 levels of the 130 nm layout, from active silicon to the placement boundaries.</p>
+      <p id="loading" role="status">Opening the half-adder…</p>
+      <noscript>Enable JavaScript to inspect the layers and download the GDSII files.</noscript>
+    </div>
   </main>
-  <dialog></dialog>
-  <script>import "../features/lab/main.js"</script>
+  <script>
+    // Preserve direct links from earlier versions of the topic catalogue.
+    if (/^#(?:tour|lab|litho)\//.test(location.hash)) {
+      location.replace('/lessons/' + location.search + location.hash)
+    } else {
+      const main = document.querySelector('main')!
+      const controller = new AbortController()
+      import('../features/lab/ihp/lab.js')
+        .then(({ mountIHP }) => mountIHP(main, controller.signal))
+        .catch(() => {
+          const error = document.createElement('div')
+          error.id = 'lab-start'
+          error.setAttribute('role', 'alert')
+          error.textContent = 'Unable to open the layout. Check your connection and use a current browser with gzip support. '
+          const retry = document.createElement('button')
+          retry.textContent = 'Try again'
+          retry.onclick = () => location.reload()
+          error.append(retry)
+          main.replaceChildren(error)
+        })
+    }
+  </script>
 </Site>

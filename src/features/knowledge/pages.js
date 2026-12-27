@@ -62,10 +62,10 @@ function Resources(d) {
         ${d.path.map((id, i) => `<div><span>${levels[i]}</span><a href="${url(resolve(id))}">${escape(resolve(id).name)} ${icon('ArrowRight', 16)}</a></div>`).join('')}
         <div><span>Book</span><div>${escape(title)}<p>${escape(author)}</p></div></div>
         <div><span>Course</span>${linkOut(href, course)}</div>
-        <div><span>Tutorial</span><a href="/lab/#tour/${d.lab}">Guided Lab lesson ${icon('Play', 15)}</a></div>
+        <div><span>Tutorial</span><a href="/lessons/#tour/${d.lab}">Guided lesson ${icon('Play', 15)}</a></div>
       </div>
       <div class="experiment-note"><h3>Try it in the Lab</h3><p>${escape(d.exercise)}</p>
-      <a href="/lab/#lab/${d.lab}">Open experiment ${icon('ArrowRight', 16)}</a></div>
+      <a href="/lessons/#lab/${d.lab}">Open experiment ${icon('ArrowRight', 16)}</a></div>
     </section>
     <section><h2>Research &amp; publications</h2>
       <div class="resource-list">${researchLinks(d)
@@ -98,7 +98,7 @@ export function DomainPage(d, branch) {
     <section class="intro">
       <div><small>DOMAIN ${d.number} / ${number(domains.length)}</small>
         <h1>${escape(d.name)}</h1><p>${escape(d.intro)}</p>
-        <div class="inline-links"><a href="/lab/#lab/${d.lab}" class="primary">${icon('Play', 16)} Open Lab lesson</a>
+        <div class="inline-links"><a href="/lessons/#lab/${d.lab}" class="primary">${icon('Play', 16)} Open lesson</a>
           <a class="secondary" href="#tree/${d.id}">${icon('ListTree')} View in tree</a></div>
       </div>
       <div class="specimen domain-art"><img alt="" src="${d.image}"></div>
@@ -143,7 +143,7 @@ export function TopicPage(item) {
         <p>${escape(item.summary)}</p>
         <div class="inline-links">${reading(item)}
           <a href="#tree/${item.id}">${icon('ListTree', 16)} View in tree</a>
-          <a href="/lab/#lab/${d.lab}">${icon('Play', 15)} Lab lesson</a>
+          <a href="/lessons/#lab/${d.lab}">${icon('Play', 15)} Lesson</a>
         </div>
       </div><div class="specimen"><img src="${d.image}" alt=""></div>
     </section>

@@ -17,10 +17,10 @@ import{a as e,c as t,f as n,i as r,l as i,n as a,o,p as s,r as c,s as l,t as u,u
         ${t.path.map((t,n)=>`<div><span>${s[n]}</span><a href="${e(d(t))}">${u(d(t).name)} ${a(`ArrowRight`,16)}</a></div>`).join(``)}
         <div><span>Book</span><div>${u(n)}<p>${u(r)}</p></div></div>
         <div><span>Course</span>${c(o,i)}</div>
-        <div><span>Tutorial</span><a href="/lab/#tour/${t.lab}">Guided Lab lesson ${a(`Play`,15)}</a></div>
+        <div><span>Tutorial</span><a href="/lessons/#tour/${t.lab}">Guided lesson ${a(`Play`,15)}</a></div>
       </div>
       <div class="experiment-note"><h3>Try it in the Lab</h3><p>${u(t.exercise)}</p>
-      <a href="/lab/#lab/${t.lab}">Open experiment ${a(`ArrowRight`,16)}</a></div>
+      <a href="/lessons/#lab/${t.lab}">Open experiment ${a(`ArrowRight`,16)}</a></div>
     </section>
     <section><h2>Research &amp; publications</h2>
       <div class="resource-list">${g(t).map(([e,t,n])=>`<div><span>${e}</span>${c(n,t)}</div>`).join(``)}</div>
@@ -32,7 +32,7 @@ import{a as e,c as t,f as n,i as r,l as i,n as a,o,p as s,r as c,s as l,t as u,u
     <section class="intro">
       <div><small>DOMAIN ${n.number} / ${r(t.length)}</small>
         <h1>${u(n.name)}</h1><p>${u(n.intro)}</p>
-        <div class="inline-links"><a href="/lab/#lab/${n.lab}" class="primary">${a(`Play`,16)} Open Lab lesson</a>
+        <div class="inline-links"><a href="/lessons/#lab/${n.lab}" class="primary">${a(`Play`,16)} Open lesson</a>
           <a class="secondary" href="#tree/${n.id}">${a(`ListTree`)} View in tree</a></div>
       </div>
       <div class="specimen domain-art"><img alt="" src="${n.image}"></div>
@@ -50,7 +50,7 @@ import{a as e,c as t,f as n,i as r,l as i,n as a,o,p as s,r as c,s as l,t as u,u
         <p>${u(t.summary)}</p>
         <div class="inline-links">${T(t)}
           <a href="#tree/${t.id}">${a(`ListTree`,16)} View in tree</a>
-          <a href="/lab/#lab/${o.lab}">${a(`Play`,15)} Lab lesson</a>
+          <a href="/lessons/#lab/${o.lab}">${a(`Play`,15)} Lesson</a>
         </div>
       </div><div class="specimen"><img src="${o.image}" alt=""></div>
     </section>

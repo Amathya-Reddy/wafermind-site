@@ -5,12 +5,13 @@ import json
 import os
 import re
 import threading
+import time
+import urllib.request
 
 from contract import PDK, IMAGE, PLAN, clean, job_key, stage_keys
 
 PYTHON='/nix/store/c71pi327p8z322294z4kv2bj3pcrdaj2-python3-3.14.10-env/bin/python3'
-# Use a pinned Azure Linux runtime for RTL. Each execution is still
-# a separate manual Azure job, including the normal UID and network sandbox.
+# The same pinned image works as a private service or a single-use job.
 RTL_IMAGE='mcr.microsoft.com/azurelinux/base/python@sha256:8c6133f05d3247d5a6ae893737dc5a442c56c8315d5e6bdc2a05882696ef7545'
 BOOT="""import base64,hashlib,io,json,os,sys,urllib.request,zipfile
 url=os.environ.pop('JOB_SOURCE')
@@ -120,12 +121,56 @@ def spec(store,run,release):
             raise ValueError('Invalid RTL release digest.')
         image,python=RTL_IMAGE,'/usr/bin/python3'
         req['rtlTools']=dict(url=store.sign('releases/rtl-'+digest+'.tar.gz','r',1200),sha256=digest)
+        if os.getenv('RTL_HOST'):
+            req.update(claim=store.sign(base+'claim','cw',1200),stop=store.sign(base+'stop','r',1500))
     if run.get('cache') and run.get('cacheHash'):
         req.update(resume=store.sign('runs/'+run['cache']+'/bundle.zip','r',1200),
                    resumeHash=run['cacheHash'],resumeId=run['cache'])
     data=json.dumps(req,separators=(',',':')).encode()
     store.put(base+'request.json',data)
+    if 'claim' in req:
+        return dict(rtl=dict(id=run['id'],url=store.sign(base+'request.json','r',180),
+                             sha=hashlib.sha256(data).hexdigest()))
     env=[dict(name='JOB_SOURCE',value=store.sign(base+'request.json','r',1200)),
          dict(name='SOURCE_HASH',value=hashlib.sha256(data).hexdigest())]
     return dict(containers=[dict(name='eda',image=image,command=[python],args=['-B','-u','-c',BOOT],
                                  env=env,resources={'cpu':2,'memory':'4Gi'})])
+
+
+def internal_request(ticket):
+    host=os.environ['RTL_HOST']
+    if not re.fullmatch(r'wafermind-rtl\.internal\.[a-z0-9-]+\.[a-z0-9-]+\.azurecontainerapps\.io',host):
+        raise ValueError('Invalid internal worker host')
+    request=urllib.request.Request('https://'+host+'/run',json.dumps(ticket).encode(),
+                                   {'Content-Type':'application/json'})
+    with urllib.request.urlopen(request,timeout=235) as response:
+        return response.read(32)
+
+
+def deliver(ticket,change,ledger,inspect):
+    """Send once. On a lost acknowledgement keep following the stored state."""
+    uid=ticket['id']
+    try:
+        result=internal_request(ticket)
+    except (OSError,ValueError):
+        # No second launch. The worker may have accepted the first request.
+        return
+    if result==b'duplicate':return
+    current=ledger()[uid]
+    if inspect(current)['status'] in ('completed','failed','cancelled'):return
+    cancelled=current['status']=='stopping' and result in (b'cancelled',b'finished')
+    change(uid,status='cancelled' if cancelled else 'failed',ended=time.time(),
+           error='Run cancelled.' if cancelled else 'The simulation worker ended without a result. Retry the run.')
+
+
+def follow_direct(db,j,age,change):
+    uid=j['id']
+    base='runs/'+uid+'/'
+    if j['status']=='stopping' and not j.get('stopSent'):
+        db.put(base+'stop',b'1')
+        change(uid,stopSent=True)
+    if age>900 or (age>80 and not db.get(base+'state.json',{})[0]):
+        db.put(base+'stop',b'1')
+        cancelled=j['status']=='stopping'
+        change(uid,status='cancelled' if cancelled else 'failed',ended=time.time(),
+               error='Run cancelled.' if cancelled else 'Simulation worker timed out. Retry the run.')

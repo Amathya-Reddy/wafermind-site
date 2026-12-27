@@ -101,7 +101,7 @@ The IHP worker and service adapter are in `tools/azure`. The private API and inf
 
 ### Standalone RTL simulations
 
-For a target of `validate` or `simulate`, the API dispatches directly to an internal Azure Container App running Icarus and Yosys from the pinned LibreLane build. This avoids creating a new Azure job for each simulation. Synthesis and later targets always use the complete LibreLane image. The same worker handles source checks, the isolated subprocess, cancellation, stage checkpoints and waveform packaging. Opening the editor only wakes the API.
+For a target of `validate` or `simulate`, the API dispatches directly to an internal Azure Container App running Icarus and Yosys from the pinned LibreLane build. This avoids creating a new Azure job for each simulation. Synthesis and later targets always use the complete LibreLane image. The same worker handles source checks, the isolated subprocess, cancellation, stage checkpoints and waveform packaging. Opening Build wakes the API and the internal service without submitting a design. The API coalesces these editor requests for two minutes, with no periodic keepalive.
 
 To prepare a release, run `python3 -B /opt/wm/pack_rtl.py` in the exact image in `contract.IMAGE` with the Azure tools directory mounted at `/opt/wm`. Keep the generated `/tmp/rtl.tar.gz` private. Verify the printed SHA-256, upload the archive to `releases/rtl-<sha256>.tar.gz` in the corresponding private storage account, and set `RTL_TOOLS_SHA256` on the API revision. The worker receives a short-lived read link for that single object. The controller checks the digest before unpacking.
 

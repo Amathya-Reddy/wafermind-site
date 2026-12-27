@@ -43,6 +43,12 @@ def pack(path,files):
 
 def connect_rtl(text):
     """Keep the original admission, cancellation, state and archive checks."""
+    if '# wm-rtl-wake-v1' not in text:
+        health="        if path.path=='/health': return self.send("
+        if text.count(health)!=1:raise ValueError('Review the health endpoint before updating.')
+        text=text.replace(health,"        if path.path=='/health':  # wm-rtl-wake-v1\n"
+                                 "            _ihp.warm_editor(self.headers.get('Origin'))\n"
+                                 "            return self.send(")
     if '# wm-direct-rtl-v1' in text:return text
     start="            res=arm('/start',spec)"
     poll="        if j.get('execution'):\n            if j['status']=='stopping'"

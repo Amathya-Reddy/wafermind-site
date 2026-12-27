@@ -88,6 +88,11 @@ def purge():
     # The existing worker changes session before dropping to UID 10001.
     # Never let a cancelled simulator or its files reach a subsequent run.
     for _ in range(20):
+        # As PID 1 we adopt grandchildren if the controller is cancelled.
+        # Reap them before scanning, since SIGKILL cannot remove a zombie.
+        try:
+            while os.waitpid(-1,os.WNOHANG)[0]:pass
+        except ChildProcessError:pass
         live=False
         for entry in Path('/proc').glob('[0-9]*'):
             try:
@@ -128,6 +133,7 @@ def execute(msg):
     if cancelled(stop):return 'cancelled'
     prepare(req)
     purge()
+    if cancelled(stop):return 'cancelled'
     child=None
     try:
         # Use a root-owned temporary input file without a directory entry.

@@ -74,6 +74,32 @@ class Direct(unittest.TestCase):
             service.deliver(ticket,change,lambda:{self.uid:job},lambda j:j)
         self.assertEqual(change.call_args.kwargs['status'],'cancelled')
 
+    def test_lost_stop_response_waits_for_single_worker_cleanup(self):
+        job=dict(id=self.uid,status='stopping',stopSent=True)
+        change=Mock()
+        with patch.object(service,'ready',side_effect=[False,True]):
+            service.follow_direct(self.store,job,10,change)
+            change.assert_not_called()
+            service.follow_direct(self.store,job,16,change)
+        self.assertEqual(change.call_args.kwargs['status'],'cancelled')
+
+    def test_only_editor_health_coalesces_a_wake(self):
+        with patch.object(service,'_wake_after',0),patch('threading.Thread') as spawn:
+            for origin in (None,'https://other.invalid','http://localhost:8765'):
+                service.warm_editor(origin)
+            spawn.assert_not_called()
+            service.warm_editor('https://wafermind.site')
+            service.warm_editor('https://www.wafermind.site')
+            spawn.assert_called_once_with(target=service.ready,args=(60,),daemon=True)
+            spawn.return_value.start.assert_called_once()
+
+    def test_worker_reaps_orphans_on_cancel(self):
+        with patch('os.waitpid',side_effect=[(123,9),ChildProcessError()]) as reap, \
+             patch.object(Path,'glob',return_value=[]),patch.object(Path,'iterdir',return_value=[]), \
+             patch.object(Path,'is_dir',return_value=False),patch.object(Path,'unlink'):
+            rtl_server.purge()
+        self.assertEqual(reap.call_count,2)
+
     def test_only_the_exact_storage_object_is_allowed(self):
         path='runs/'+self.uid+'/request.json'
         url='https://localtest.blob.core.windows.net/'+path+'?test'

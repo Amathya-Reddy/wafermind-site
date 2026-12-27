@@ -137,11 +137,37 @@ def spec(store,run,release):
                                  env=env,resources={'cpu':2,'memory':'4Gi'})])
 
 
-def internal_request(ticket):
+def worker_url():
     host=os.environ['RTL_HOST']
     if not re.fullmatch(r'wafermind-rtl\.internal\.[a-z0-9-]+\.[a-z0-9-]+\.azurecontainerapps\.io',host):
         raise ValueError('Invalid internal worker host')
-    request=urllib.request.Request('https://'+host+'/run',json.dumps(ticket).encode(),
+    return 'https://'+host
+
+
+def ready(timeout=4):
+    try:
+        with urllib.request.urlopen(worker_url()+'/health',timeout=timeout) as r:
+            return r.status==204
+    except (KeyError,OSError,ValueError):return False
+
+
+_wake_lock=threading.Lock()
+_wake_after=0
+
+
+def warm_editor(origin):
+    """Only the editor's cross-origin health request wakes the private worker."""
+    global _wake_after
+    if not os.getenv('RTL_HOST') or origin not in ('https://wafermind.site','https://www.wafermind.site'):
+        return
+    with _wake_lock:
+        if time.monotonic()<_wake_after:return
+        _wake_after=time.monotonic()+120
+    threading.Thread(target=ready,args=(60,),daemon=True).start()
+
+
+def internal_request(ticket):
+    request=urllib.request.Request(worker_url()+'/run',json.dumps(ticket).encode(),
                                    {'Content-Type':'application/json'})
     with urllib.request.urlopen(request,timeout=235) as response:
         return response.read(32)
@@ -166,9 +192,15 @@ def deliver(ticket,change,ledger,inspect):
 def follow_direct(db,j,age,change):
     uid=j['id']
     base='runs/'+uid+'/'
-    if j['status']=='stopping' and not j.get('stopSent'):
-        db.put(base+'stop',b'1')
-        change(uid,stopSent=True)
+    if j['status']=='stopping':
+        if not j.get('stopSent'):
+            db.put(base+'stop',b'1')
+            change(uid,stopSent=True)
+        elif ready():
+            # The single, synchronous worker only serves health after cleanup.
+            # A delayed delivery will see the durable stop marker before launch.
+            change(uid,status='cancelled',ended=time.time(),error='Run cancelled.')
+            return
     if age>900 or (age>80 and not db.get(base+'state.json',{})[0]):
         db.put(base+'stop',b'1')
         cancelled=j['status']=='stopping'

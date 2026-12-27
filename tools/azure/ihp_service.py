@@ -6,6 +6,7 @@ import os
 import re
 import threading
 import time
+import urllib.error
 import urllib.request
 
 from contract import PDK, IMAGE, PLAN, clean, job_key, stage_keys
@@ -139,6 +140,7 @@ def spec(store,run,release):
 
 def worker_url():
     host=os.environ['RTL_HOST']
+    if host=='sidecar':return 'http://127.0.0.1:8091'
     if not re.fullmatch(r'wafermind-rtl\.internal\.[a-z0-9-]+\.[a-z0-9-]+\.azurecontainerapps\.io',host):
         raise ValueError('Invalid internal worker host')
     return 'https://'+host
@@ -158,7 +160,7 @@ _wake_after=0
 def warm_editor(origin):
     """Only the editor's cross-origin health request wakes the private worker."""
     global _wake_after
-    if not os.getenv('RTL_HOST') or origin not in ('https://wafermind.site','https://www.wafermind.site'):
+    if os.getenv('RTL_HOST') in (None,'','sidecar') or origin not in ('https://wafermind.site','https://www.wafermind.site'):
         return
     with _wake_lock:
         if time.monotonic()<_wake_after:return
@@ -169,7 +171,19 @@ def warm_editor(origin):
 def internal_request(ticket):
     request=urllib.request.Request(worker_url()+'/run',json.dumps(ticket).encode(),
                                    {'Content-Type':'application/json'})
-    with urllib.request.urlopen(request,timeout=235) as response:
+    # Azure can start the API before the sidecar has opened its socket.
+    # Only a refused connection proves that no request was delivered.
+    local=os.getenv('RTL_HOST')=='sidecar'
+    deadline=time.monotonic()+8
+    while True:
+        try:
+            response=urllib.request.urlopen(request,timeout=235)
+            break
+        except urllib.error.URLError as exc:
+            if not local or not isinstance(exc.reason,ConnectionRefusedError):raise
+            if time.monotonic()>=deadline:return b'failed'
+            time.sleep(.1)
+    with response:
         return response.read(32)
 
 

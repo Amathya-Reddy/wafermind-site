@@ -183,5 +183,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
+def listen_address():
+    if os.getenv('LOCAL_RTL')=='1':return ('127.0.0.1',8091)
+    return ('0.0.0.0',8080)
+
+
 if __name__=='__main__':
-    http.server.HTTPServer(('0.0.0.0',8080),Handler).serve_forever()
+    http.server.HTTPServer(listen_address(),Handler).serve_forever()

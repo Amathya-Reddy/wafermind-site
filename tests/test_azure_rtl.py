@@ -43,6 +43,34 @@ class Direct(unittest.TestCase):
                 self.assertNotIn('claim',payload)
                 self.assertEqual(spec['containers'][0]['image'],service.IMAGE)
 
+    def test_sidecar_is_loopback_only_and_retries_refused_connections(self):
+        from urllib.error import URLError
+        ticket=self.spec('simulate')['rtl']
+        with patch.dict(os.environ,RTL_HOST='sidecar',LOCAL_RTL='1'), \
+             patch('urllib.request.urlopen',side_effect=[URLError(ConnectionRefusedError()),BytesIO(b'finished')]) as send, \
+             patch('time.sleep') as pause,patch('threading.Thread') as wake:
+            self.assertEqual(rtl_server.listen_address(),('127.0.0.1',8091))
+            self.assertEqual(service.internal_request(ticket),b'finished')
+            self.assertEqual(send.call_count,2)
+            self.assertEqual(send.call_args.args[0].full_url,'http://127.0.0.1:8091/run')
+            pause.assert_called_once_with(.1)
+            service.warm_editor('https://wafermind.site')
+            wake.assert_not_called()
+        for host in ('127.0.0.1:8091','sidecar.invalid','localhost','sidecar/'):
+            with patch.dict(os.environ,RTL_HOST=host),self.assertRaises(ValueError):
+                service.worker_url()
+
+    def test_sidecar_no_retry_after_ambiguous_response_or_deadline(self):
+        from urllib.error import URLError
+        with patch.dict(os.environ,RTL_HOST='sidecar'), \
+             patch('urllib.request.urlopen',side_effect=URLError(ConnectionResetError())) as send:
+            with self.assertRaises(URLError):service.internal_request({})
+            send.assert_called_once()
+        with patch.dict(os.environ,RTL_HOST='sidecar'),patch('time.monotonic',side_effect=[0,9]), \
+             patch('urllib.request.urlopen',side_effect=URLError(ConnectionRefusedError())) as send:
+            self.assertEqual(service.internal_request({}),b'failed')
+            send.assert_called_once()
+
     def test_closed_endpoint(self):
         ticket=self.spec('simulate')['rtl']
         with patch('urllib.request.urlopen',return_value=BytesIO(b'finished')) as send:

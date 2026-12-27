@@ -1,6 +1,7 @@
 """Offline control and real Icarus tests. No customer projects or cloud jobs."""
 from contextlib import chdir
 import io
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -20,6 +21,52 @@ from asic_designs import designs
 def io_map(**widths):
     ports={k:dict(bits=list(range(abs(v))),direction='input' if v>0 else 'output') for k,v in widths.items()}
     return pins.interface(dict(ports=ports,cells={}))
+
+
+class Dispatch(unittest.TestCase):
+    def spec(self,target,digest):
+        with patch.dict(os.environ,IHP_WORKER='fixture',RTL_TOOLS_SHA256=digest):
+            project=clean(dict(runtime.fixture(),target=target))
+            version=ihp_service.worker_version()
+            job=dict(id='one',target=target,key=job_key(project,version))
+            class Store:
+                def get(self,path):return project,None
+                def sign(self,path,mode,expiry):return mode+':'+path
+                def put(self,path,payload):self.payload=payload
+            store=Store()
+            c=ihp_service.spec(store,job,'test')['containers'][0]
+            self.assertEqual(c['resources'],dict(cpu=2,memory='4Gi'))
+            self.assertEqual({v['name']:v['value'] for v in c['env']},
+                dict(JOB_SOURCE='r:runs/one/request.json',SOURCE_HASH=hashlib.sha256(store.payload).hexdigest()))
+            return c,json.loads(store.payload)
+
+    def test_lightweight_worker_only_for_standalone_rtl(self):
+        sha='e'*64
+        for stage in ihp_service.PLAN:
+            c,req=self.spec(stage,sha)
+            if stage in ('validate','simulate'):
+                self.assertEqual(c['image'],ihp_service.RTL_IMAGE)
+                self.assertEqual(req['rtlTools'],dict(url='r:releases/rtl-'+sha+'.tar.gz',sha256=sha))
+            else:
+                self.assertEqual(c['image'],ihp_service.IMAGE)
+                self.assertEqual(c['command'],[ihp_service.PYTHON])
+                self.assertNotIn('rtlTools',req)
+
+    def test_release_disabled_or_invalid(self):
+        c,req=self.spec('simulate','')
+        self.assertEqual(c['image'],ihp_service.IMAGE)
+        self.assertNotIn('rtlTools',req)
+        with self.assertRaises(ValueError):self.spec('simulate','bad/path')
+
+    def test_bad_release_never_extracted(self):
+        c,req=self.spec('simulate','e'*64)
+        data=json.dumps(req).encode()
+        with patch.dict(os.environ,JOB_SOURCE='input',SOURCE_HASH=hashlib.sha256(data).hexdigest()), \
+                patch('urllib.request.urlopen',side_effect=[io.BytesIO(data),io.BytesIO(b'bad')]), \
+                patch('tarfile.open') as extract:
+            with self.assertRaisesRegex(RuntimeError,'integrity'):
+                exec(c['args'][-1],{})
+            extract.assert_not_called()
 
 
 class Verification(unittest.TestCase):

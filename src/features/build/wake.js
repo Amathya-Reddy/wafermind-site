@@ -1,5 +1,5 @@
 // A single unauthenticated health request can overlap scale-from-zero with editing.
-// No draft, token, worker start, heartbeat loop or automatic job retry.
+// No draft, token, job submission, heartbeat loop or automatic job retry.
 export function createWake(request, endpoint, now=Date.now) {
   let next=-Infinity, flight
   return function wake(){

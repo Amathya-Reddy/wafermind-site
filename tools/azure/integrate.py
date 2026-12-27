@@ -41,6 +41,31 @@ def pack(path,files):
     print(path,Path(path).stat().st_size,'bytes')
 
 
+def connect_rtl(text):
+    """Keep the original admission, cancellation, state and archive checks."""
+    if '# wm-rtl-wake-v1' not in text:
+        health="        if path.path=='/health': return self.send("
+        if text.count(health)!=1:raise ValueError('Review the health endpoint before updating.')
+        text=text.replace(health,"        if path.path=='/health':  # wm-rtl-wake-v1\n"
+                                 "            _ihp.warm_editor(self.headers.get('Origin'))\n"
+                                 "            return self.send(")
+    if '# wm-direct-rtl-v1' in text:return text
+    start="            res=arm('/start',spec)"
+    poll="        if j.get('execution'):\n            if j['status']=='stopping'"
+    if text.count(start)!=1 or text.count(poll)!=1 or 'import ihp_service as _ihp' not in text:
+        raise ValueError('Review RTL dispatch compatibility.')
+    branch="""            if 'rtl' in spec:  # wm-direct-rtl-v1
+                change(run['id'],execution='rtl-'+run['id'],status='running')
+                threading.Thread(target=_ihp.deliver,args=(spec['rtl'],change,ledger,inspect_run),daemon=True).start()
+                return
+"""
+    observe="""        if j.get('execution')=='rtl-'+j['id']:
+            _ihp.follow_direct(db,j,age,change)
+            continue
+"""
+    return text.replace(start,branch+start).replace(poll,observe+poll)
+
+
 def scheduler(text):
     """Upgrade only the known scheduler. Never guess about changed authorization code."""
     edits=[] if '# wm-stage-cache-v1' in text else [
@@ -92,7 +117,7 @@ def scheduler(text):
         if text.count(old)!=1:
             raise ValueError('Review scheduler compatibility at '+old)
         text=text.replace(old,new.replace('\\n','\n'))
-    return text
+    return connect_rtl(text)
 
 
 def source_validation(text):

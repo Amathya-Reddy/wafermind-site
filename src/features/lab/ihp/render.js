@@ -7,7 +7,7 @@ function vertices(a) {
   const [x, y, u, v] = a
   return [x, y, x, v, u, v, u, y]
 }
-function shapes(layer) {
+export function shapes(layer) {
   if (!cache.has(layer))
     cache.set(
       layer,
@@ -52,12 +52,12 @@ export function spans(layer, cutY) {
   }
   return result
 }
-function intersect(first, second) {
+export function intersect(first, second) {
   return first.flatMap(([a, b]) =>
     second.map(([c, d]) => [Math.max(a, c), Math.min(b, d)]).filter(([l, r]) => l < r),
   )
 }
-function minus(first, second) {
+export function minus(first, second) {
   let output = first
   for (const [a, b] of second)
     output = output
@@ -79,14 +79,14 @@ function clip(ctx, w, h) {
   ctx.clip()
 }
 const baseColor = '#081421'
-function backdrop(ctx, w, h) {
+export function backdrop(ctx, w, h) {
   ctx.fillStyle = baseColor
   ctx.fillRect(0, 0, w, h)
   ctx.fillStyle = '#1a2d3e'
   for (let y = 12; y < h; y += 24) for (let x = 12; x < w; x += 24) ctx.fillRect(x, y, 1.3, 1.3)
 }
 const format = (n) => String(Number(n.toFixed(3)))
-function planLayer(ctx, layer, k, cx, cy, w, h, style, opacity, explode) {
+export function planLayer(ctx, layer, k, cx, cy, w, h, style, opacity, explode) {
   const { kind, color } = layer,
     txt = kind === 'Text',
     edge = kind === 'Boundary'
@@ -101,8 +101,8 @@ function planLayer(ctx, layer, k, cx, cy, w, h, style, opacity, explode) {
     top = 2 * cy - bottom
   const a = explode ? Math.cos(explode.angle) : 1,
     b = explode ? Math.sin(explode.angle) : 0
-  const scale = explode ? 0.48 : 1
-  const ox = w / 2,
+  const scale = explode ? (explode.tilt ?? 0.48) : 1
+  const ox = w / 2 + (explode?.panX || 0),
     oy = h / 2 - (explode?.rise || 0)
   const X = (x, y) => ox + ((x - cx) * a - (y - cy) * b) * k
   const Y = (x, y) => oy - ((y - cy) * a + (x - cx) * b) * k * scale
@@ -246,7 +246,7 @@ export function plan(ctx, w, h, all, index, step, options = {}) {
 }
 // y section is through the displayed horizontal guide. Thin device regions
 // are exaggerated. BEOL thicknesses follow IHP process spec rev 0.2 §3.6.
-const height = [
+export const height = [
   [-400, 0],
   [-750, 0],
   [0, 160],

@@ -10,8 +10,8 @@ const all = levels(data)
 // Only UI interactions and local downloads. No accounts or job submissions.
 export async function checkLayerLab(page, width, exhaustive = width === 1366) {
   const touch = await page.evaluate(() => navigator.maxTouchPoints > 0)
-  const el = id => page.locator('#' + id)
-  const press = async id => touch ? el(id).tap() : el(id).click()
+  const el = (id) => page.locator('#' + id)
+  const press = async (id) => (touch ? el(id).tap() : el(id).click())
   async function jump(index) {
     if (await el('choose').isVisible()) await el('choose').selectOption(String(index))
     else await page.locator('[data-i="' + index + '"]').click()
@@ -28,6 +28,43 @@ export async function checkLayerLab(page, width, exhaustive = width === 1366) {
   assert.equal(await el('choose').locator('option').count(), all.length)
   assert.equal(await el('choose').isVisible(), width <= 1150)
   assert.equal(await el('head').textContent(), all[0].title)
+  assert.equal(await el('list').locator('.won').count(), 22)
+  if (width <= 1150) {
+    await press('fold')
+    assert.equal(await el('fold').getAttribute('aria-expanded'), 'true')
+  }
+  await page.locator('[data-i="5"]').click()
+  assert.equal(await el('head').textContent(), all[5].title)
+  await press('compare')
+  assert.match(await el('what').textContent(), /Before Metal1/)
+  await press('after')
+  assert.match(await el('what').textContent(), /Completed Metal1/)
+  await press('repeat')
+  await press('openDetail')
+  assert.equal(await el('visible').textContent(), '6 / 23 visible')
+  await page.getByText(/^[1-9][0-9][.][0-9][0-9]×$/).waitFor()
+  assert.ok(parseFloat(await el('coord').textContent()) > 4)
+  await press('previous')
+  assert.equal(await el('visible').textContent(), '5 / 23 visible')
+  await press('added')
+  await press('expand')
+  await press('expand')
+  assert.equal(await el('visible').textContent(), '23 / 23 visible')
+  await press('none')
+  assert.equal(await el('visible').textContent(), '0 / 23 visible')
+  await page.getByLabel('Show Metal3.drawing', { exact: true }).check()
+  assert.equal(await el('visible').textContent(), '1 / 23 visible')
+  await page.locator('[data-solo="17"]').click()
+  assert.equal(await el('fileKey').textContent(), '18 · Metal3.text · 30/25')
+  await download('currentFile', all[17].file, Buffer.from(all[17].gds, 'base64'))
+  await press('through')
+  await press('plan')
+  assert.match(await el('probe').textContent(), /µm/)
+  await press('stack')
+  assert.ok(await el('split').isVisible())
+  await press('expand')
+  assert.equal(await el('head').textContent(), all[17].title)
+  await jump(0)
   await press('run')
   assert.equal(await page.locator('#info .log').count(), 11)
   await download('rtl', 'half_adder.v', Buffer.from(data.rtl))
@@ -39,12 +76,12 @@ export async function checkLayerLab(page, width, exhaustive = width === 1366) {
   await press('close')
   await download('original', 'half_adder.gds', Buffer.from(data.source, 'base64'))
   await jump(12)
-  for (const view of ['stack','full','context','single']) {
+  for (const view of ['stack', 'full', 'context', 'single']) {
     await press(view)
     assert.equal(await el(view).getAttribute('aria-pressed'), 'true')
   }
   await press('in')
-  await page.getByText('1.60×', {exact:true}).waitFor()
+  await page.getByText('1.60×', { exact: true }).waitFor()
   await press('out')
   await press('fit')
   await press('step3')
@@ -67,16 +104,21 @@ export async function checkLayerLab(page, width, exhaustive = width === 1366) {
     if (!exhaustive) await jump(layer.i)
     assert.equal(await el('head').textContent(), layer.title)
     assert.equal(await el('slice').isVisible(), layer.kind === 'Devices' || layer.kind === 'Interconnect')
-    await download('save', layer.file, Buffer.from(layer.gds,'base64'))
-    for (const [task,copy] of layer.steps) {
+    await download('save', layer.file, Buffer.from(layer.gds, 'base64'))
+    for (const [task, copy] of layer.steps) {
       assert.equal(await el('task').textContent(), task)
       assert.equal(await el('desc').textContent(), copy)
-      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth+1), task+' overflow at '+width)
+      assert.ok(
+        await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+        task + ' overflow at ' + width,
+      )
       await press('next')
     }
   }
   if (exhaustive) {
     assert.equal(await el('progress').textContent(), '23 / 23 done')
+    assert.equal(await el('list').locator('.stone.done').count(), 23)
+    assert.equal(await el('list').locator('.lit').count(), 22)
     assert.match(await el('result').textContent(), /All 23 levels complete/)
     await page.reload()
     await el('result').waitFor()
@@ -84,5 +126,9 @@ export async function checkLayerLab(page, width, exhaustive = width === 1366) {
     await press('next')
     assert.equal(await el('head').textContent(), all[0].title)
   }
-  console.log('IHP layer lab passed at', width, exhaustive ? '• 92 steps, 23 layer downloads' : '• representative layers')
+  console.log(
+    'IHP layer lab passed at',
+    width,
+    exhaustive ? '• 92 steps, 23 layer downloads' : '• representative layers',
+  )
 }

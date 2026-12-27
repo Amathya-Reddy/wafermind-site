@@ -92,6 +92,11 @@ document.addEventListener('lab:help', () =>
         ],
         [
           Route,
+          'Read an IHP layout',
+          'IHP layer lab follows a separate SG13CMOS5L build of the same half-adder. Each level isolates one layer and purpose in the exported file. Use Next step or Play to follow the sequence and download the corresponding GDSII.',
+        ],
+        [
+          Route,
           'Follow the half-adder',
           'Toggle A and B to predict SUM and CARRY. This logic preview stays available even on blank wafers. Use the six sector links and 27 marks to jump between steps. Your inputs and last step are remembered on this device.',
         ],
@@ -199,7 +204,17 @@ function navigate({ resumeAt } = {}) {
   document.body.className = ''
   window.scrollTo(0, 0)
   if (!['lab', 'tour', 'litho'].includes(page) || step < 0) leaveMovie()
-  if (page === 'flow') {
+  if (page === 'ihp') {
+    drawHeader('map')
+    document.title = 'IHP layer lab · Wafermind'
+    const { signal } = abort
+    main.textContent = 'Opening the IHP half-adder…'
+    import('./ihp/lab.js').then(({ mountIHP }) => {
+      if (!signal.aborted) return mountIHP(main, signal)
+    }).catch(() => {
+      if (!signal.aborted) main.innerHTML = 'Could not load the IHP layout. <a href="#map">Back to Fab Atlas</a>'
+    })
+  } else if (page === 'flow') {
     drawHeader('flow')
     mountAtlas(main, abort.signal, { view: 'flow', duration })
   } else if (page === 'books') {

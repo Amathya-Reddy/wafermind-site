@@ -3,16 +3,29 @@ from datetime import datetime
 import hashlib
 import json
 import os
+import re
 import threading
 
 from contract import PDK, IMAGE, PLAN, clean, job_key, stage_keys
 
 PYTHON='/nix/store/c71pi327p8z322294z4kv2bj3pcrdaj2-python3-3.14.10-env/bin/python3'
+# Use a pinned Azure Linux runtime for RTL. Each execution is still
+# a separate manual Azure job, including the normal UID and network sandbox.
+RTL_IMAGE='mcr.microsoft.com/azurelinux/base/python@sha256:8c6133f05d3247d5a6ae893737dc5a442c56c8315d5e6bdc2a05882696ef7545'
 BOOT="""import base64,hashlib,io,json,os,sys,urllib.request,zipfile
 url=os.environ.pop('JOB_SOURCE')
 with urllib.request.urlopen(url,timeout=45) as f:raw=f.read()
 if hashlib.sha256(raw).hexdigest()!=os.environ.pop('SOURCE_HASH'):raise RuntimeError('Job integrity failure')
 req=json.loads(raw)
+if 'rtlTools' in req:
+    import tarfile
+    tools=req.pop('rtlTools')
+    if req['project']['target'] not in ('validate','simulate'):raise ValueError('Invalid RTL target')
+    with urllib.request.urlopen(tools['url'],timeout=25) as f:data=f.read(96*1024**2+1)
+    if hashlib.sha256(data).hexdigest()!=tools['sha256']:raise RuntimeError('RTL release integrity failure')
+    with tarfile.open(fileobj=io.BytesIO(data),mode='r:gz') as t:t.extractall('/nix/store',filter='data')
+    del data,tools
+    os.environ['PATH']='/nix/store/7rgq5ypf8s7lv7x7y0j4v6v341wvzx4b-iverilog-13.0/bin:/nix/store/sb5jl6i95l4g1wzv91ykhyyqmj7604gy-yosys-0.71/bin:'+os.environ['PATH']
 with zipfile.ZipFile(io.BytesIO(base64.b64decode(req.pop('kit')))) as z:z.extractall('/opt/wm')
 sys.path.insert(0,'/opt/wm')
 import worker
@@ -100,6 +113,13 @@ def spec(store,run,release):
     links={name:store.sign(base+name,'cw',1500) for name in ['state.json','bundle.zip']}
     req=dict(project=project,version=release,id=run['id'],key=run['key'],engine=engine,
              kit=os.environ['IHP_WORKER'],links=links)
+    image,python=IMAGE,PYTHON
+    digest=os.environ.get('RTL_TOOLS_SHA256','')
+    if project['target'] in ('validate','simulate') and digest:
+        if not re.fullmatch('[0-9a-f]{64}',digest):
+            raise ValueError('Invalid RTL release digest.')
+        image,python=RTL_IMAGE,'/usr/bin/python3'
+        req['rtlTools']=dict(url=store.sign('releases/rtl-'+digest+'.tar.gz','r',1200),sha256=digest)
     if run.get('cache') and run.get('cacheHash'):
         req.update(resume=store.sign('runs/'+run['cache']+'/bundle.zip','r',1200),
                    resumeHash=run['cacheHash'],resumeId=run['cache'])
@@ -107,5 +127,5 @@ def spec(store,run,release):
     store.put(base+'request.json',data)
     env=[dict(name='JOB_SOURCE',value=store.sign(base+'request.json','r',1200)),
          dict(name='SOURCE_HASH',value=hashlib.sha256(data).hexdigest())]
-    return dict(containers=[dict(name='eda',image=IMAGE,command=[PYTHON],args=['-B','-u','-c',BOOT],
+    return dict(containers=[dict(name='eda',image=image,command=[python],args=['-B','-u','-c',BOOT],
                                  env=env,resources={'cpu':2,'memory':'4Gi'})])

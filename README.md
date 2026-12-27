@@ -99,6 +99,14 @@ The browser suite requires Icarus Verilog. It runs the worker’s simulation and
 
 The IHP worker and service adapter are in `tools/azure`. The private API and infrastructure are maintained separately. Avoid submitting real designs during testing. Do not log credentials, private sources, messages or signed links.
 
+### Standalone RTL simulations
+
+For a target of `validate` or `simulate`, the service can run a short-lived Azure Linux job with Icarus and Yosys from the pinned LibreLane build. Synthesis and later targets always use the complete LibreLane image. The same worker handles source checks, the isolated subprocess, cancellation, stage checkpoints and waveform packaging. Opening the editor only wakes the API.
+
+To prepare a release, run `python3 -B /opt/wm/pack_rtl.py` in the exact image in `contract.IMAGE` with the Azure tools directory mounted at `/opt/wm`. Keep the generated `/tmp/rtl.tar.gz` private. Verify the printed SHA-256, upload the archive to `releases/rtl-<sha256>.tar.gz` in the corresponding private storage account, and set `RTL_TOOLS_SHA256` on the API revision. The job receives a short-lived read link for that single object. The controller checks the digest before unpacking. Removing the setting returns new jobs to the full image.
+
+Whenever the image changes, update the Nix paths in the packager and adapter together. Run `python3 -B -m unittest discover -s tests -p 'test_azure*.py'` with Icarus on PATH. In staging, verify a supplied bench, generated vectors, a failing assertion and the VCD before promotion. Measure fresh project IDs from submission to the first validation timestamp and to completed artifacts separately. Queue time, image downloads and testbench runtime can vary.
+
 ## Make a change
 
 1. Use a branch and the commit convention in `AGENTS.md`. Reproduce the behavior with a small fixture first.

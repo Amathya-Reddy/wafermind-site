@@ -1,3 +1,6 @@
+import { road, ledger } from './road.js'
+import { createScene, feature } from './model.js'
+import { drawViewer, selection, frame, inspect } from './viewer.js'
 import { packed } from './data.js'
 import { levels } from './levels.js'
 import { plan, section } from './render.js'
@@ -53,7 +56,13 @@ const build = [
     'Name the export half_adder and include LEF. Run Complete Flow reused validation, simulation and synthesis. KLayout reopened the 43,456-byte stream. The measured job took 29.71 s excluding startup and earlier stages.',
   ],
 ]
-const viewNames = { single: 'Isolate', context: 'Overlay', full: 'All drawings', stack: '3D stack' }
+const viewNames = {
+  build: '3D build',
+  single: 'Isolate',
+  context: 'Overlay',
+  full: 'All drawings',
+  stack: '3D stack',
+}
 function saveFile(name, content, type = 'application/octet-stream') {
   const url = URL.createObjectURL(new Blob([content], { type }))
   const link = document.createElement('a')
@@ -88,50 +97,68 @@ export async function mountIHP(main, signal) {
   let play = false,
     timer = 0,
     raf = 0,
-    view = step ? 'context' : 'single',
+    view = 'build',
     dx = 0,
     dy = 0,
     zoom = 1,
-    angle = -0.48
+    angle = 0.54
   const views = Object.keys(viewNames)
   root.innerHTML = `
   <style>${style}</style>
   <div class="wrap" id="wrap">
     <div class="title">
-      <div><div class="eyebrow">IHP SG13CMOS5L   ·   130 nm</div>
-        <h1>Half-adder layer lab</h1>
+      <div>
+        <div class="eyebrow">IHP SG13CMOS5L  &nbsp; / &nbsp; 130 nm</div>
+        <h1>Half-adder journey</h1>
       </div>
       <div class="actions">
         <button id="run">RTL to GDSII</button>
         <button id="original">Full GDSII ↓</button>
         <button id="screen">Fullscreen</button>
+        <button id="expand" class="hot" aria-expanded="false">GDS viewer ↗</button>
       </div>
     </div>
     <div class="deck">
-      <aside class="panel">
-        <header><div class="row"><strong>Levels</strong><small id="progress"></small></div><div id="meter"><i></i></div></header>
-        <div class="steps"><div id="list" aria-label="GDSII levels">${layers
-          .map(
-            (a, n) =>
-              (n === 0 || n === 5 || n === 14 || n === 22
-                ? '<div class="group">' + (n === 14 ? 'Pins and labels' : a.kind) + '</div>'
-                : '') +
-              `<button data-i="${n}" aria-label="${label(a)}"><b>${pad(n + 1)}</b><i style="background:${a.color}"></i><span>${a.title}</span><small>${a.key}</small></button>`,
-          )
-          .join('')}</div></div>
-        <select id="choose" aria-label="Choose level">${layers.map((a) => `<option value="${a.i}">${label(a)}</option>`).join('')}</select>
+      <aside class="panel" id="route">
+        <header><div class="row"><strong>Level map</strong><button id="locate" title="Show current level"><small id="progress"></small></button></div>
+        <div id="meter"><i></i></div></header>
+        <div class="steps"><div id="list" role="region" tabindex="0" aria-label="GDSII level map">${road(layers)}</div></div>
+        <div class="jump"><select id="choose" aria-label="Choose level">${layers.map((a) => `<option value="${a.i}">${label(a)}</option>`).join('')}</select>
+        <button id="fold" aria-expanded="false">Map ↕</button></div>
       </aside>
+      <div id="layers" class="panel" hidden>
+        <header><div class="row"><strong>GDS layers</strong><small id="visible"></small></div>
+          <div class="switches"><button id="all">All</button><button id="none">None</button><button id="through">Through level</button></div>
+        </header>
+        <div id="ledger">${ledger(layers)}</div>
+      </div>
       <div class="viewport panel">
         <div class="bar">
           <div class="pills">${views.map((id) => `<button id="${id}">${viewNames[id]}</button>`).join('')}</div>
-          <span class="code">80 × 80 µm</span>
         </div>
         <div id="area">
-          <canvas id="plan" tabindex="0" aria-label="Layout. Drag to pan or rotate the stack, scroll to zoom."></canvas>
+          <span id="won" role="status" hidden></span>
+          <canvas id="plan" tabindex="0" aria-label="Layout. Drag to pan or rotate, scroll to zoom."></canvas>
           <span id="coord"></span>
           <div id="zoom"><button id="out" aria-label="Zoom out">−</button><button id="fit">Fit</button><button id="in" aria-label="Zoom in">+</button></div>
+          <button id="repeat" title="Replay this step">↻ Replay</button>
         </div>
-        <div id="caption"></div>
+        <div class="readout"><span id="caption"></span>
+          <label id="split" hidden>Spacing <input type="range" min="0" max="100" value="55" aria-label="Separate drawing planes"></label>
+        </div>
+        <div id="gdsTools" hidden>
+          <div class="row"><b id="fileKey"></b><small>80 × 80 µm · 1 nm grid</small></div>
+          <div class="pills"><button id="previous">Before</button><button id="added">After</button><button id="focus">Zoom to detail</button><button id="currentFile">Layer GDSII ↓</button></div>
+          <div id="probe" role="status"></div>
+        </div>
+        <div id="match">
+          <button id="openDie" aria-label="See this level in the expanded GDS viewer">
+            <canvas id="die" aria-label="Die overview and highlighted field"></canvas>
+          </button>
+          <div><small id="pair"></small><h3 id="what"></h3>
+            <div class="pills"><button id="compare">Before</button><button id="after">After</button><button id="region">In GDS ↗</button></div>
+          </div>
+        </div>
       </div>
       <section class="lesson panel">
         <div>
@@ -140,10 +167,10 @@ export async function mountIHP(main, signal) {
           <div id="metric"></div>
         </div>
         <nav aria-label="Layer steps">${[1, 2, 3, 4].map((n) => `<button id="step${n}"></button>`).join('')}</nav>
-        <div id="inside" aria-live="polite"><h3 id="task"></h3><p id="desc"></p></div>
+        <div id="inside" aria-live="polite"><small id="phase"></small><h3 id="task"></h3><p id="desc"></p></div>
         <div class="inset">
           <small id="detailLabel"></small>
-          <canvas id="detail" aria-label="Detail at the outlined region"></canvas>
+          <button id="openDetail" aria-label="Expand the exact GDS detail"><canvas id="detail" aria-label="Detail at the outlined region"></canvas></button>
           <div id="slice"><small id="cutLabel"></small><canvas id="section" aria-label="Illustrative cross-section at the marked cut"></canvas></div>
           <small id="note"></small>
         </div>
@@ -152,7 +179,7 @@ export async function mountIHP(main, signal) {
       </section>
     </div>
     <footer>
-      <p>Each level represents one GDS layer and purpose. The 14 drawings, 8 pin and text entries and 1 boundary include 13,375 records. The sequence illustrates the layout. It does not specify a foundry mask count or establish sign-off.</p>
+      <p>Each level follows one GDS layer and purpose. The file has 14 drawings, 8 pin and text entries and 1 boundary. The order explains this layout. A foundry uses additional masks and operations.</p>
       <div class="actions"><button id="about">Data &amp; sources</button><a class="button" href="/build/" target="_blank" rel="noopener">Open Build →</a></div>
     </footer>
     <dialog id="info" aria-labelledby="dialogTitle"><header class="row"><h2 id="dialogTitle"></h2><button id="close">Close</button></header><div id="body" class="body"></div></dialog>
@@ -187,30 +214,96 @@ export async function mountIHP(main, signal) {
     ctx.setTransform(bw / w, 0, 0, bh / h, 0, 0)
     draw(ctx, w, h)
   }
+  const model = createScene()
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+  const records = Array.from($('ledger').querySelectorAll('.record'))
+  const paths = Array.from($('list').querySelectorAll('.won'))
+  let notice = 0,
+    ids = [],
+    expanded = false,
+    compare = '',
+    pitch = 0.64,
+    probe = null,
+    started = 0
+  const flags = records.map((row) => row.querySelector('input'))
+  const isModel = () => view === 'build' && i < 14
+  const orbit = () => isModel() || view === 'stack'
+  const shownStep = () => (compare === 'after' ? (i < 14 ? 2 : 3) : step)
   function paint() {
-    scene('plan', (c, w, h) =>
-      plan(c, w, h, layers, i, step, {
-        view,
-        zoom,
-        dx,
-        dy,
-        angle,
-        guideRatio: $('detail').clientHeight / $('detail').clientWidth,
-        guide: view !== 'stack' && view !== 'full',
-      }),
-    )
-    scene('detail', (c, w, h) =>
-      plan(c, w, h, layers, i, step, {
-        view: step ? 'context' : 'single',
-        focus: true,
-        guide: i < 14,
-        scaleBar: false,
-      }),
-    )
-    if (i < 14) scene('section', (c, w, h) => section(c, w, h, layers, i, step))
+    const a = layers[i]
+    const elapsed = performance.now() - started
+    const time =
+      view === 'build' && started && !reduce.matches && !expanded && !compare
+        ? Math.min(elapsed / 1300, 1)
+        : 1
+    const t = time * time * (3 - 2 * time)
+    const phase = shownStep()
+    scene('plan', (c, w, h) => {
+      if (view === 'build' && i >= 14 && phase === 2 && !compare) {
+        const [x, y, span] = a.cut
+        const k = Math.min(w / (span * 1180), h / (span * 800))
+        const ratio = frame(w, h, 1, 0, 0).k
+        drawViewer(c, w, h, layers, i, {
+          zoom: (zoom * k) / ratio,
+          dx: dx + (40000 - x * 1000) * k * zoom,
+          dy: dy + (y * 1000 - 40000) * k * zoom,
+          mode: 'context',
+          ids,
+          t,
+        })
+      } else if (isModel())
+        model(c, w, h, layers, a, compare === 'before' ? 2 : phase, {
+          angle,
+          pitch,
+          zoom,
+          dx,
+          dy,
+          t,
+          before: compare === 'before',
+        })
+      else
+        drawViewer(c, w, h, layers, i, {
+          zoom,
+          dx,
+          dy,
+          angle,
+          pitch,
+          sep: +$('split').querySelector('input').value,
+          stack: view === 'stack',
+          mode: view,
+          ids,
+          probe,
+          t: view === 'build' ? t : 1,
+          guide: view === 'through' || view === 'context' || (view === 'build' && step === 3),
+        })
+    })
+    if (!expanded && redrawInsets) {
+      scene('die', (c, w, h) =>
+        drawViewer(c, w, h, layers, i, {
+          ids: selection(layers, i, compare === 'before' ? 'before' : 'through'),
+          guide: true,
+          mode: 'through',
+          compact: true,
+        }),
+      )
+      scene('detail', (c, w, h) =>
+        plan(c, w, h, layers, i, phase, {
+          view: phase ? 'context' : 'single',
+          focus: true,
+          guide: i < 14,
+          scaleBar: false,
+        }),
+      )
+      if (i < 14) scene('section', (c, w, h) => section(c, w, h, layers, i, phase))
+      redrawInsets = false
+    }
     $('coord').textContent =
-      view === 'stack' ? 'Exploded · ' + Math.round((angle * 180) / Math.PI) + '°' : zoom.toFixed(2) + '×'
+      view === 'stack'
+        ? 'Exploded · ' + Math.round((angle * 180) / Math.PI) + '°'
+        : (view === 'build' && i >= 14 && phase === 2 && !compare ? 'Detail · ' : '') + zoom.toFixed(2) + '×'
+    if (time < 1) redraw()
   }
+  let redrawInsets = true
   function redraw() {
     if (!raf)
       raf = requestAnimationFrame(() => {
@@ -221,22 +314,196 @@ export async function mountIHP(main, signal) {
   function reset() {
     dx = dy = 0
     zoom = 1
-    angle = -0.48
+    angle = 0.54
+    pitch = 0.64
     redraw()
   }
-  function selectView(next) {
-    if (next === 'stack' || view === 'stack') reset()
+  function updateLedger() {
+    $('visible').textContent = ids.length + ' / 23 visible'
+    records.forEach((row, n) => {
+      flags[n].checked = ids.includes(n)
+      row.classList.toggle('marked', i === n)
+    })
+    const active = records[i]
+    if (
+      expanded &&
+      (active.offsetTop < $('ledger').scrollTop ||
+        active.offsetTop + active.offsetHeight > $('ledger').scrollTop + $('ledger').clientHeight)
+    )
+      $('ledger').scrollTop = active.offsetTop - $('ledger').clientHeight / 2
+  }
+  function selectView(next, custom) {
+    const phase = shownStep()
+    const a = layers[i]
+    if ((orbit() || next === 'stack' || next === 'build') && next !== view) reset()
     view = next
-    for (const id of views) $(id).setAttribute('aria-pressed', String(id === view))
+    if (next !== 'stack' || !expanded || custom)
+      ids =
+        custom ??
+        selection(
+          layers,
+          i,
+          next === 'build'
+            ? compare === 'before'
+              ? 'before'
+              : compare === 'after'
+                ? 'through'
+                : step === 0
+                  ? 'single'
+                  : step === 3
+                    ? 'through'
+                    : 'context'
+            : next,
+        )
+    probe = null
+    $('currentFile').title = a.file
+    $('fileKey').textContent = pad(i + 1) + ' · ' + a.name + ' · ' + a.key
+    $('probe').textContent =
+      next === 'stack'
+        ? 'Drag to rotate. Spacing is illustrative.'
+        : 'Select a point to identify its coordinates and visible records.'
+    $('split').hidden = next !== 'stack'
+    $('repeat').hidden = expanded || next !== 'build' || i >= 14
+    $('plan').style.cursor = orbit() ? 'grab' : 'crosshair'
+    for (const id of [...views, 'all', 'through', 'previous', 'added']) {
+      const on =
+        id === next || (id === 'previous' && next === 'before') || (id === 'added' && next === 'through')
+      $(id).setAttribute('aria-pressed', String(on))
+    }
+    for (const id of ['compare', 'after'])
+      $(id).setAttribute('aria-pressed', String(compare === (id === 'compare' ? 'before' : 'after')))
     $('caption').textContent = {
-      single:
-        'Only ' + layers[i].name + '  ·  Drag to pan, scroll or pinch to zoom. The box locates the detail.',
-      context: 'Selected entry over earlier drawings or its matching metal. The box locates the detail.',
-      full: 'All 14 drawings in the final file. Pin markers, labels and boundaries are hidden.',
-      stack: 'Drag to rotate the stack up to this level. Vertical separation is exaggerated.',
-    }[view]
+      build: isModel()
+        ? (compare === 'before' ? 'Before this level · ' : '') +
+          'Drag to orbit · White box below marks the 3D field · Illustrative depths'
+        : 'Design annotation · No material added · Drag to pan',
+      single: 'Only ' + a.name + ' · ' + a.key + ' · Drag to pan',
+      context:
+        'Highlighted over ' +
+        (i >= 14 && i < 22 ? 'its matching metal' : 'the preceding drawings') +
+        ' · White box marks the detail',
+      full: 'All 14 physical drawings · Pins, labels and boundary hidden',
+      stack: 'Drag to orbit · Drawing planes separated for inspection',
+      through: 'Through level ' + pad(i + 1) + ' · ' + a.name + ' highlighted',
+      before: 'Before level ' + pad(i + 1) + (i ? ' · Earlier entries only' : ' · Empty GDSII view'),
+      all: 'All 23 layer and purpose pairs · Expanded cell hierarchy',
+      custom: 'Custom visibility · ' + ids.length + ' of 23 entries',
+    }[next]
+    $('pair').textContent = 'GDSII  /  ' + a.key + '  ·  ' + a.name
+    $('note').textContent =
+      i < 14
+        ? phase === 3 && i >= 4 && i % 2 === 0
+          ? 'Faint upper metal previews the next level.'
+          : phase === 1
+            ? 'Illustrative cut · Gold marks the pattern.'
+            : 'Dashed line marks the cut · Depths are schematic.'
+        : a.kind === 'Text'
+          ? 'Dots mark text anchors. Labels add no material.'
+          : 'Layout annotation · No new material'
+    $('what').textContent =
+      compare === 'before'
+        ? 'Before ' + a.title
+        : compare === 'after'
+          ? 'Completed ' + a.title
+          : i < 14
+            ? feature(a, step)
+            : a.title
+    updateLedger()
+    redrawInsets = true
     redraw()
   }
+  function replay() {
+    compare = ''
+    started = performance.now()
+    selectView('build')
+  }
+  function setExpanded(on, mode) {
+    playback(false)
+    compare = ''
+    expanded = on
+    $('wrap').classList.toggle('expanded', on)
+    $('layers').hidden = $('gdsTools').hidden = !on
+    $('match').hidden = $('route').hidden = $('build').hidden = on
+    $('expand').setAttribute('aria-expanded', String(on))
+    $('expand').textContent = on ? '← Level map' : 'GDS viewer ↗'
+    $('wrap').querySelector('h1').textContent = on ? 'half_adder.gds' : 'Half-adder journey'
+    reset()
+    started = 0
+    selectView(on ? mode : 'build')
+    $('wrap').scrollIntoView({ block: 'start' })
+    if (!on) center()
+    $('expand').focus({ preventScroll: true })
+  }
+  function focusDetail() {
+    const [x, y, w] = layers[i].cut
+    if (view === 'stack') selectView('through')
+    const canvas = $('plan')
+    const ratio = frame(canvas.clientWidth, canvas.clientHeight, 1, 0, 0).k
+    const k = Math.min(canvas.clientWidth / (w * 1160), canvas.clientHeight / (w * 810))
+    zoom = k / ratio
+    dx = (40000 - x * 1000) * k
+    dy = (y * 1000 - 40000) * k
+    redraw()
+  }
+  click('expand', () => setExpanded(!expanded, 'all'))
+  click('region', () => setExpanded(true, compare === 'before' ? 'before' : 'through'))
+  click('openDie', () => setExpanded(true, compare === 'before' ? 'before' : 'through'))
+  click('openDetail', () => {
+    setExpanded(true, 'through')
+    focusDetail()
+  })
+  click('focus', focusDetail)
+  click('currentFile', () => $('save').click())
+  click('previous', () => selectView('before'))
+  click('added', () => selectView('through'))
+  click('all', () => selectView('all'))
+  click('through', () => selectView('through'))
+  click('none', () => selectView('custom', []))
+  click('repeat', replay)
+  listen($('split'), 'input', redraw)
+  function frameLesson() {
+    if (matchMedia('(max-width:820px)').matches && !expanded) {
+      const bar = $('wrap').querySelector('.bar')
+      if (bar.getBoundingClientRect().top < 0 || bar.getBoundingClientRect().top > 80)
+        bar.scrollIntoView({ block: 'start' })
+    }
+  }
+  for (const [id, mode] of [
+    ['compare', 'before'],
+    ['after', 'after'],
+  ])
+    click(id, () => {
+      playback(false)
+      compare = compare === mode ? '' : mode
+      started = 0
+      selectView('build')
+    })
+  records.forEach((row, n) => {
+    listen(flags[n], 'change', () =>
+      selectView(
+        view === 'stack' ? 'stack' : 'custom',
+        flags.flatMap((el, j) => (el.checked ? [j] : [])),
+      ),
+    )
+    listen(row.querySelector('[data-open]'), 'click', () => go(n, 0))
+    listen(row.querySelector('[data-solo]'), 'click', () => {
+      go(n, 0)
+      selectView('single')
+    })
+  })
+  function center() {
+    const list = $('list'),
+      item = items[i]
+    list.scrollTop =
+      list.clientHeight < 300
+        ? Math.floor(i / 3) * 138
+        : item.offsetTop + item.offsetHeight / 2 - 29 - list.clientHeight / 2
+  }
+  click('locate', center)
+  click('fold', () => {
+    $('fold').setAttribute('aria-expanded', String($('route').classList.toggle('unfold')))
+    center()
+  })
   function render() {
     const a = layers[i],
       [x, y, w] = a.cut
@@ -250,19 +517,20 @@ export async function mountIHP(main, signal) {
       a.n.toLocaleString('en-US') +
       (a.kind === 'Text' ? ' labels' : ' shapes  ·  ' + a.area.toFixed(3) + ' µm² merged')
     $('task').textContent = a.steps[step][0]
+    $('phase').textContent = 'Step ' + (step + 1) + ' of 4 · ' + (i < 14 ? a.kind : 'Layout annotation')
+    $('build').textContent = i < 14 ? '3D build' : 'Annotate'
+    $('list').setAttribute('aria-label', 'Level map · ' + a.title)
+
     $('desc').textContent = a.steps[step][1]
     $('save').title = a.file
-    $('plan').setAttribute('aria-label', a.name + ' on ' + a.key + '. Drag to pan or rotate. Pinch or scroll to zoom.')
+    $('plan').setAttribute(
+      'aria-label',
+      a.name + ' on ' + a.key + '. Drag to pan or rotate. Pinch or scroll to zoom.',
+    )
     $('detailLabel').textContent =
       'Detail  /  x ' + (x - w / 2).toFixed(2) + ' – ' + (x + w / 2).toFixed(2) + ' µm'
     $('slice').hidden = i >= 14
     $('cutLabel').textContent = 'Section  /  y = ' + y.toFixed(2) + ' µm'
-    $('note').textContent =
-      i < 14
-        ? 'Dashed cut • schematic depths' + (step === 1 ? ' • gold marks the pattern' : '')
-        : a.kind === 'Text'
-          ? 'Dots locate text anchors. Letter sizes are illustrative.'
-          : 'Design annotation • no new material'
     $('prev').disabled = i === 0 && step === 0
     $('next').textContent = step < 3 ? 'Next step →' : i < total - 1 ? 'Next level →' : 'Finish'
     for (let j = 0; j < 4; j++) {
@@ -277,19 +545,25 @@ export async function mountIHP(main, signal) {
     items.forEach((el, n) => {
       el.setAttribute('aria-current', i === n ? 'step' : 'false')
       el.classList.toggle('done', seen[n] === 15)
+      el.style.setProperty('--done', seen[n].toString(2).replaceAll('0', '').length * 25 + '%')
+      paths[n]?.classList.toggle('lit', seen[n] === 15)
       el.querySelector('b').textContent = seen[n] === 15 ? '✓' : pad(n + 1)
     })
     const count = seen.filter((n) => n === 15).length
     $('progress').textContent = count + ' / ' + total + ' done'
     $('meter').firstElementChild.style.width = (count / total) * 100 + '%'
-    const item = items[i],
-      list = $('list')
-    if (
-      item.offsetTop < list.scrollTop ||
-      item.offsetTop + item.offsetHeight > list.scrollTop + list.clientHeight
-    )
-      list.scrollTop = item.offsetTop - list.clientHeight / 2
-    selectView(step ? 'context' : 'single')
+    if (!expanded) {
+      const list = $('list'),
+        item = items[i]
+      if (
+        item.offsetTop - 33 < list.scrollTop ||
+        item.offsetTop - 29 + item.offsetHeight > list.scrollTop + list.clientHeight
+      )
+        center()
+    }
+    compare = ''
+    started = performance.now()
+    selectView(expanded ? 'through' : 'build')
     persist()
   }
   function playback(enable) {
@@ -303,12 +577,17 @@ export async function mountIHP(main, signal) {
     if (level < 0 || level >= total) return
     status('')
     delete $('next').dataset.finish
-    if (level !== i) reset()
+    if (level !== i || i >= 14) reset()
+    if (s !== 0) $('won').hidden = true
     i = level
     step = s
     render()
     playback(auto)
-    if (typeof $('inside').animate === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (!expanded) frameLesson()
+    if (
+      typeof $('inside').animate === 'function' &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
       $('inside').animate(
         [
           { opacity: 0.4, transform: 'translateY(4px)' },
@@ -338,7 +617,18 @@ export async function mountIHP(main, signal) {
   }
   function move(direction, auto = false) {
     const pos = i * 4 + step + direction
-    if (direction === 1) seen[i] |= 1 << step
+    if (direction === 1) {
+      const previous = seen[i]
+      seen[i] |= 1 << step
+      if (step === 3 && seen[i] === 15 && previous !== 15 && i < total - 1) {
+        $('won').textContent = '✓ Level ' + pad(i + 1) + ' complete'
+        $('won').hidden = false
+        clearTimeout(notice)
+        notice = setTimeout(() => {
+          $('won').hidden = true
+        }, 1750)
+      }
+    }
     if (pos >= total * 4) {
       render()
       finish()
@@ -352,19 +642,35 @@ export async function mountIHP(main, signal) {
       go(n < 0 ? 0 : n, n < 0 ? 0 : [0, 1, 2, 3].find((s) => !(seen[n] & (1 << s))))
     } else move(1)
   }
-  for (const id of views) click(id, () => selectView(id))
+  for (const id of views)
+    click(id, () => {
+      compare = ''
+      started = 0
+      if (id === 'build') replay()
+      else selectView(id)
+    })
   for (let j = 0; j < 4; j++)
     click('step' + (j + 1), () => {
       seen[i] |= 1 << step
       go(i, j)
     })
-  items.forEach((item, n) => listen(item, 'click', () => go(n, 0)))
-  listen($('choose'), 'change', (e) => go(+e.target.value, 0))
+  items.forEach((item, n) =>
+    listen(item, 'click', () => {
+      $('route').classList.remove('unfold')
+      $('fold').setAttribute('aria-expanded', 'false')
+      go(n, 0)
+    }),
+  )
+  listen($('choose'), 'change', (e) => {
+    go(+e.target.value, 0)
+    frameLesson()
+  })
   click('next', advance)
   click('prev', () => move(-1))
   click('play', () => {
     if ($('next').dataset.finish) advance()
     playback(!play)
+    if (play) frameLesson()
   })
   click('original', () => saveFile('half_adder.gds', bytes(data.source)))
   click('save', () => saveFile(layers[i].file, bytes(layers[i].gds)))
@@ -384,21 +690,46 @@ export async function mountIHP(main, signal) {
     const [a, b] = pointers.values()
     return Math.hypot(a[0] - b[0], a[1] - b[1])
   }
+  let tap = null
   listen(canvas, 'pointerdown', (e) => {
+    tap = pointers.size === 0 ? [e.clientX, e.clientY] : null
     canvas.setPointerCapture(e.pointerId)
     pointers.set(e.pointerId, [e.clientX, e.clientY])
   })
   listen(canvas, 'pointermove', (e) => {
+    if (tap && Math.hypot(e.clientX - tap[0], e.clientY - tap[1]) > 5) tap = null
     const pos = pointers.get(e.pointerId)
     if (!pos) return
     const d = pointers.size === 2 ? distance() : 0
     pointers.set(e.pointerId, [e.clientX, e.clientY])
     if (d > 0) scale(distance() / d)
-    else if (view === 'stack') angle += (e.clientX - pos[0]) * 0.012
-    else {
+    else if (orbit() && !e.shiftKey) {
+      angle += (e.clientX - pos[0]) * 0.012
+      pitch = Math.min(1.49, Math.max(0.1, pitch + (e.clientY - pos[1]) * 0.007))
+    } else {
       dx += e.clientX - pos[0]
       dy += e.clientY - pos[1]
     }
+    redraw()
+  })
+  listen(canvas, 'pointerup', (e) => {
+    if (!tap || !expanded || orbit()) return
+    const r = canvas.getBoundingClientRect()
+    const f = frame(r.width, r.height, zoom, dx, dy)
+    probe = f.at(e.clientX - r.left, e.clientY - r.top)
+    const hits = inspect(layers, ids, ...probe, 5 / f.k)
+    const names = [
+      ...new Set(
+        hits.map(
+          ({ j, s }) => layers[j].key + ' ' + layers[j].title + (s.p.length === 3 ? ' “' + s.p[2] + '”' : ''),
+        ),
+      ),
+    ]
+    $('probe').textContent =
+      probe.map((n) => (n / 1000).toFixed(3)).join(', ') +
+      ' µm · ' +
+      (names.join(' / ') || 'No visible record here')
+    tap = null
     redraw()
   })
   for (const event of ['lostpointercapture', 'pointercancel', 'pointerup'])
@@ -418,8 +749,19 @@ export async function mountIHP(main, signal) {
     { passive: false },
   )
   listen(document, 'keydown', (e) => {
-    if ($('info').open || e.composedPath()[0]?.tagName === 'SELECT' || e.ctrlKey || e.altKey || e.metaKey) return
-    if (e.key === 'ArrowRight') advance()
+    if (
+      $('info').open ||
+      ![host, main, document.body].includes(document.activeElement) ||
+      ['SELECT', 'INPUT'].includes(e.composedPath()[0]?.tagName) ||
+      e.ctrlKey ||
+      e.altKey ||
+      e.metaKey
+    )
+      return
+    if (e.key === 'Escape' && expanded) setExpanded(false)
+    else if (expanded && (e.key === 'ArrowRight' || e.key === 'ArrowLeft'))
+      go(i + (e.key === 'ArrowRight' ? 1 : -1), 0)
+    else if (e.key === 'ArrowRight') advance()
     else if (e.key === 'ArrowLeft') move(-1)
     else if (e.key === '+' || e.key === '=') scale(1.6)
     else if (e.key === '-') scale(0.625)
@@ -471,7 +813,7 @@ export async function mountIHP(main, signal) {
       <p>Full GDSII downloads the original stream. Layer GDSII retains the cell hierarchy with a single layer and purpose. KLayout reopened every slice and compared its expanded shapes with the original. Overlapping records count separately. Area is the union of the polygons.</p>
       <h3>15 layer numbers • 23 viewer entries</h3>
       <p>Purpose 0 stores drawings, 2 identifies pins, 25 names them and 4 marks boundaries in this stream. Each level covers one pair. Play advances every eight seconds. Next step records your progress locally. Use arrow keys to step through and 0 to reset the view.</p>
-      <h3>What is measured</h3><p>Top views follow a 1 nm database unit. The cut uses horizontal intersections with the drawn shapes. Layer heights use nominal values where specified. Device depth, implants, gate insulation, pattern transfer and 3D separation are schematic. GDSII does not contain recipes, process biases or every mask. The older guided tour is a separate teaching model.</p>
+      <h3>What is measured</h3><p>Top views follow a 1 nm database unit. The cut uses horizontal intersections with the drawn shapes. Layer heights use nominal values where specified. Device depth, implants, gate insulation, pattern transfer and 3D separation are schematic. GDSII does not contain recipes, process biases or every mask. The floating stencil locates a drawing over the real GDS field. Inspect cuts away the near half at the section line. Heights, isolation, beam motion and thin surface colors illustrate the process. Pins and labels are layout annotations. Lower dielectric is hidden in 3D to reveal conductors.</p>
       <p><a href="${repo}libs.doc/doc/SG13CMOS5L_os_process_spec.pdf" target="_blank" rel="noopener">IHP SG13CMOS5L process specification, revision 0.2, §§ 1.4 and 3.6 →</a><br>
       <a href="${repo}libs.tech/klayout/tech/sg13cmos5l.lyp" target="_blank" rel="noopener">IHP KLayout layer definitions →</a></p>
       <small>Original half_adder.gds · SHA-256</small><pre>${data.sha}</pre>
@@ -483,11 +825,15 @@ export async function mountIHP(main, signal) {
   listen(document, 'visibilitychange', () => {
     if (document.hidden && play) playback(false)
   })
-  const observer = new ResizeObserver(redraw)
-  for (const id of ['area', 'detail', 'section']) observer.observe($(id))
+  const observer = new ResizeObserver(() => {
+    redrawInsets = true
+    redraw()
+  })
+  for (const id of ['area', 'detail', 'section', 'die']) observer.observe($(id))
   signal.addEventListener(
     'abort',
     () => {
+      clearTimeout(notice)
       observer.disconnect()
       cancelAnimationFrame(raf)
       clearTimeout(timer)

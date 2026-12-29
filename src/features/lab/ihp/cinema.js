@@ -28,6 +28,7 @@ export function cinema({ layers, root, listen, click, signal, enter, progress, l
         <canvas id="machine" tabindex="0" aria-label="Interactive 3D scene. Drag to orbit, pinch or scroll to zoom. Use A and D to rotate, W and S to tilt."></canvas>
         <div class="lens-controls">
           <small id="gesture">Drag to orbit 360° · Pinch or scroll to zoom</small>
+          <select id="scope" aria-label="Camera view" title="Follow W01, stay at the tool or stay on the wafer during processing"><option value="follow">Follow W01</option><option value="tool">Tool</option><option value="field">Wafer</option></select>
           <button id="tags" aria-pressed="true">Labels</button>
           <button id="less" aria-label="Zoom out of equipment">−</button>
           <button id="camera" title="Reset the camera and resume automatic movement">Fit</button>
@@ -72,13 +73,20 @@ export function cinema({ layers, root, listen, click, signal, enter, progress, l
     native = false,
     startedAt = 0
   const fit = () => {
-    camera = { yaw: 0.31, pitch: 0.4, zoom: 1, marks: camera?.marks ?? true, auto: true }
+    camera = {
+      mode: $('scope').value,
+      yaw: 0.31,
+      pitch: 0.4,
+      zoom: 1,
+      marks: camera?.marks ?? true,
+      auto: true,
+    }
   }
   const playButton = $('toggleMovie')
   function show() {
     frame = position(chapters, at)
     const {
-      chapter: { layer, step, shots },
+      chapter: { layer, step },
       shot,
       n,
     } = frame
@@ -92,18 +100,21 @@ export function cinema({ layers, root, listen, click, signal, enter, progress, l
       film.dataset.tool = shot.tool
       $('chapter').value = String(layer.i)
       $('shotStep').textContent = 'Step ' + (step + 1) + ' / 4'
+      $('scope').disabled = review
       $('operation').textContent = ended
         ? 'Movie complete'
         : review
           ? 'Layout review · ' + layer.key
-          : 'Model ' + (shots.indexOf(shot) + 1) + ' / ' + shots.length + ' · ' + layer.key
+          : 'W01 · ' + layer.key
       $('toolName').textContent = shot.name
       $('narration').textContent = shot.caption
-      $('field').textContent = review ? 'GDSII · ' + layer.key : '3D detail · ' + layer.key
+      $('field').textContent = 'GDSII · ' + layer.key
       $('lesson').textContent = title
       $('principle').textContent = review
         ? 'The workstation reads the saved GDSII. No material is added.'
-        : 'Illustrative tools and timing. The detail uses the half-adder GDSII. IHP’s full process includes additional steps.'
+        : shot.route
+          ? 'The highlighted field follows W01 through the sealed carrier. Tool layout and travel times are illustrative.'
+          : 'The marked field is enlarged. The reference shows the design target. Tool geometry and timing are illustrative.'
       $('track').textContent = two(n + 1) + ' / ' + chapters.length + '　' + title
       $('forwardShot').disabled = n === chapters.length - 1
       $('backShot').disabled = n === 0
@@ -115,7 +126,11 @@ export function cinema({ layers, root, listen, click, signal, enter, progress, l
     $('seek').style.setProperty('--played', (100 * at) / duration + '%')
     $('camera').textContent = camera.auto ? 'Fit' : camera.zoom.toFixed(1) + '×'
     draw ??= projection(layers, view, $('detailMovie'))
-    draw(frame, camera, !playing)
+    const phase = draw(frame, camera, !playing)
+    if (!review && phase) {
+      const label = 'W01 · ' + phase + ' · ' + layer.key
+      if ($('operation').textContent !== label) $('operation').textContent = label
+    }
   }
   // Advance on a single elapsed-time clock. Chapter changes do not create
   // new players or require further fullscreen permissions. Seeking never
@@ -263,6 +278,7 @@ export function cinema({ layers, root, listen, click, signal, enter, progress, l
   click('forwardShot', () => jump(1))
   click('toggleMovie', toggle)
   click('camera', reset)
+  listen($('scope'), 'change', reset)
   click('more', () => zoom(camera.zoom * 1.3))
   click('less', () => zoom(camera.zoom / 1.3))
   click('tags', () => {

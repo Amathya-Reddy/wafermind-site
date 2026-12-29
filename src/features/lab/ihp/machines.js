@@ -1,3 +1,4 @@
+import { chuck, transfer, wafer, fieldState } from './wafer.js'
 // Sectioned teaching models. Dimensions and motion are illustrative. Only the
 // pattern geometry on the reticle and in the detail view comes from the GDS.
 import { Model, TAU, ease, blend, sin, cos, mix } from '../render.js'
@@ -16,7 +17,6 @@ import {
   purple,
   glass,
   oxide,
-  poly,
   resist,
 } from '../equipment.js'
 import { cropFor, patches } from './model.js'
@@ -24,16 +24,22 @@ import { cropFor, patches } from './model.js'
 const sides = [-1, 1]
 const violet = 0xc396ff
 const steelBlue = 0x3d6281
-const sapphire = 0x223874
 
 export function machine(layers, frame) {
+  if (frame.shot.route) return transfer(layers, frame, assembly)
+  const scene = assembly(layers, frame, new Model(), false)
+  if (frame.shot.station)
+    scene.tracked = wafer(scene.m, layers, chuck(frame.shot.tool, frame.t), fieldState(frame))
+  return scene
+}
+function assembly(layers, frame, m, idle) {
   const {
     shot: { tool },
     chapter: { layer, step },
     t,
   } = frame
-  const m = new Model()
-  const { b, c, rod, pipe, glow, local, stack, cabinet, led, screen, stage } = rig(m)
+
+  const { b, c, rod, pipe, glow, local, stack, cabinet, led, screen } = rig(m)
   const accent = parseInt(layer.color.slice(1), 16)
   const labels = []
   function tag(text, x, y, z, side = 1, color = cyan) {
@@ -66,23 +72,10 @@ export function machine(layers, frame) {
       c(x, (y0 + y1) / 2, 0.083, 0.033, y1 - y0 - 0.21, cyan, -1)
     }
   }
-  function disk(y, r, theta = 0, color = sapphire) {
-    c(0, y - 0.045, 0, r, 0.09, steel, 0.75, r, 56)
-    c(0, y, 0, r * 0.995, 0.015, color, 0.62, r * 0.995, 56)
-    local(0, y + 0.012, 0, 0, theta, 0, () => {
-      for (let j = -6; j <= 6; j++) {
-        const x = (j * r) / 7
-        const w = 1.94 * Math.sqrt(r * r - x * x)
-        b(x, 0, 0, 0.009, 0.008, w, 0x7299bb, 0, -1)
-        b(0, 0, x, w, 0.008, 0.009, 0x7299bb, 0, -1)
-      }
-      b(0, 0, r * 0.965, 0.13, 0.02, 0.05, gold, 0, -1)
-      b(0.16, 0.004, 0.16, r * 0.12, 0.017, r * 0.12, accent, 0, -1)
-    })
-  }
   // Repeated particles follow the path between two points, keeping the same
   // phase under pause, scrubbing and reverse seeking.
   function stream(a, z, r, col, f, num = 5) {
+    if (idle) return
     for (let j = 0; j < num; j++) {
       const p = (f + j / num) % 1
       const point = a.map((x, k) => mix(x, z[k], p))
@@ -138,49 +131,6 @@ export function machine(layers, frame) {
     tag(['Layer filter', 'Register planes', 'Detail field', 'Review'][step], 3.36, 1.32, -1.36 + 0.44 * step)
     return result
   }
-  if (tool === 'load') {
-    const x = -2.45 + 4.65 * ease(t, 0.15, 0.84)
-    const y = 1.804 + 0.061 * ease(t, 0.02, 0.16) - 0.53 * ease(t, 0.83, 0.98)
-    // Open cassette, edge supports and polished wafers
-    cabinet(-2.45, 0, 2.56, 0.58, 2.46)
-    for (const s of sides) {
-      if (s < 0) b(-2.45, 2.12, -1.09, 2.22, 2.64, 0.17, gold, 0.04, 0.3)
-      else b(-3.41, 2.12, 1.04, 0.14, 2.64, 0.17, gold, 0.04, 0.3)
-      for (let j = 0; j < 10; j++)
-        if (s < 0 || j !== 3) b(-2.45, 1 + j * 0.235, s * 0.99, 2.16, 0.075, 0.3, dark)
-    }
-    b(-3.57, 2.12, 0, 0.16, 2.65, 2.22, amber, 0.04)
-    b(-2.45, 3.46, 0, 2.42, 0.2, 2.46, gold, 0.06)
-    b(-2.45, 3.63, 0, 0.81, 0.15, 0.55, steel, 0.04)
-    for (let k = 0; k < 10; k++)
-      if (k !== 3) c(-2.45, 1.075 + 0.235 * k, 0, 1, 0.06, k % 2 ? glass : sapphire, 0.7)
-    local(2.2, 0.22, 0, 0, 0, 0, () => stage(0, 0, 1.24))
-    c(2.2, 1.12, 0, 0.73, 0.24, steel, 0.65)
-    c(0, 0.58, 1.67, 0.59, 0.84, metal)
-    c(0, 1, 1.67, 0.5, 0.12, cyan, -1)
-    const arm = [0, y - 0.62, 1.67],
-      joint = [x * 0.5, y - 0.41, 1.64 + Math.sqrt(1.65 ** 2 - (x * x) / 4)],
-      wrist = [x, y - 0.19, 1.47]
-    for (const [a, d] of [
-      [arm, joint],
-      [joint, wrist],
-    ]) {
-      rod(a, d, 0.139, light, 0.38)
-      c(...a, 0.25, 0.23, metal)
-      c(a[0], a[1] + 0.13, a[2], 0.18, 0.05, cyan, -1)
-    }
-    c(...wrist, 0.23, 0.13, metal)
-    for (const s of sides) b(x + s * 0.25, y - 0.138, 0.48, 0.14, 0.064, 2, white, 0.014)
-    b(x, y - 0.138, 1.38, 0.66, 0.065, 0.29, steel, 0.02)
-    local(x, 0, 0, 0, 0, 0, () => disk(y, 1))
-    tag('Wafer cassette', -2.45, 3.46, 0, -1, gold)
-    tag('Robot wrist', ...wrist, -1)
-    tag('Silicon wafer', x, y, 0.13)
-    tag('Process chuck', 2.2, 1.12, 0.72, 1, blue)
-    result.center = 1.74
-    result.height = 6.18
-    return result
-  }
   if (tool === 'beam') {
     // Analyzer bend, acceleration column, deflection and end station.
     const dopant = layer.i === 1 ? blue : 0xff74c4
@@ -200,20 +150,21 @@ export function machine(layers, frame) {
       [-0.28, 2.92, 0],
       [1.84, 2.92, 0],
     ]
-    pipe(path, 0.037, dopant, -1)
-    for (let j = 1; j < path.length; j++) stream(path[j - 1], path[j], 0.058, white, t * (j === 6 ? 3 : 9), 2)
+    if (!idle) pipe(path, 0.037, dopant, -1)
+    if (!idle)
+      for (let j = 1; j < path.length; j++)
+        stream(path[j - 1], path[j], 0.058, white, t * (j === 6 ? 3 : 9), 2)
     for (let j = 0; j < 7; j++) {
       const x = 0.03 + j * 0.235
       rod([x, 2.92, 0], [x + 0.113, 2.92, 0], 0.47, j % 2 ? steel : metal, 0.55)
       b(x, 3.41, 0, 0.12, 0.06, 0.4, cyan, 0, -1)
     }
     const hit = [2.96, 2.92 + 0.99 * sin(spin * 3), 0.53 * sin(spin)]
-    rod(path.at(-1), hit, 0.034, dopant, -1)
+    if (!idle) rod(path.at(-1), hit, 0.034, dopant, -1)
     stream(path.at(-1), hit, 0.055, white, t * 5)
-    glow(...hit, 0.52, dopant)
+    if (!idle) glow(...hit, 0.52, dopant)
     local(2.98, 2.92, 0, 0, 0, Math.PI / 2, () => {
       c(0, -0.23, 0, 1.37, 0.26, steel)
-      disk(0, 1.26, spin * 0.25)
     })
     tag('Ion source', -2.43, 3.64, 0, -1, gold)
     tag('Analyzer magnet', -1, 3.23, 0.71, -1)
@@ -249,7 +200,8 @@ export function machine(layers, frame) {
     vessel(0.95, 2, 2.18)
     c(0, 1.22, 0, 0.5, 0.55, steel)
     c(0, 1.51, 0, 1.26, 0.12, dark)
-    disk(1.67, 1.86, spin * 1.8, coat ? sapphire : resist)
+    result.center = 2
+    if (idle) return result
     if (t < (coat ? 0.33 : 0.88)) {
       rod([x, 2.86, 0], [x, 1.72, 0], 0.033, fluid, -1, 0.056)
       stream([x, 2.86, 0], [x, 1.72, 0], 0.052, white, t * 4, 3)
@@ -272,13 +224,11 @@ export function machine(layers, frame) {
     tag(coat ? 'Spreading resist' : 'Rinse front', r * 0.43, 1.72, 0.3, -1, fluid)
     tag('Spin chuck', 0, 1.45, 0.92)
     tag('Catch bowl', -2.15, 1.04, 0, -1)
-    result.center = 2
     return result
   }
   if (tool === 'expose' || tool === 'align' || tool === 'inspect') {
     const scanner = tool === 'expose'
-    const x = scanner ? (cycle - 0.5) * 1.9 : 1.03 * sin(spin)
-    const z = scanner ? 0 : 0.46 * cos(spin)
+    const [x, , z] = chuck(tool, t).p
     for (const s of sides) {
       b(0, 0.48, s * 1.37, 6.46, 0.47, 0.29, steel, 0.042, 0.65)
       b(0, 0.73, s * 1.37, 6.2, 0.034, 0.082, cyan, 0, -1)
@@ -289,7 +239,6 @@ export function machine(layers, frame) {
     local(x, 0, z, 0, 0, 0, () => {
       b(0, 0.83, 0, 3.9, 0.242, 3.73, metal, 0.066, 0.52, 0.35)
       c(0, 1, 0, 1.81, 0.105, ink)
-      disk(1.15, 1.72)
     })
     if (scanner) {
       control(-3.37, -0.38, 3.65)
@@ -336,8 +285,8 @@ export function machine(layers, frame) {
         c(0, y - 0.122, 0, r * 0.84, 0.13, j % 2 ? blue : violet, -2, r * 0.66)
         c(0, y - 0.197, 0, r * 0.68, 0.021, cyan, -1)
       }
-      c(0, 1.63, 0, 0.17, 0.88, violet, -2, 0.39)
-      glow(0, 1.19, 0, 0.62, violet)
+      if (!idle) c(0, 1.63, 0, 0.17, 0.88, violet, -2, 0.39)
+      if (!idle) glow(0, 1.19, 0, 0.62, violet)
       glow(0, 4.27, 0, 0.73, violet, 0.32)
       tag('UV illuminator', -1.46, 5.16, 0, -1, violet)
       tag('Reticle  ' + layer.key, rx + 0.73, 4.24, 0.56, 1, accent)
@@ -356,9 +305,10 @@ export function machine(layers, frame) {
       c(0, 2.59, 0, 0.318, 0.86, steel, 0.71)
       c(0, 2.21, 0, 0.335, 0.086, gold, 0.42)
       c(0, 2.04, 0, 0.162, 0.28, dark, 0.5, 0.29)
-      c(0, 1.53, 0, 0.34, 0.7, cyan, -2, 0.14)
-      glow(0, 1.18, 0, 0.63, cyan, 0.56)
-      for (const s of sides) b(0, 1.19, 0, s === 1 ? 0.8 : 0.02, 0.025, s === 1 ? 0.02 : 0.8, white, 0, -1)
+      if (!idle) c(0, 1.53, 0, 0.34, 0.7, cyan, -2, 0.14)
+      if (!idle) glow(0, 1.18, 0, 0.63, cyan, 0.56)
+      if (!idle)
+        for (const s of sides) b(0, 1.19, 0, s === 1 ? 0.8 : 0.02, 0.025, s === 1 ? 0.02 : 0.8, white, 0, -1)
       tag('Camera', 0, 4.29, 0.65, -1)
       tag('Objective', 0.28, 2.43, 0, 1, gold)
       tag('Field of view', 0, 1.21, 0, -1)
@@ -381,8 +331,8 @@ export function machine(layers, frame) {
     )
     for (let j = 1; j < 5; j++)
       circle(30, j * 0.4, (x, z, a) => b(x, 1.548, z, 0.038, 0.011, 0.038, steel, 0, -1), spin)
-    const x = 0.48 + 0.29 * cos(spin * 1.5)
-    const y = 1.54 + 0.84 * (1 - ease(t, 0.07, 0.28) + ease(t, 0.78, 0.96))
+    const [x, face] = chuck(tool, t).p
+    const y = face - 0.014
     pipe(
       [
         [-3.15, 2.66, -0.19],
@@ -407,7 +357,6 @@ export function machine(layers, frame) {
     c(x, (3.85 + y + 0.54) / 2, 0, 0.36, 3.85 - y - 0.54, steel, 0.78)
     c(x, y + 0.41, 0, 1.02, 0.46, light)
     local(x, y + 0.014, 0, Math.PI, -spin * 1.8, 0, () => {
-      disk(0, 0.96)
       circle(12, 0.96, (u, v) => c(u, -0.398, v, 0.078, 0.39, dark, 0.43, 0.078, 7))
     })
     tag('Slurry feed', -1.07, 2.65, 0, -1)
@@ -467,8 +416,7 @@ export function machine(layers, frame) {
   c(0, 1.27, 0, 0.72, 0.48, steel, 0.65)
   c(0, 1.54, 0, 1.83, 0.22, dark)
   c(0, 1.67, 0, 1.78, 0.042, tint, -1)
-  const color = tool === 'fill' ? 0xbda592 : sputter ? light : layer.i === 2 ? poly : oxide
-  disk(1.8, 1.66, spin * 0.06, heat ? blend(sapphire, amber, sin(t * Math.PI)) : sapphire)
+
   if (heat) {
     const intensity = sin(Math.PI * t)
     for (let k = -4; k <= 4; k++) {
@@ -481,7 +429,7 @@ export function machine(layers, frame) {
       if (oxidize) stream([x, 3.24, 0], [x, 1.86, 0], 0.029, cyan, t, k % 2 ? 2 : 3)
     }
     glow(0, 1.83, 0.5, 1.88, amber, intensity * 0.62)
-    if (oxidize) c(0, 1.83, 0, 1.63, 0.034 * cycle, oxide, 0.52)
+    if (!idle && oxidize) c(0, 1.83, 0, 1.63, 0.034 * cycle, oxide, 0.52)
     tag(oxidize ? 'Oxidant inlet' : 'Gas supply', -3, 3.2, 0, -1)
     tag('Radiant heaters', 1.2, 3.47, 0.76, 1, gold)
     tag(oxidize ? 'Growing oxide' : 'Heated wafer', 0.48, 1.81, 0.66, 1, amber)
@@ -490,37 +438,26 @@ export function machine(layers, frame) {
     c(0, 3.69, 0, 1.86, 0.22, sputter ? light : steel, 0.68)
     c(0, 3.54, 0, 1.76, 0.091, sputter ? light : dark)
     if (!sputter) circle(20, 1.54, (u, v) => c(u, 3.47, v, 0.046, 0.076, cyan, -1, 0.046, 6))
-    if (plasma) {
+    if (plasma && !idle) {
       c(0, 2.76, 0, 1.69, 0.83, purple, -2, 1.58)
       for (let j = -2; j <= 2; j++) glow(0.57 * j, 2.75, 0, 1.29, purple, 0.46 + pulse * 0.2)
     }
-    circle(52, 1, (u, v, a, j) => {
-      const d = Math.sqrt((j * 0.618) % 1) * 1.62
-      const x = u * d,
-        z = v * d
-      if (sputter) stream([x, 2.68, z], [x, 3.49, z], 0.024, violet, 2 * t + j * 0.083, 2)
-      const y = plasma && !sputter ? 2.87 : 3.48
-      stream(
-        [x * (sputter ? 0.7 : 1), y, z],
-        [x, 1.86, z],
-        0.017,
-        j % 3 ? (sputter ? gold : tint) : white,
-        2 * t + j * 0.142,
-        3,
-      )
-    })
-    if (!plasma || sputter) c(0, 1.82 + 0.08 * cycle, 0, 1.645, 0.16 * cycle, color, 0.69)
-    else {
-      // Enlarged stripes indicate removal direction. The GDS detail alongside
-      // this chamber shows the exact pattern, at a different scale.
-      for (let j = -5; j <= 5; j++) {
-        const x = j * 0.27
-        b(x, 1.84, 0, 0.14, 0.07, Math.sqrt(2.55 - x * x) * 2, color, 0.01, 0.5)
-        b(x, 1.88, 0, 0.14, 0.085 * (tool === 'strip' ? 1 - cycle : 1), Math.sqrt(2.55 - x * x) * 2, resist)
-        if (tool !== 'strip')
-          b(x + 0.135, 1.81, 0, 0.13, 0.1 * (1 - cycle), Math.sqrt(2.55 - x * x) * 2, color)
-      }
-    }
+    if (!idle)
+      circle(52, 1, (u, v, a, j) => {
+        const d = Math.sqrt((j * 0.618) % 1) * 1.62
+        const x = u * d,
+          z = v * d
+        if (sputter) stream([x, 2.68, z], [x, 3.49, z], 0.024, violet, 2 * t + j * 0.083, 2)
+        const y = plasma && !sputter ? 2.87 : 3.48
+        stream(
+          [x * (sputter ? 0.7 : 1), y, z],
+          [x, 1.86, z],
+          0.017,
+          j % 3 ? (sputter ? gold : tint) : white,
+          2 * t + j * 0.142,
+          3,
+        )
+      })
     tag(sputter ? 'Al target' : 'Gas distributor', 0.9, 3.5, 0.75, 1, sputter ? gold : cyan)
     tag(plasma ? 'Plasma' : 'Reactants', -0.6, 2.75, 0.5, -1, tint)
     tag(

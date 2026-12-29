@@ -121,7 +121,7 @@ export async function mountIHP(main, signal) {
     </div>
     <div class="cinema-launch">
       <button class="hot" id="movie">▶ Play 3D movie <span id="movieLength"></span></button>
-      <strong>Inside the fab · 23 levels in one fullscreen tour</strong>
+      <strong>Follow wafer W01 · 23 levels in fullscreen</strong>
       <small>360° rotation · Zoom · 92 steps</small>
     </div>
     <div class="deck">
@@ -525,7 +525,8 @@ export async function mountIHP(main, signal) {
       (a.kind === 'Text' ? ' labels' : ' shapes  ·  ' + a.area.toFixed(3) + ' µm² merged')
     $('task').textContent = a.steps[step][0]
     const cue = film.chapters[i * 4 + step]
-    $('here').textContent = '▶ Watch from here · ' + cue.shots[0].name
+    const firstTool = cue.shots.find((shot) => !shot.route)
+    $('here').textContent = '▶ Watch from here · ' + firstTool.name
     $('here').title = cue.shots.map((s) => s.name).join(' → ')
     $('phase').textContent = 'Step ' + (step + 1) + ' of 4 · ' + (i < 14 ? a.kind : 'Layout annotation')
     $('build').textContent = i < 14 ? '3D build' : 'Annotate'
@@ -854,6 +855,9 @@ export async function mountIHP(main, signal) {
       <h3>Inside the fab</h3>
       <p>Play 3D movie follows all 92 steps. Watch from here starts at the selected step. Drag to rotate, pinch or scroll to zoom and select Fit to restore the moving camera. You can enlarge the GDS detail while the tour plays. Use A and D to rotate, W and S to tilt, and the arrow keys to change steps.</p>
       <p>Cutaways illustrate how common machines work. Equipment, motion, scale, colors and timing are teaching models. The exact IHP equipment and recipes cannot be inferred from this file. The scanner displays a field from the drawing before mask processing. Optical inspection shows a surface scan. The separate GDSII inspection reports geometry from the half-adder file. The final nine levels cover layout records at a workstation.</p>
+      <h3>Follow wafer W01</h3>
+      <p>The cyan ring tracks one field on W01. Watch the robot withdraw the wafer, the load port seal the front-opening unified pod (FOUP) and the overhead hoist carry it to the next machine. Follow W01 zooms into each operation. Select Tool or Wafer to hold that view during processing. The GDSII pane is the target drawing. The field is enlarged and reoriented face up for inspection.</p>
+      <p>The tour uses a separate bay for each operation to teach wafer handling. Actual fabs can group tools, use internal transfers and handle wafers in batches. The pod, slot, wafer ID, die grid and route illustrate a possible handling system. They do not specify IHP’s equipment. The cutaway opens for viewing and leaves the wafer intact.</p>
       <h3>What is measured</h3><p>Top views follow a 1 nm database unit. The cut uses horizontal intersections with the drawn shapes. Layer heights use nominal values where specified. Device depth, implants, gate insulation, pattern transfer and 3D separation are schematic. GDSII does not contain recipes, process biases or every mask. The floating stencil locates a drawing over the real GDS field. Inspect cuts away the near half at the section line. Heights, isolation, beam motion and thin surface colors illustrate the process. Pins and labels are layout annotations. Lower dielectric is hidden in 3D to reveal conductors.</p>
       <p><a href="${repo}libs.doc/doc/SG13CMOS5L_os_process_spec.pdf" target="_blank" rel="noopener">IHP SG13CMOS5L process specification, revision 0.2, §§ 1.4 and 3.6 →</a><br>
       <a href="${repo}libs.tech/klayout/tech/sg13cmos5l.lyp" target="_blank" rel="noopener">IHP KLayout layer definitions →</a></p>

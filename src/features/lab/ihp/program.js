@@ -2,7 +2,7 @@
 // Timings are for reading the explanations, independent of real process time.
 const sequence = {
   active: [
-    ['load', 'coat', 'expose'],
+    ['coat', 'expose'],
     ['develop', 'etch', 'strip'],
     ['film', 'polish'],
     ['inspect', 'measure'],
@@ -61,10 +61,6 @@ function script(layer, step, tool) {
           : 'Resist will protect the lines that must remain.'
   const detail = steps[step][1]
   const scripts = {
-    load: [
-      'Wafer transfer robot',
-      'The fork carries one wafer from the open cassette to the process chuck. Follow one half-adder field on its surface.',
-    ],
     coat: [
       'Resist spin coater',
       'The nozzle dispenses light-sensitive resist. The chuck spins it into a thin coating before a soft bake. ' +
@@ -155,16 +151,58 @@ function script(layer, step, tool) {
 
 export function program(layers) {
   let time = 0
+  // Only a physical operation changes the wafer. Retain the previous station
+  // even across a layout review, so any timestamp has a unique incoming wafer.
+  let last = null
   const chapters = layers.flatMap((layer) =>
     sequence[family(layer.i)].map((tools, step) => {
       const start = time
-      const shots = tools.map((tool) => {
-        const [name, caption] = script(layer, step, tool)
-        const duration = Math.max(6, Math.ceil(caption.length / 19))
-        const from = time
+      const shots = []
+      function append(tool, name, caption, duration, extra = {}) {
+        shots.push({ tool, name, caption, duration, from: time, ...extra })
         time += duration
-        return { tool, name, caption, from, duration }
-      })
+      }
+      for (const tool of tools) {
+        const [name, caption] = script(layer, step, tool)
+        const duration = Math.max(7, Math.ceil(caption.length / 19))
+        if (layer.i >= 14 || tool === 'measure') {
+          append(tool, name, caption, duration)
+          continue
+        }
+        const history = last?.i === layer.i ? [...last.history, last.tool] : []
+        const station = { tool, name, i: layer.i, step, history }
+        const route = { from: last, to: station }
+        if (!last)
+          append(
+            'load',
+            'First load',
+            'Follow wafer W01. The overhead hoist delivers a front-opening unified pod (FOUP). The port opens its door and the robot loads the spin coater.',
+            8,
+            { route },
+          )
+        else
+          append(
+            'transfer',
+            'FOUP transfer',
+            last.name +
+              ' → ' +
+              name.toLowerCase() +
+              '. The robot returns W01 to the pod. It travels sealed, then opens at the next load port.',
+            7,
+            { route },
+          )
+        append(tool, name, caption, Math.max(9, duration), { station })
+        last = station
+        if (layer.i === 13 && tool === 'inspect') {
+          append(
+            'park',
+            'Return to the FOUP',
+            'W01 returns to its slot after top metal inspection. The remaining levels examine the layout file. The real process continues beyond this tour.',
+            7,
+            { route: { from: last, to: null } },
+          )
+        }
+      }
       return { layer, step, shots, start, end: time }
     }),
   )

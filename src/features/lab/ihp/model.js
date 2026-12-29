@@ -1,5 +1,6 @@
 // One micrometre in GDSII is 1000 integer database units. Mesh space is
 // normalized to a ten-unit field. GDS y points away from the camera.
+import { material, processSurface } from './surface.js'
 import { spans, shapes, intersect, minus, height } from './render.js'
 import { Model, Renderer, blend } from '../render.js'
 
@@ -24,7 +25,7 @@ export function patches(layers, layer) {
     }
   breaks.add((v + y) / 2)
   const edges = [...breaks].sort((a, b) => a - b)
-  const result = Array.from({ length: 20 }, () => [])
+  const result = Array.from({ length: 29 }, () => [])
   let last = new Map()
   for (let b = 1; b < edges.length; b++) {
     const bottom = edges[b - 1],
@@ -40,6 +41,9 @@ export function patches(layers, layer) {
       intersect(row[4], row[2]),
       minus(region, row[layer.i] || []),
     )
+    // Complements around contacts, vias and buried wiring keep the
+    // insulating material in place when the next operation begins.
+    for (let j = 4; j <= 12; j++) row.push(minus(region, row[j]))
     row.forEach((intervals, i) => {
       for (const [left, right] of intervals) {
         const key = i + '-' + left + '-' + right
@@ -79,7 +83,8 @@ export function feature(layer, step) {
   )
 }
 
-function construct(layers, layer, step, t, before) {
+export function construct(layers, layer, step, t, before, station) {
+  const op = station ? material(station, t) : null
   const i = layer.i,
     window = cropFor(layer),
     [x, y, u, v] = window
@@ -113,45 +118,52 @@ function construct(layers, layer, step, t, before) {
     }
   }
   const plane = [[x, edge, u, v]]
-  // Cut surface, silicon underneath the STI trench, and the removable stage.
-  m.box(0, floor - 0.23, 0, 10.55, 0.29, 6.94, 0x182e48, 0.065, 0.55)
-  m.box(0, floor - 0.055, 0, 10.34, 0.05, 6.76, 0x42bbae, 0.016, 0.24)
-  m.box(0, floor + 0.07, 0, 10.39, 0.17, 6.79, 0x354e6b, 0.036, 0.5)
-  paint(plane, floor + 0.15, base, 0x162438, 0.4, 0.015)
-  // Holder, datum ticks and corner clamps remain outside the modeled material.
-  for (const end of [-1, 1]) {
-    for (let r = -23; r <= 23; r++) {
-      m.box(r * 0.21, floor + 0.16, end * 3.32, 0.014, 0.018, r % 5 === 0 ? 0.14 : 0.06, 0xc5e8ef, 0, -1)
+  if (op) {
+    paint(plane, floor + 0.15, base, 0x263e5b)
+  } else {
+    // Cut surface, silicon underneath the STI trench, and the removable stage.
+    m.box(0, floor - 0.23, 0, 10.55, 0.29, 6.94, 0x182e48, 0.065, 0.55)
+    m.box(0, floor - 0.055, 0, 10.34, 0.05, 6.76, 0x42bbae, 0.016, 0.24)
+    m.box(0, floor + 0.07, 0, 10.39, 0.17, 6.79, 0x354e6b, 0.036, 0.5)
+    paint(plane, floor + 0.15, base, 0x162438, 0.4, 0.015)
+    // Holder, datum ticks and corner clamps remain outside the modeled material.
+    for (const end of [-1, 1]) {
+      for (let r = -23; r <= 23; r++) {
+        m.box(r * 0.21, floor + 0.16, end * 3.32, 0.014, 0.018, r % 5 === 0 ? 0.14 : 0.06, 0xc5e8ef, 0, -1)
+      }
+      for (const side of [-1, 1]) {
+        m.box(end * 5.085, floor + 0.18, side * 3.16, 0.19, 0.105, 0.45, 0xa88353, 0.025, 0.75)
+        m.box(end * 5.085, floor + 0.246, side * 3.16, 0.09, 0.03, 0.19, 0xffdc92, 0.009, 0.7)
+      }
     }
-    for (const side of [-1, 1]) {
-      m.box(end * 5.085, floor + 0.18, side * 3.16, 0.19, 0.105, 0.45, 0xa88353, 0.025, 0.75)
-      m.box(end * 5.085, floor + 0.246, side * 3.16, 0.09, 0.03, 0.19, 0xffdc92, 0.009, 0.7)
+    if (edge > y) {
+      m.box(0, floor + 0.17, (cy - edge) * k + 0.015, 10, 0.025, 0.04, 0xffdc7a, 0, -1)
+      for (let r = -10; r <= 10; r++) {
+        m.box(
+          r * 0.47,
+          floor + 0.166,
+          (cy - edge) * k + 0.18,
+          0.022,
+          0.022,
+          r % 5 === 0 ? 0.21 : 0.11,
+          0xffecbb,
+          0,
+          -1,
+        )
+      }
     }
-  }
-  if (edge > y) {
-    m.box(0, floor + 0.17, (cy - edge) * k + 0.015, 10, 0.025, 0.04, 0xffdc7a, 0, -1)
-    for (let r = -10; r <= 10; r++) {
-      m.box(
-        r * 0.47,
-        floor + 0.166,
-        (cy - edge) * k + 0.18,
-        0.022,
-        0.022,
-        r % 5 === 0 ? 0.21 : 0.11,
-        0xffecbb,
-        0,
-        -1,
-      )
+    for (let r = -4; r <= 4; r++) {
+      m.box(r, floor + 0.09, 3.405, 0.023, 0.082, 0.025, 0x68bfc1, 0, -1)
     }
-  }
-  for (let r = -4; r <= 4; r++) {
-    m.box(r, floor + 0.09, 3.405, 0.023, 0.082, 0.025, 0x68bfc1, 0, -1)
   }
   const prior = i - 1
   const colors = layers.map((a) => blend(toColor(a.color), 0x293f58, 0.31))
   const substrate = top(-400)
   paint(plane, base, substrate, silicon)
-  if (i === 0 && (step === 0 || before)) paint(plane, substrate, 0, 0x6783a3, 0.63)
+  if (op && i === 0) {
+    paint(mask[0], substrate, 0, op.etch ? color : silicon, 0.44)
+    paint(mask[14], substrate, substrate * op.etch * (1 - op.film), op.film ? oxide : silicon)
+  } else if (i === 0 && (step === 0 || before)) paint(plane, substrate, 0, 0x6783a3, 0.63)
   else {
     paint(mask[0], substrate, 0, i === 0 && !before ? color : colors[0])
     const fill = i === 0 && !before ? (step === 1 ? 1 - t : step === 2 ? t : 1) : 1
@@ -172,6 +184,11 @@ function construct(layers, layer, step, t, before) {
     } else fill(mask[j], a)
   }
   for (let j = 4; j <= prior; j++) {
+    if (op) {
+      const [bottom, upper] = height[j]
+      const fraction = j === prior && op.plug ? op.film : 1
+      paint(mask[20 + j - 4], top(bottom), top(bottom + (upper - bottom) * fraction), 0x6487ab, 0.22, 0)
+    }
     if (j % 2) paint(mask[j], top(height[j][0]), top(height[j][1]), colors[j], 0.52)
     else plugs(j, 1, colors[j])
   }
@@ -181,7 +198,11 @@ function construct(layers, layer, step, t, before) {
   const start = top(height[i][0])
   const seat = i < 4 ? (i === 3 ? top(160) : 0) : start
   const above = seat + 1.38
-  if (!before) {
+  if (op && op.plug && step === 3) paint(mask[19], start, body, 0x6487ab, 0.22, 0)
+  if (op && step !== 3) {
+    if (op.tool === 'beam') tag = mask[i === 1 ? 15 : 16][0] || tag
+    elevation = processSurface({ m, layer, op, plane, mask, paint, plugs, top, start, body, color, seat })
+  } else if (!before) {
     if (step === 0) {
       // The floating stencil is a reference plane, not another material.
       elevation = above + 0.45 * (1 - t)
@@ -243,8 +264,8 @@ function construct(layers, layer, step, t, before) {
   return {
     m,
     anchor: tag && point(tag, elevation),
-    center: Math.max(0, step === 0 ? above : body) / 2 - 0.68,
-    span: Math.max(0, step === 0 ? above : body) - floor + 0.6,
+    center: Math.max(0, step === 0 && !op ? above : body) / 2 - 0.68,
+    span: Math.max(0, step === 0 && !op ? above : body) - floor + 0.6,
   }
 }
 

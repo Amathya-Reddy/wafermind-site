@@ -1,3 +1,4 @@
+import { cinema } from './cinema.js'
 import { road, ledger } from './road.js'
 import { createScene, feature } from './model.js'
 import { drawViewer, selection, frame, inspect } from './viewer.js'
@@ -118,6 +119,11 @@ export async function mountIHP(main, signal) {
         <button id="expand" class="hot" aria-expanded="false">GDS viewer ↗</button>
       </div>
     </div>
+    <div class="cinema-launch">
+      <button class="hot" id="movie">▶ Play 3D movie <span id="movieLength"></span></button>
+      <strong>Inside the fab · 23 levels in one fullscreen tour</strong>
+      <small>360° rotation · Zoom · 92 steps</small>
+    </div>
     <div class="deck">
       <aside class="panel" id="route">
         <header><div class="row"><strong>Level map</strong><button id="locate" title="Show current level"><small id="progress"></small></button></div>
@@ -168,6 +174,7 @@ export async function mountIHP(main, signal) {
         </div>
         <nav aria-label="Layer steps">${[1, 2, 3, 4].map((n) => `<button id="step${n}"></button>`).join('')}</nav>
         <div id="inside" aria-live="polite"><small id="phase"></small><h3 id="task"></h3><p id="desc"></p></div>
+        <button id="here"></button>
         <div class="inset">
           <small id="detailLabel"></small>
           <button id="openDetail" aria-label="Expand the exact GDS detail"><canvas id="detail" aria-label="Detail at the outlined region"></canvas></button>
@@ -517,6 +524,9 @@ export async function mountIHP(main, signal) {
       a.n.toLocaleString('en-US') +
       (a.kind === 'Text' ? ' labels' : ' shapes  ·  ' + a.area.toFixed(3) + ' µm² merged')
     $('task').textContent = a.steps[step][0]
+    const cue = film.chapters[i * 4 + step]
+    $('here').textContent = '▶ Watch from here · ' + cue.shots[0].name
+    $('here').title = cue.shots.map((s) => s.name).join(' → ')
     $('phase').textContent = 'Step ' + (step + 1) + ' of 4 · ' + (i < 14 ? a.kind : 'Layout annotation')
     $('build').textContent = i < 14 ? '3D build' : 'Annotate'
     $('list').setAttribute('aria-label', 'Level map · ' + a.title)
@@ -566,6 +576,33 @@ export async function mountIHP(main, signal) {
     selectView(expanded ? 'through' : 'build')
     persist()
   }
+  const film = cinema({
+    layers,
+    root,
+    listen,
+    click,
+    signal,
+    enter() {
+      playback(false)
+      delete $('next').dataset.finish
+      if (expanded) setExpanded(false)
+    },
+    progress(frame, completed, ended) {
+      for (const c of completed) seen[c.layer.i] |= 1 << c.step
+      i = frame.chapter.layer.i
+      step = frame.chapter.step
+      if (ended) $('next').dataset.finish = 'yes'
+      else delete $('next').dataset.finish
+      persist()
+    },
+    leave(frame) {
+      const ended = !!$('next').dataset.finish
+      reset()
+      go(frame.chapter.layer.i, frame.chapter.step)
+      if (ended) finish()
+    },
+  })
+  click('here', () => film.open(i * 4 + step))
   function playback(enable) {
     play = enable
     clearTimeout(timer)
@@ -750,6 +787,7 @@ export async function mountIHP(main, signal) {
   )
   listen(document, 'keydown', (e) => {
     if (
+      film.active() ||
       $('info').open ||
       ![host, main, document.body].includes(document.activeElement) ||
       ['SELECT', 'INPUT'].includes(e.composedPath()[0]?.tagName) ||
@@ -813,6 +851,9 @@ export async function mountIHP(main, signal) {
       <p>Full GDSII downloads the original stream. Layer GDSII retains the cell hierarchy with a single layer and purpose. KLayout reopened every slice and compared its expanded shapes with the original. Overlapping records count separately. Area is the union of the polygons.</p>
       <h3>15 layer numbers • 23 viewer entries</h3>
       <p>Purpose 0 stores drawings, 2 identifies pins, 25 names them and 4 marks boundaries in this stream. Each level covers one pair. Play advances every eight seconds. Next step records your progress locally. Use arrow keys to step through and 0 to reset the view.</p>
+      <h3>Inside the fab</h3>
+      <p>Play 3D movie follows all 92 steps. Watch from here starts at the selected step. Drag to rotate, pinch or scroll to zoom and select Fit to restore the moving camera. You can enlarge the GDS detail while the tour plays. Use A and D to rotate, W and S to tilt, and the arrow keys to change steps.</p>
+      <p>Cutaways illustrate how common machines work. Equipment, motion, scale, colors and timing are teaching models. The exact IHP equipment and recipes cannot be inferred from this file. The scanner displays a field from the drawing before mask processing. Optical inspection shows a surface scan. The separate GDSII inspection reports geometry from the half-adder file. The final nine levels cover layout records at a workstation.</p>
       <h3>What is measured</h3><p>Top views follow a 1 nm database unit. The cut uses horizontal intersections with the drawn shapes. Layer heights use nominal values where specified. Device depth, implants, gate insulation, pattern transfer and 3D separation are schematic. GDSII does not contain recipes, process biases or every mask. The floating stencil locates a drawing over the real GDS field. Inspect cuts away the near half at the section line. Heights, isolation, beam motion and thin surface colors illustrate the process. Pins and labels are layout annotations. Lower dielectric is hidden in 3D to reveal conductors.</p>
       <p><a href="${repo}libs.doc/doc/SG13CMOS5L_os_process_spec.pdf" target="_blank" rel="noopener">IHP SG13CMOS5L process specification, revision 0.2, §§ 1.4 and 3.6 →</a><br>
       <a href="${repo}libs.tech/klayout/tech/sg13cmos5l.lyp" target="_blank" rel="noopener">IHP KLayout layer definitions →</a></p>

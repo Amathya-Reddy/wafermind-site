@@ -7,6 +7,7 @@ import { chromium } from 'playwright'
 import { candidate, fingerprint, serve } from './site-candidate.mjs'
 import { isolate } from './test-network.mjs'
 import { checkWorkbench, checkPhysicalOutput, checkBuildMotion, checkStages } from './test-build-browser.mjs'
+import { checkMovie, checkContinuousMovie } from './test-ihp-movie.mjs'
 import { checkLayerLab } from './test-layer-lab.mjs'
 import { checkTour } from './test-lab-browser.mjs'
 import { checkSurfer } from './test-surfer.mjs'
@@ -74,6 +75,7 @@ async function smoke(browser, width) {
         .some(entry => /\/tree\.(?:[\w-]+\.)?(js|css)/.test(entry.name))), false)
     } else if (route === 'lab/') {
       await checkLayerLab(page, width)
+      await checkMovie(page, width)
       await page.goto(base + 'lessons/')
       await page.locator('.sector').first().waitFor()
       await checkHeader(page)
@@ -227,6 +229,11 @@ try {
     await checkBuildMotion(browser, base)
     await checkPhysicalOutput(browser, base)
     await checkTour(browser, base)
+    const movie = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 1280, height: 800 } })
+    movie.on('pageerror', error => errors.push(error.message))
+    await isolate(movie, base, errors)
+    await checkContinuousMovie(movie, base + 'lab/')
+    await movie.close()
     for (const width of [1366, 390, 320]) await smoke(browser, width)
   } finally {
     await browser.close()

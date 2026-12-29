@@ -125,4 +125,14 @@ export const cinemaStyle = `
  #exitMovie{margin-left:auto}
  .transport{padding-bottom:3px}
 }
+
+#scope{font-size:12px;max-width:120px;padding-inline:6px;color:var(--mint)}
+#operation{font-size:clamp(10px,1vw,13px);letter-spacing:.04em}
+@media(max-width:1150px),(max-height:520px){#gesture{display:none}}
+@media(max-width:410px),(max-height:520px){
+ #film .lens-controls{gap:4px}
+ #film .lens-controls button,#film .lens-controls select{padding-inline:6px;min-width:31px;font-size:11px}
+ #film #camera{min-width:45px}
+ #operation{font-size:10px;letter-spacing:.01em}
+}
 `

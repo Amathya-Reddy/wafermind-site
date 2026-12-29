@@ -44,8 +44,26 @@ export async function checkMovie(page, width) {
   assert.equal(await el('progress').textContent(), progress)
   await press('movie')
   assert.equal(await el('film').getAttribute('data-tool'), 'load')
-  await el('rate').selectOption('4')
   await press('toggleMovie')
+  const exposure = chapters[0].shots.find((s) => s.tool === 'expose')
+  const seek = (t) =>
+    el('seek').evaluate((slider, seconds) => {
+      slider.value = seconds
+      slider.dispatchEvent(new Event('input'))
+    }, t)
+  await seek(exposure.from + exposure.duration / 2)
+  const view = () => el('machine').getAttribute('data-view')
+  assert.equal(await view(), 'field')
+  await el('scope').selectOption('tool')
+  assert.equal(await view(), 'tool')
+  await el('scope').selectOption('field')
+  assert.equal(await view(), 'field')
+  await el('scope').selectOption('follow')
+  await seek(exposure.from + 0.2)
+  assert.equal(await view(), 'tool')
+  await seek(exposure.from - 3.5)
+  assert.equal(await view(), 'transport')
+  await el('rate').selectOption('4')
   await el('seek').evaluate((s, t) => {
     s.value = t
     s.dispatchEvent(new Event('input'))
@@ -77,6 +95,10 @@ export async function checkContinuousMovie(page, url) {
     await page.clock.fastForward(target - now)
     now = target
     assert.equal(await el('film').getAttribute('data-tool'), s.tool)
+    assert.equal(
+      await el('machine').getAttribute('data-view'),
+      s.route ? 'transport' : s.station ? 'field' : 'review',
+    )
     assert.equal(await el('toolName').textContent(), s.name)
     assert.equal(await el('narration').textContent(), s.caption)
     assert.ok(await el('machine').evaluate((canvas) => canvas.width > 0 && canvas.height > 0))

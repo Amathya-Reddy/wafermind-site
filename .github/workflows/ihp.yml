@@ -1,6 +1,8 @@
 name: Independent IHP core acceptance
 on:
-  workflow_dispatch:
+  push:
+    branches: ['build/ihp-regression-777f733']
+    paths: ['.github/workflows/ihp.yml']
 permissions:
   contents: read
 jobs:

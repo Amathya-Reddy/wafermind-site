@@ -86,3 +86,56 @@ test('switching projects discards a late submission and still permits the next e
   assert.equal(await stale, undefined)
   assert.equal(calls, 2)
 })
+
+test('same-job snapshots cannot undo an acknowledged cancellation', async () => {
+  const delayed = Promise.withResolvers()
+  const { runs, seen } = scenario({
+    events: () => delayed.promise,
+    cancel: async () => ({ status: 'cancelled' }),
+  })
+  const watching = runs.watch('one', 'simulate')
+  await runs.cancel()
+  delayed.resolve(feed({id:'one', status:'queued'}, {id:'one', status:'running'}))
+  await watching
+  assert.deepEqual(seen, ['one simulate', 'cancelled'])
+})
+
+test('stopping is monotone through stale frames and completion may still win', async () => {
+  const delayed = Promise.withResolvers()
+  let cancels = 0
+  const { runs, seen } = scenario({
+    events: () => delayed.promise,
+    cancel: async () => { cancels++; return { status:'stopping' } },
+  })
+  const watching = runs.watch('one', 'route')
+  await runs.cancel()
+  await runs.cancel()
+  delayed.resolve(feed({status:'running'}, {status:'completed'}))
+  await watching
+  assert.deepEqual(seen, ['one route', 'stopping', 'completed', 'finish one'])
+  assert.equal(cancels, 1)
+})
+
+test('a connection with progress does not consume one of the four empty retries', async () => {
+  let reads = 0
+  const { runs, seen } = scenario({
+    events: () => ++reads === 1 ? feed({ status:'queued' }) :
+      reads <= 4 ? feed() : feed({status:'completed'}),
+  })
+  await runs.watch('one','validate')
+  assert.equal(seen.at(-1),'finish one')
+  assert.equal(reads,5)
+})
+
+test('cancelled remains terminal even when the late event stream is empty', async () => {
+  const delayed = Promise.withResolvers()
+  const { runs, seen } = scenario({
+    events: () => delayed.promise,
+    cancel: async () => ({status:'cancelled'}),
+  })
+  const watching = runs.watch('one','simulate')
+  await runs.cancel()
+  delayed.resolve(feed())
+  await watching
+  assert.deepEqual(seen, ['one simulate','cancelled'])
+})

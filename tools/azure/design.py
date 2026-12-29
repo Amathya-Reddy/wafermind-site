@@ -64,6 +64,8 @@ def simulate(files,bench,name,wave=False,gate=False,project=None,powered=False):
                           P(name+'.compile.log').read_text(errors='replace'),re.I):
         raise RuntimeError('A gate-level bench cannot override parameters of the synthesized chip.')
     # Treat $stop as a failure. Gate replay must not overwrite the RTL waveform.
+    if not gate and name in ('simulation','reference'):
+        report('simulation-command','Starting vvp · '+name+'.log')
     command(['vvp','-N',name+'.out']+(['-none'] if gate else []),name+'.log',limit=15)
     out=P(name+'.log').read_text(errors='replace')
     error=re.search(r'^(?:FATAL|ERROR):.*',out,re.M)
@@ -173,9 +175,9 @@ def run_sim(p, io, rtl, tb):
         if not tb:
             put('simulation.log','Generated smoke test · '+coverage+'\n'+(P('reference.log').read_text() if vectors else ''))
         for line in P('simulation.log').read_text(errors='replace').splitlines()[:35]:
-            report('simulate',line[:330])
+            report('simulation-output',line[:330])
         return dict(coverage=coverage,bench=p['bench'] if tb else None,
-                    reason=reason,status='skipped' if not tb and not vectors else 'completed')
+                    reason=reason,status='skipped' if not tb and not vectors else ('warning' if vectors and reason else 'completed'))
 
 
 def replay_files(p, io, netlist, powered):
@@ -367,7 +369,7 @@ def main():
                         check='bench' if tb and 'gates' in result['checks'] else 'gates'
                         result['checks'][check]='failed · '+str(e)[:420]
                         put(root/'verification.json',json.dumps(result,indent=2))
-                        report('result',result)
+                        report('result',dict(result,status='failed'))
                         raise
                     result.update(gates or {})
                     prove_combinational(p,io,rtl,result['checks'])
@@ -375,7 +377,7 @@ def main():
                         result.update(status='warning',reason='Review disabled, unavailable or failed verification checks.')
                     put(root/'verification.json',json.dumps(result,indent=2))
                     if any(s.startswith('failed') for s in result['checks'].values()):
-                        report('result',result)
+                        report('result',dict(result,status='failed'))
                         raise RuntimeError('Verification failed. Inspect the individual checks and reports.')
                 if stage=='gds':
                     result.update(export(p))

@@ -188,9 +188,10 @@ def run(req):
                 if stage=='warning':
                     note(state['stage'],msg,'raw','warning')
                 elif stage=='failure':failure=msg
+                elif stage in ('simulation-command','simulation-output') and state['stage']=='simulate':
+                    note('simulate',msg,'command' if stage=='simulation-command' else 'raw')
                 elif stage in plan:
-                    if stage=='simulate' and stage not in times:note(stage,'Starting vvp · simulation.log','command')
-                    note(stage,msg,'raw' if stage=='simulate' else 'status')
+                    note(stage,msg,'status')
         if proc.wait()!=0:
             raise RuntimeError(failure or ('The 835 s processing deadline expired.' if not deadline.is_alive() else 'The isolated process ended without a result.'))
         if list(state['stages'])!=plan or any(x.get('status') not in ('reused','completed','skipped','warning') for x in state['stages'].values()):

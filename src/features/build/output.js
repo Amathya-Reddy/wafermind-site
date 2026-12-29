@@ -91,3 +91,26 @@ export function designSummary(d){
  if(d.clockPorts.length!==1||d.unresolvedClocks.length)return kind+' · Review clock connectivity'
  return kind+' · Clock '+d.clockPorts[0]+' · '+d.periodNs+' ns'
 }
+
+// Previous IHP workers labeled the checkpoint notice as simulator output.
+// Keep the archived log intact and only adapt the view of a verified restore.
+export function visibleEvents(events,simulation){
+ if(!events||!(simulation?.reusedFrom||simulation?.status==='reused'))return events
+ return events.filter(e=>!(e.stage==='simulate'&&e.type==='command'&&e.message==='Starting vvp · simulation.log'))
+  .map(e=>e.stage==='simulate'&&e.type==='raw'&&e.message==='Restored hash-verified simulate checkpoint'?{...e,type:'status'}:e)
+}
+
+// History and rolling deployments can still return pre-fix stage snapshots.
+export function stageSnapshot(run){
+ const stages=run.stages
+ if(!stages)return run
+ const {simulate,verify}=stages
+ const traceWarning=['completed','reused'].includes(simulate?.status)&&/^RTL (sample |trace )/.test(simulate.reason||'')
+ const checkFailed=['completed','warning'].includes(verify?.status)&&Object.values(verify.checks||{}).some(v=>/^failed\b/.test(v))
+ const events=visibleEvents(run.events,simulate)
+ if(!traceWarning&&!checkFailed&&events===run.events)return run
+ const next={...stages}
+ if(traceWarning)next.simulate={...simulate,status:'warning'}
+ if(checkFailed)next.verify={...verify,status:'failed'}
+ return {...run,stages:next,events}
+}

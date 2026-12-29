@@ -92,7 +92,7 @@ const ctx=vm.createContext({stages,renderSteps,...config,...outputs,...diag,...s
   if(url.endsWith('/input'))return Response.json(submissions[Number(url.match(/job(\d+)/)[1])])
   if(url.endsWith('/events')){
    const i=Number(url.match(/job(\d+)/)[1]),target=submissions[i].target
-   return new Response(new ReadableStream({start(c){pendingEvents[i]=()=>{c.enqueue(new TextEncoder().encode('data: '+JSON.stringify({id:'job'+i,status:'completed',target,plan:[target],stages:{[target]:{status:'completed'}},platform:'sky130hd'})+'\n\n'));c.close()}}}))
+   return new Response(new ReadableStream({start(c){pendingEvents[i]=()=>{c.enqueue(new TextEncoder().encode('data: '+JSON.stringify({id:'job'+i,status:'completed',target,plan:[target],stages:{[target]:{status:'completed'}},platform:'sky130hd',...storage.result})+'\n\n'));c.close()}}}))
   }
   throw new Error('Unexpected URL '+url)
  },
@@ -367,4 +367,66 @@ test('a plain x.v edit no longer runs the unrelated stock counter bench',async()
  waiting.shift()()
  await posted
  await openFinish(0)
+})
+
+test('a changed draft does not replace the queued run label or conceal the stage being built',async()=>{
+ const {$,edit,waiting,openFinish,getDraft,listeners}=openBuild()
+ const request=$('run').click()
+ waiting.shift()()
+ await request
+ edit($('editor').value+'\n// edit after acceptance')
+ listeners.get('pagehide')()
+ const label=$('progress').textContent,steps=$('steps').innerHTML
+ assert.equal(getDraft().changed,true)
+ assert.equal($('stop').hidden,false)
+ await openFinish(0)
+ assert.equal(label,'queued')
+ assert.doesNotMatch(steps,/Simulation · requires rebuild/)
+ assert.equal($('progress').textContent,'Prior run')
+ assert.match($('results').innerHTML,/draft has changed/)
+})
+
+test('all eleven inspect actions and opening and dismissing the setup do not submit',async()=>{
+ const {$,document,play,requests,submissions,waiting,openFinish}=openBuild()
+ for(const [stage] of stages) document.step.find(b=>b.dataset.step===stage).click()
+ await play('validate').click()
+ await $('close').click()
+ assert.deepEqual(requests,[])
+ const request=play('simulate').click()
+ assert.deepEqual(submissions.map(p=>[p.target,p.action]),[['simulate','stage']])
+ waiting.shift()()
+ await request
+ await openFinish(0)
+ assert.deepEqual(requests,[['POST','/jobs'],['GET','/jobs/job0/events']])
+})
+
+test('old and new workers show inconclusive samples as a warning in Output and the stage list',async()=>{
+ for(const status of ['completed','reused','warning']){
+  const reason='RTL sample 0 unknown or invalid y=x.'
+  const result={stages:{simulate:{status,reason}}}
+  const {$,waiting,openFinish}=openBuild(undefined,{result})
+  const request=$('run').click()
+  waiting.shift()()
+  await request
+  await openFinish(0)
+  assert.match($('steps').innerHTML,/Simulation · warning/)
+  assert.match($('results').innerHTML,/Review the trace/)
+  assert.ok($('results').innerHTML.includes(reason))
+  assert.equal($('issueCount').textContent,1)
+ }
+})
+
+test('legacy history preserves raw logs but presents checkpoint restores and failed checks truthfully',()=>{
+ const events=[{stage:'simulate',type:'command',message:'Starting vvp · simulation.log'},
+  {stage:'simulate',type:'raw',message:'Restored hash-verified simulate checkpoint'}]
+ const original={events,stages:{simulate:{status:'reused'},verify:{status:'completed',checks:{gates:'failed · mismatch'}}}}
+ const displayed=outputs.stageSnapshot(original)
+ assert.equal(outputs.liveOutput(displayed.events),'')
+ assert.deepEqual(displayed.events.map(e=>e.type),['status'])
+ assert.equal(displayed.stages.verify.status,'failed')
+ assert.equal(original.stages.verify.status,'completed')
+ assert.equal(original.events.length,2)
+ assert.equal(original.events[1].type,'raw')
+ const clean={events,stages:{simulate:{status:'completed'},verify:{status:'warning',checks:{gates:'unavailable'}}}}
+ assert.equal(outputs.stageSnapshot(clean),clean)
 })

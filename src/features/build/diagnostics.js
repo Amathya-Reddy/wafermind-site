@@ -82,7 +82,9 @@ export function analyzeRun(s,events){
  }
  for(const r of rows)if(r.problem)add(r,['MANIFEST','handoff','Review the stage manifest','Compare the archived outputs with the listed artifacts before reusing this build.'])
  const timing=s.stages?.timing?.timing
- if(['violated','incomplete'].includes(timing))add({stage:'timing'},['STA','design','Timing '+timing,'Inspect setup and hold paths, clock periods and the extracted timing report.'])
+ const sim=s.stages?.simulate
+ if(sim?.status==='warning'&&sim.reason)add({stage:'simulate',message:sim.reason},['RTL-TRACE','design','Generated samples are inconclusive','Inspect the generated trace and reset sequence. Use an assertion-based testbench.'])
+ if(['violated','incomplete','negative slack','analysis incomplete'].includes(timing))add({stage:'timing'},['STA','design','Timing '+timing,'Inspect setup and hold paths, clock periods and the extracted timing report.'])
  const rank=Object.keys(categories)
  const groups=[...map.values()].sort((a,b)=>rank.indexOf(a.kind)-rank.indexOf(b.kind)||b.count-a.count)
  return {groups,rows,warnings,errors}

@@ -1,7 +1,7 @@
 import {normalize,dialog,portTable,readConfig,domainRow,analysisDetails,limitations} from './configuration.js'
 import {analyzeRun,categories,platformNote,detectedTemplate} from './diagnostics.js'
 import {$,esc,bytes,icon,modal,closeModal,waveform,layout} from './views.js'
-import {liveOutput,displayOutput,diagnostics,runWarnings,sourceKind,sameSources,pastedPair,verilogCode,declaredModules,moduleFilenames,designSummary,simulatorBookkeeping,logOrigin} from './output.js'
+import {stageSnapshot,visibleEvents,liveOutput,displayOutput,diagnostics,runWarnings,sourceKind,sameSources,pastedPair,verilogCode,declaredModules,moduleFilenames,designSummary,simulatorBookkeeping,logOrigin} from './output.js'
 import {example,starterBuildFiles} from './example.js'
 import {createDraftStore} from './drafts.js'
 import { authentication } from '../firebase-client.js'
@@ -322,20 +322,21 @@ function flow(){
  const through=keys.indexOf(target)
  const plan=run?.plan||keys.slice(0,through+1)
  const pending=!!active(run)
+ const showInvalid=p.changed&&!pending&&!submitting
  $('run-label').textContent=submitting?'Submitting…':'Run simulation'
  $('untilStage').disabled=$('completeFlow').disabled=$('timingSettings').disabled=!!pending||submitting
  $('untilStage').hidden=['simulate','gds','validate'].includes(selected)
  $('run').hidden=pending;$('run').disabled=submitting;$('stop').hidden=!pending;$('stop').disabled=run?.status==='stopping'
  $('download').disabled=!run?.packaged||!run?.artifacts?.length||pending
  $('saveLog').disabled=$('download').disabled
- $('progress').textContent=submitting?'Submitting':run?p.changed?'Prior run':run.status==='completed'?'Complete':run.status:'Ready'
+ $('progress').textContent=submitting?'Submitting':run?showInvalid?'Prior run':run.status==='completed'?'Complete':run.status:'Ready'
  $('progress').dataset.state=submitting?'submitting':pending?run.status:run&&p.changed?'prior':run?.status||'ready'
  const progress=document.querySelector('progress')
  progress.hidden=!run;progress.max=plan.length||1;progress.value=Object.values(run?.stages||{}).filter(s=>['completed','warning','skipped','reused'].includes(s.status)).length
  renderSteps($('steps'), {
    selected, target, plan, state:run, pending:pending||submitting, submitting,
    run:handle(key=>configure(key,'stage')),configured:p.configured,
-   invalid: p.changed?keys.slice(Math.max(0,keys.indexOf(p.invalidFrom))):[],
+   invalid: showInvalid?keys.slice(Math.max(0,keys.indexOf(p.invalidFrom))):[],
    inspect(key) {
      selected=key
      flow()
@@ -343,7 +344,7 @@ function flow(){
    },
  })
  const [k,name,tool,desc]=stages[keys.indexOf(selected)]||stages[0]
- const stale=p.changed&&keys.indexOf(k)>=Math.max(0,keys.indexOf(p.invalidFrom))
+ const stale=showInvalid&&keys.indexOf(k)>=Math.max(0,keys.indexOf(p.invalidFrom))
  const item=stale?null:run?.stages?.[k]
  $('stageinfo').innerHTML='<h3>'+tool+(stale?' · Requires rebuild':item?' · '+esc(item.status):p.configured.includes(k)?' · Configured':' · Pending')+'</h3>'+esc(item?.reason||desc)+(k!=='validate'?stageMetrics(k,item):'')+(item?'<button class="link" id="stageDetails">Inspect stage →</button>':'')
  if(run?.command&&run.stage===k)$('stageinfo').insertAdjacentHTML('beforeend','<p>Running '+esc(run.command.tool)+' · '+esc(run.command.version)+'</p>')
@@ -439,7 +440,9 @@ function renderOutput(box,files,finished,intro,report){
  const warningCount=Math.max(runWarnings(state.stages),report.warnings)
  const failed=state.status==='failed'
  const failedStage=Object.keys(state.stages||{}).find(k=>state.stages[k].status==='failed')
- const title=failed?label(failedStage||state.stage||state.target)+' failed':state.status==='completed'?(state.target==='gds'?'GDSII exported · Signoff not established':state.target==='verify'?'Verification finished · Review each check':label(state.target)+' complete'):state.status==='cancelled'?'Run cancelled':label(state.stage||state.target)+' · '+state.status
+ const simulation=state.stages?.simulate
+ const simulationWarning=simulation?.status==='warning'&&simulation.reason
+ const title=failed?label(failedStage||state.stage||state.target)+' failed':state.status==='completed'?(state.target==='gds'?'GDSII exported · Signoff not established':state.target==='verify'?'Verification finished · Review each check':state.target==='simulate'&&simulationWarning?'Simulation finished · Review the trace':label(state.target)+' complete'):state.status==='cancelled'?'Run cancelled':label(state.stage||state.target)+' · '+state.status
  const action=(pattern,name)=>{
   const i=files.findIndex(a=>pattern.test(a.path))
   if(i<0||!finished||!state.packaged)return ''
@@ -449,7 +452,7 @@ function renderOutput(box,files,finished,intro,report){
  const errors=failed?diagnostics(events):''
  const timing=state.stages?.timing
  const transcriptAction=log&&finished&&state.packaged?'<button data-download="'+files.indexOf(log)+'" title="Download simulator transcript" aria-label="Download simulator transcript">'+icon('download')+'</button>':''
- const summary='<div class="outhead"><strong class="'+(failed?'error':finished&&state.status==='completed'?'done':'')+'">'+esc(title)+'</strong>'+
+ const summary='<div class="outhead"><strong class="'+(failed?'error':simulationWarning?'warning':finished&&state.status==='completed'?'done':'')+'">'+esc(title)+'</strong>'+
   (warningCount||report.groups.length?'<button class="warnlink" id="showWarnings">'+(report.groups.length?report.groups.length+' group'+(report.groups.length===1?'':'s'):'Diagnostics')+(warningCount?' · '+warningCount+' warning'+(warningCount===1?'':'s'):'')+'</button>':'')+
   (failed?'<button id="showFailure">Inspect logs</button>':'')+
   (!p.changed&&state.target==='gds'&&state.status==='completed'&&state.packaged&&files.some(a=>a.path.endsWith('.gds'))?'<button class="primary" data-download="'+files.findIndex(a=>a.path.endsWith('.gds'))+'">Download GDSII</button>':'')+
@@ -464,6 +467,7 @@ function renderOutput(box,files,finished,intro,report){
   else if(failed&&!errors&&!intro)message='Open Logs to see where the run stopped.'
  }
  box.innerHTML=summary+(state.design?'<div class="meta">'+esc(designSummary(state.design))+'</div>':'')+intro+
+  (simulationWarning?'<div class="warning">'+esc(simulationWarning)+'</div>':'')+
   (timing?.timing?'<div class="'+(timing.timing==='reported paths met'?'meta':'warning')+'">Timing · '+esc(timing.timing)+'</div>':'')+
   (errors?'<pre class="outtext error">'+esc(errors)+'</pre>':'')+
   (outputError?'<div class="warning">Could not load the saved transcript. <button class="link" id="retryOutput">Retry</button></div>':'')+
@@ -515,7 +519,7 @@ function render(){
  }
  const checks=Object.entries(state.stages?.verify?.checks||{})
  const problems=checks.filter(([,v])=>!v.startsWith('passed'))
- const intro=(p.changed?'<div class="warning">Previous run · The draft has changed. Rebuild to refresh these results.</div>':'')+(!active(state)&&!state.packaged&&state.status!=='cancelled'?'<div class="warning">No archive available. Rebuild to generate fresh files.</div>':'')+(state.error?'<div class="error">'+esc(state.error)+'</div>':'')+(problems.length?'<div class="warning">'+problems.map(([k,v])=>esc(k.toUpperCase()+' · '+v)).join(' / ')+'</div>':'')
+ const intro=(p.changed?'<div class="warning">'+(active(state)?'This run uses an earlier draft. New edits are outside this run.':'Previous run · The draft has changed. Rebuild to refresh these results.')+'</div>':'')+(!active(state)&&!state.packaged&&state.status!=='cancelled'?'<div class="warning">No archive available. Rebuild to generate fresh files.</div>':'')+(state.error?'<div class="error">'+esc(state.error)+'</div>':'')+(problems.length?'<div class="warning">'+problems.map(([k,v])=>esc(k.toUpperCase()+' · '+v)).join(' / ')+'</div>':'')
  if(view==='issues')return issuePanel(box,intro,report)
  if(view==='output')return renderOutput(box,files,finished,intro+checks.filter(([,v])=>v.startsWith('passed')).map(([k,v])=>'<div class="meta">'+esc(k.toUpperCase()+' · '+v)+'</div>').join(''),report)
  if(view==='log'){
@@ -524,6 +528,10 @@ function render(){
   const list=source.filter(e=>(!keyword||[e.message,e.tool,logOrigin(e),e.stage].join(' ').toLowerCase().includes(keyword))&&(!filter||e.stage===filter)&&(!level||level===e.severity)&&(raw||keyword||e.stage==='simulate'||e.type!=='raw'||e.severity!=='info')&&(raw||e.type!=='artifact')&&(raw||keyword||level||e.stage!=='simulate'||e.type!=='raw'||e.severity!=='info'||!simulatorBookkeeping(e.message)))
   const sourceLabel=e=>e.severity!=='info'?[e.stage&&label(e.stage),logOrigin(e),e.category].filter(Boolean).join(' · '):e.category
   const text=list.slice(-1000).map(e=>'<div class="entry '+(e.severity==='info'?(e.type==='raw'?'raw':''):e.severity==='fatal'?'error':e.severity)+'"><time>'+new Date(e.time).toLocaleTimeString('en-GB')+'</time><span title="'+esc(e.tool)+'">'+esc(e.message)+(sourceLabel(e)?'<br><small>'+esc(sourceLabel(e))+'</small>':'')+(e.guidance?'<br><small>'+esc(e.guidance)+'</small>':'')+'</span></div>').join('')
+  if(state.status==='stopping'&&!source.length){
+   box.innerHTML=intro+empty('Stopping the run','Waiting for cancellation to be confirmed.')
+   return
+  }
   const waiting=!finished&&!source.length
   box.innerHTML=intro+(waiting?empty(state.status==='queued'?'Waiting for a worker':'Starting the worker',state.status==='queued'?'Azure has accepted the request. Waiting for an available worker.':state.boot==='tools'?'The worker is online and is preparing the tools.':'Azure is allocating the worker and loading the tool image.'):text||empty('No matching events',finished?'Change filters or enable Raw to inspect tool output.':'Waiting for the next event.'))
   if(list.length>1000)box.insertAdjacentHTML('afterbegin','<div class="meta">Last 1,000 matches · Download the complete log above.</div>')
@@ -599,6 +607,7 @@ const runs=createRunController(client,{
   state={id,status:'queued',target,platform:p.platform};flow();switchView('log',false)
  },
  progress(next){
+  next=stageSnapshot(next)
   if(next.stage&&next.stage!==state.stage)selected=next.stage
   // The server sends a moving window of events. Keep simulator output when
   // later place-and-route messages roll it out of view.
@@ -613,11 +622,17 @@ const runs=createRunController(client,{
   if(!next.packaged||!next.artifacts?.length)return
   const log=await (await getFile('events.jsonl',id)).text()
   if(token!==runs.generation)return
-  allEvents=log.trim().split('\n').filter(Boolean).map(s=>JSON.parse(s))
+  allEvents=visibleEvents(log.trim().split('\n').filter(Boolean).map(s=>JSON.parse(s)),state.stages?.simulate)
   if(['issues','output','log'].includes(view))render()
   else $('issueCount').textContent=analyzeRun(state,allEvents).groups.length||''
  },
- cancelled(status){state.status=status;flow();render()},
+ cancelled(status){
+  state={...state,status,command:null}
+  if(status==='cancelled'&&state.stages?.[state.stage]?.status==='running'){
+   state.stages={...state.stages,[state.stage]:{...state.stages[state.stage],status}}
+  }
+  flow();render()
+ },
  logFailed(){notice('The run finished. Reopen History to retry loading the full log.')},
  interrupted(){
   notice('The connection to the run was interrupted. It may still be running. Open History to reconnect.')

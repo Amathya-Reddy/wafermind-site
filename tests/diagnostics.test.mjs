@@ -48,3 +48,17 @@ test('multi-clock templates never guess crossings or periods',()=>{
  assert.equal(t.ioClocks.q,'a')
  assert.throws(()=>validateClocks(t))
 })
+
+test('IHP timing review survives an empty event window and checkpoint reuse',()=>{
+ for(const timing of ['negative slack','analysis incomplete','violated','incomplete']){
+  const result=analyzeRun({status:'completed',stages:{timing:{timing,status:'warning',reusedFrom:'old'}}},[])
+  assert.deepEqual(result.groups.map(g=>g.code),['STA'],timing)
+ }
+ assert.equal(analyzeRun({stages:{timing:{timing:'reported paths met'}}},[]).groups.length,0)
+})
+
+test('an inconclusive generated simulation has a durable design review',()=>{
+ const step={status:'warning',reason:'RTL sample 0 unknown or invalid y=x.'}
+ const result=analyzeRun({status:'completed',stages:{simulate:step}},[])
+ assert.deepEqual(result.groups.map(g=>g.code),['RTL-TRACE'])
+})

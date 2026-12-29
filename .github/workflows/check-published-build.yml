@@ -1,0 +1,24 @@
+name: Verify published Build on desktop and touch
+on:
+  push:
+    branches: ['build/live-777f733-once']
+    paths: ['.github/workflows/check-published-build.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.event.before == '777f7332616ff311b43c850836ff302d5e8f9605' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 48
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npx --no-install playwright install --with-deps --only-shell chromium
+      - name: Verify the deployed bundle and run one public counter per viewport
+        run: node tools/check-published-build.mjs

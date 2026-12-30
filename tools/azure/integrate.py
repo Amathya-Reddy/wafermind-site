@@ -147,7 +147,7 @@ def integrate(source):
         if name=='model.py':previous=source_validation(previous.decode()).encode()
         service[name]=previous.rstrip()+b'\n'+body.encode()
     service['api.py']=scheduler(service['api.py'].decode()).encode()
-    for name in SHARED+['ihp_service.py']:
+    for name in SHARED+['ihp_service.py','physical_boot.py']:
         service[name]=(HERE/name).read_bytes()
     pack('updated.zip',service)
     pack('kit.zip',{name:(HERE/name).read_bytes() for name in KIT})

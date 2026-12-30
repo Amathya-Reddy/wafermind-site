@@ -19,3 +19,20 @@ jobs:
           image=ghcr.io/librelane/librelane@sha256:95c84e53d1859d0c2a1a766038679845b0cfd215d317785880c909d949818e07
           docker pull "$image" > /dev/null
           docker run --rm --cpus=2 --memory=4g -v "$PWD/tools/azure":/opt/wm:ro --entrypoint /bin/sh "$image" -c 'python3 -u -B /opt/wm/worker.py && python3 -m zipfile -t /tmp/bundle.zip'
+  regional-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Rebuild the private runtime from verified LibreLane objects
+        run: |
+          mkdir "$RUNNER_TEMP/runtime"
+          python3 -B tools/azure/pack_physical.py "$RUNNER_TEMP/runtime"
+      - name: Verify through GDSII using the lightweight launch image
+        run: |
+          image=$(cd tools/azure && python3 -B -c 'import ihp_service; print(ihp_service.RTL_IMAGE)')
+          docker run --rm --cpus=2 --memory=4g --entrypoint /usr/bin/python3 \
+            -v "$PWD/tools/azure":/check:ro -v "$RUNNER_TEMP/runtime/physical.zip":/release.zip:ro \
+            "$image" -B -u /check/check_physical.py /release.zip

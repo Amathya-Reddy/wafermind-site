@@ -86,7 +86,19 @@ button.hot{background:linear-gradient(105deg,#63f0cf,#59e1de);box-shadow:0 3px 1
 .bar button{flex:1 1 auto;white-space:nowrap;padding:6px;font-size:12px;min-height:35px;border:1px solid transparent;background:transparent;color:#bcd1e3}
 .bar button:hover{background:#1c3446}
 .bar button[aria-pressed=true]{color:var(--mint);background:#173b42;border-color:#34736c}
-#repeat{position:absolute;bottom:13px;left:13px;padding:4px 11px;background:#0a1929cb;color:#d4eaf5;font-size:12px}
+#modelActions{position:absolute;bottom:12px;left:12px;display:flex;gap:5px}
+#modelActions button{padding:4px 10px;font-size:13px}
+#insulation{display:flex;gap:6px;align-items:center;cursor:pointer;font-size:14px;color:var(--ink);min-height:32px}
+#fillDielectric{accent-color:var(--mint);width:16px;height:16px;margin:0}
+#cross{display:flex;align-items:center;gap:10px;flex-basis:100%;font-size:14px;color:var(--ink)}
+#cut{flex:1;min-width:54px;width:0;accent-color:var(--mint);cursor:ew-resize;height:32px;margin:0}
+#position{font:13px var(--mono);color:var(--mint)}
+#mid{min-height:32px;padding:3px 10px}
+@media(max-width:420px){
+ #cross{gap:6px;font-size:13px}#position{font-size:12px}
+ #modelActions{left:6px;gap:3px}#modelActions button{padding:4px 7px;min-height:40px;font-size:12px}
+ #zoom{right:6px;gap:3px}
+}
 .readout{min-height:42px;padding:10px 14px;border-top:1px solid var(--edge);font:12px/1.55 Geist,sans-serif;color:var(--dim);display:flex;flex-wrap:wrap;align-items:center;gap:5px 15px}
 #split{display:flex;align-items:center;gap:8px}
 #split input{width:115px;accent-color:var(--mint)}

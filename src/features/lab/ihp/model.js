@@ -1,5 +1,6 @@
 // One micrometre in GDSII is 1000 integer database units. Mesh space is
 // normalized to a ten-unit field. GDS y points away from the camera.
+import { hardware } from './hardware.js'
 import { material, processSurface } from './surface.js'
 import { spans, shapes, intersect, minus, height } from './render.js'
 import { Model, Renderer, blend } from '../render.js'
@@ -25,7 +26,7 @@ export function patches(layers, layer) {
     }
   breaks.add((v + y) / 2)
   const edges = [...breaks].sort((a, b) => a - b)
-  const result = Array.from({ length: 29 }, () => [])
+  const result = Array.from({ length: 30 }, () => [])
   let last = new Map()
   for (let b = 1; b < edges.length; b++) {
     const bottom = edges[b - 1],
@@ -44,6 +45,9 @@ export function patches(layers, layer) {
     // Complements around contacts, vias and buried wiring keep the
     // insulating material in place when the next operation begins.
     for (let j = 4; j <= 12; j++) row.push(minus(region, row[j]))
+    // The bottom of the contact dielectric must leave both exposed
+    // active contacts and the already patterned gate polysilicon clear.
+    row.push(minus(row[20], row[2]))
     row.forEach((intervals, i) => {
       for (const [left, right] of intervals) {
         const key = i + '-' + left + '-' + right
@@ -83,14 +87,16 @@ export function feature(layer, step) {
   )
 }
 
-export function construct(layers, layer, step, t, before, station) {
+export function construct(layers, layer, step, t, before, station, cutY, insulate = false) {
   const op = station ? material(station, t) : null
   const i = layer.i,
     window = cropFor(layer),
     [x, y, u, v] = window
   const fullMask = patches(layers, layer)
-  // At inspection remove the near half up to the exact section coordinate.
-  const edge = step === 3 && !before ? Math.round(y + ((v - y) * t) / 2) : y
+  // Start the cut at the near edge. Keep at least one database unit of
+  // material behind the selected section, even at the end of the slider.
+  const target = Math.min(v - 1, Math.max(y, cutY ?? (v + y) / 2))
+  const edge = step === 3 && !before ? Math.round(y + (target - y) * t) : y
   const mask =
     edge === y
       ? fullMask
@@ -121,21 +127,40 @@ export function construct(layers, layer, step, t, before, station) {
   if (op) {
     paint(plane, floor + 0.15, base, 0x263e5b)
   } else {
-    // Cut surface, silicon underneath the STI trench, and the removable stage.
-    m.box(0, floor - 0.23, 0, 10.55, 0.29, 6.94, 0x182e48, 0.065, 0.55)
-    m.box(0, floor - 0.055, 0, 10.34, 0.05, 6.76, 0x42bbae, 0.016, 0.24)
-    m.box(0, floor + 0.07, 0, 10.39, 0.17, 6.79, 0x354e6b, 0.036, 0.5)
-    paint(plane, floor + 0.15, base, 0x162438, 0.4, 0.015)
-    // Holder, datum ticks and corner clamps remain outside the modeled material.
-    for (const end of [-1, 1]) {
-      for (let r = -23; r <= 23; r++) {
-        m.box(r * 0.21, floor + 0.16, end * 3.32, 0.014, 0.018, r % 5 === 0 ? 0.14 : 0.06, 0xc5e8ef, 0, -1)
+    // Keep all fixtures outside the 10 × 6.4 silicon field.
+    m.local(0, floor, 0, 0, 0, 0, () => {
+      hardware(m, 'stage')
+      for (const end of [-1, 1]) {
+        for (let r = -22; r <= 22; r++) {
+          const major = r % 5 === 0
+          m.box(
+            r * 0.204,
+            0.12,
+            end * 3.54,
+            major ? 0.033 : 0.019,
+            0.012,
+            major ? 0.3 : 0.14,
+            major ? 0xffcb8d : 0xc2dcea,
+            0,
+            -1,
+          )
+        }
+        for (const side of [-1, 1]) {
+          m.local(end * 5.235, 0, side * 3.09, 0, side < 0 ? Math.PI : 0, 0, () => hardware(m, 'clamp'))
+        }
       }
-      for (const side of [-1, 1]) {
-        m.box(end * 5.085, floor + 0.18, side * 3.16, 0.19, 0.105, 0.45, 0xa88353, 0.025, 0.75)
-        m.box(end * 5.085, floor + 0.246, side * 3.16, 0.09, 0.03, 0.19, 0xffdc92, 0.009, 0.7)
+    })
+    if (edge > y) {
+      // Vacuum ports and grooves become visible under a sectioned specimen.
+      for (let j = -3; j <= 3; j++) {
+        m.box(j * 1.25, floor + 0.151, 0, 0.046, 0.002, 5.97, 0x0d1725)
+        for (let r = -2; r <= 2; r++) {
+          m.cylinder(j * 1.25, floor + 0.152, 1.16 * r, 0.095, 0.005, 0x50677a, 0.65, 0.084, 10)
+          m.cylinder(j * 1.25, floor + 0.156, 1.16 * r, 0.067, 0.004, 0x030c17, 0.1, 0.067, 10)
+        }
       }
     }
+    paint(plane, floor + 0.15, base, 0x182d44, 0.4, 0.015)
     if (edge > y) {
       m.box(0, floor + 0.17, (cy - edge) * k + 0.015, 10, 0.025, 0.04, 0xffdc7a, 0, -1)
       for (let r = -10; r <= 10; r++) {
@@ -151,9 +176,6 @@ export function construct(layers, layer, step, t, before, station) {
           -1,
         )
       }
-    }
-    for (let r = -4; r <= 4; r++) {
-      m.box(r, floor + 0.09, 3.405, 0.023, 0.082, 0.025, 0x68bfc1, 0, -1)
     }
   }
   const prior = i - 1
@@ -183,6 +205,15 @@ export function construct(layers, layer, step, t, before, station) {
       fill(mask[18], 160)
     } else fill(mask[j], a)
   }
+  if (insulate && !op && !before && step >= 2) {
+    // Stop at the last plug layer. The current metal is still exposed.
+    const lastPlug = i - (i % 2)
+    for (let j = 4; j <= lastPlug; j++) {
+      const [lo, hi] = height[j]
+      if (j === 4) paint(mask[29], 0, top(160), 0x7694b1, 0.16, 0)
+      paint(mask[20 + j - 4], top(j === 4 ? 160 : lo), top(hi), j % 2 ? 0x6080a1 : 0x7694b1, 0.16, 0)
+    }
+  }
   for (let j = 4; j <= prior; j++) {
     if (op) {
       const [bottom, upper] = height[j]
@@ -206,23 +237,31 @@ export function construct(layers, layer, step, t, before, station) {
     if (step === 0) {
       // The floating stencil is a reference plane, not another material.
       elevation = above + 0.45 * (1 - t)
-      paint(mask[i], elevation, elevation + 0.065, color, 0.45, 0.009)
-      paint(plane, elevation - 0.033, elevation - 0.015, 0x368499, -2, 0)
+      m.local(0, elevation, 0, 0, 0, 0, () => hardware(m, 'reticle'))
+      paint(mask[i], elevation, elevation + 0.103, color, 0.5, 0.018)
+      paint(plane, elevation - 0.057, elevation - 0.015, 0x1d5266, -2, 0)
       const bar = 0x5596a6
       for (const d of [-1, 1]) {
-        m.box(0, elevation, 3.26 * d, 10.23, 0.052, 0.068, bar, 0.011, 0.33)
-        m.box(5.07 * d, elevation, 0, 0.068, 0.052, 6.5, bar, 0.011, 0.33)
         for (const e of [-1, 1]) {
-          const ax = 4.97 * d,
-            az = 3.16 * e
-          m.box(ax, elevation, az, 0.39, 0.085, 0.048, color, 0, -1)
-          m.box(ax, elevation, az, 0.048, 0.085, 0.39, color, 0, -1)
+          const ax = 5.13 * d,
+            az = 3.319 * e
+          m.box(ax, elevation + 0.19, az, 0.305, 0.026, 0.045, color, 0, -1)
+          m.box(ax, elevation + 0.19, az, 0.045, 0.026, 0.305, color, 0, -1)
           for (let j = 0; j < 6; j++)
             m.box(ax, seat + ((elevation - seat) * j) / 6, az, 0.016, 0.088, 0.016, bar, 0, -1)
-          m.glow(ax, elevation, az, 0.22, color, 0.6)
+          m.glow(ax, elevation + 0.21, az, 0.31, color, 0.53)
         }
       }
-      paint(mask[i], seat + 0.015, seat + 0.026, blend(color, silicon, 0.36), 0.21, 0)
+      paint(mask[i], seat + 0.015, seat + 0.026, blend(color, 0x174365, 0.53), 0.31, 0)
+      // Show the vertical registration of the highlighted feature. These
+      // guides, like the frame, stay separate from the physical geometry.
+      const [a, b, c, d] = tag
+      for (const col of [a, c])
+        for (const row of [b, d]) {
+          const px = (col - cx) * k,
+            pz = (cy - row) * k
+          m.box(px, (seat + elevation) / 2, pz, 0.012, elevation - seat, 0.012, color, 0, -1)
+        }
     } else if (step === 1) {
       const cap = 0.089
       if (slab) {
@@ -263,6 +302,8 @@ export function construct(layers, layer, step, t, before, station) {
   }
   return {
     m,
+    edge,
+    cutZ: (cy - edge) * k,
     anchor: tag && point(tag, elevation),
     center: Math.max(0, step === 0 && !op ? above : body) / 2 - 0.68,
     span: Math.max(0, step === 0 && !op ? above : body) - floor + 0.6,
@@ -273,17 +314,33 @@ export function createScene() {
   const raster = document.createElement('canvas')
   const renderer = new Renderer(raster)
   let last, geometry
-  return function model(ctx, w, h, layers, layer, step, { angle, pitch, zoom, dx, dy, t, before }) {
-    const key = [layer.i, step, t, before].join('/')
+  return function model(
+    ctx,
+    w,
+    h,
+    layers,
+    layer,
+    step,
+    { angle, pitch, zoom, dx, dy, t, before, cutY, turning, insulate },
+  ) {
+    const key = [layer.i, step, t, before, cutY, insulate].join('/')
     if (key !== last) {
-      geometry = construct(layers, layer, step, t, before)
+      geometry = construct(layers, layer, step, t, before, null, cutY, insulate)
       last = key
     }
-    const { m, anchor, center, span } = geometry
-    const ratio = Math.min(Math.max(1.65, ctx.canvas.width / w), (t < 1 ? 700 : 1540) / Math.max(w, h))
-    raster.width = Math.max(1, Math.round(w * ratio))
-    raster.height = Math.max(1, Math.round(h * ratio))
-    const scale = Math.min(w / 12.9, (h - 72) / (12.5 * Math.sin(pitch) + span * Math.cos(pitch))) * zoom
+    const { m, anchor, center, span, edge, cutZ } = geometry
+    const ratio = Math.min(
+      Math.max(1.65, ctx.canvas.width / w),
+      (t < 1 || turning ? 740 : 1540) / Math.max(w, h),
+    )
+    const width = Math.max(1, Math.round(w * ratio)),
+      height = Math.max(1, Math.round(h * ratio))
+    if (raster.width !== width || raster.height !== height) {
+      raster.width = width
+      raster.height = height
+    }
+    const scale =
+      Math.min(w / 14.5, (h - 74) / (13.4 * Math.sin(pitch) + (span + 0.45) * Math.cos(pitch))) * zoom
     renderer.draw(m, { yaw: angle, pitch, scale: scale * ratio, panX: dx * ratio, panY: dy * ratio, center })
     const glow = ctx.createRadialGradient(w * 0.48, h * 0.51, 0, w * 0.48, h * 0.51, Math.max(w, h) * 0.64)
     glow.addColorStop(0, '#16334a')
@@ -292,10 +349,43 @@ export function createScene() {
     ctx.fillRect(0, 0, w, h)
     ctx.fillStyle = '#4d829344'
     for (let x = 12; x < w; x += 23) for (let y = 12; y < h; y += 23) ctx.fillRect(x, y, 1.2, 1.2)
+    // A soft footprint grounds the instrument. Limit the reflected
+    // studio strip to the rendered silhouette, leaving overlays untouched.
+    const [sx, sy] = renderer.project([0, -2.32, 0])
+    ctx.save()
+    ctx.translate(sx / ratio, sy / ratio)
+    ctx.scale(scale * 7.5, scale * (1.35 + 3.8 * Math.sin(pitch)))
+    const shadow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1)
+    shadow.addColorStop(0, '#00050af2')
+    shadow.addColorStop(0.55, '#01091699')
+    shadow.addColorStop(1, '#01081000')
+    ctx.fillStyle = shadow
+    ctx.fillRect(-1, -1, 2, 2)
+    ctx.restore()
+    const g = renderer.ctx
+    g.save()
+    g.globalCompositeOperation = 'source-atop'
+    const widthOfLight = scale * ratio * 12
+    const x0 = sx - widthOfLight * (0.54 + 0.12 * Math.sin(angle * 2))
+    const light = g.createLinearGradient(x0, 0, x0 + widthOfLight, widthOfLight * 0.32)
+    for (const [stop, color] of [
+      [0, '#537eb530'],
+      [0.23, '#08133345'],
+      [0.37, '#07234a28'],
+      [0.53, '#c9f5ff38'],
+      [0.57, '#f0fffc48'],
+      [0.58, '#ecfffe11'],
+      [0.74, '#091e392a'],
+      [1, '#010d262e'],
+    ])
+      light.addColorStop(stop, color)
+    g.fillStyle = light
+    g.fillRect(0, 0, width, height)
+    g.restore()
     ctx.drawImage(raster, 0, 0, w, h)
     if ((anchor || step === 3) && !before && zoom < 1.5) {
-      const [x, y] = renderer.project(step === 3 ? [-3, -0.8, 0] : anchor).map((n) => n / ratio)
-      const label = step === 3 ? 'Cut at y = ' + layer.cut[1] + ' µm' : feature(layer, step)
+      const [x, y] = renderer.project(step === 3 ? [-3, -0.8, cutZ] : anchor).map((n) => n / ratio)
+      const label = step === 3 ? 'Cut at y = ' + (edge / 1000).toFixed(3) + ' µm' : feature(layer, step)
       ctx.font = '500 12px Geist, sans-serif'
       const width = ctx.measureText(label).width + 22
       const tx = 16,

@@ -1,3 +1,4 @@
+import { hardware } from './hardware.js'
 import { chuck, transfer, wafer, fieldState } from './wafer.js'
 // Sectioned teaching models. Dimensions and motion are illustrative. Only the
 // pattern geometry on the reticle and in the detail view comes from the GDS.
@@ -58,15 +59,8 @@ function assembly(layers, frame, m, idle) {
   function studs(y, r, n = 16) {
     circle(n, r, (x, z) => c(x, y, z, 0.054, 0.065, light, 0.7, 0.054, 6))
   }
-  function vessel(y0, y1, r) {
-    // Leave the front sector open from top to bottom.
-    for (let k = 0; k < 16; k++) {
-      const a = (TAU * (k + 0.5)) / 32
-      local(r * cos(a), 0, -r * sin(a), 0, a, 0, () => {
-        b(0, (y0 + y1) / 2, 0, 0.14, y1 - y0, r * 0.201, k % 4 ? metal : steel, 0.01, 0.72)
-        b(-0.083, (y0 + y1) / 2, 0, 0.025, y1 - y0 - 0.12, r * 0.18, dark)
-      })
-    }
+  function vessel(name, y0, y1, r) {
+    hardware(m, name)
     for (const x of [-r, r]) {
       c(x, (y0 + y1) / 2, 0, 0.1, y1 - y0, steel, 0.75)
       c(x, (y0 + y1) / 2, 0.083, 0.033, y1 - y0 - 0.21, cyan, -1)
@@ -121,7 +115,7 @@ function assembly(layers, frame, m, idle) {
       }
     }
     b(0, 0.72, 0, 5.45, 1.11, 5.3, metal, 0.09, 0.55)
-    b(0, 1.315, 0, 5.18, 0.12, 5.16, ink, 0.04)
+    local(0, 1.325, 0, 0, 0, 0, () => hardware(m, 'table'), 0.5)
     for (const s of sides) {
       b(s * 2.48, plane, 0, 0.04, 0.04, 5, accent, 0, -1)
       b(0, plane, s * 2.48, 5, 0.04, 0.04, accent, 0, -1)
@@ -154,6 +148,7 @@ function assembly(layers, frame, m, idle) {
     if (!idle)
       for (let j = 1; j < path.length; j++)
         stream(path[j - 1], path[j], 0.058, white, t * (j === 6 ? 3 : 9), 2)
+    for (const u of [-0.03, 1.626]) local(u, 2.92, 0, 0, 0, Math.PI / 2, () => hardware(m, 'flange'), 0.55)
     for (let j = 0; j < 7; j++) {
       const x = 0.03 + j * 0.235
       rod([x, 2.92, 0], [x + 0.113, 2.92, 0], 0.47, j % 2 ? steel : metal, 0.55)
@@ -197,8 +192,8 @@ function assembly(layers, frame, m, idle) {
     c(x, 3.17, 0, 0.22, 0.34, metal)
     c(x, 2.9, 0, 0.064, 0.22, gold, 0.7, 0.167)
     c(0, 0.58, 0, 2.22, 0.8, metal, 0.54)
-    vessel(0.95, 2, 2.18)
-    c(0, 1.22, 0, 0.5, 0.55, steel)
+    vessel('bowl', 0.95, 2, 2.12)
+    hardware(m, 'spindle')
     c(0, 1.51, 0, 1.26, 0.12, dark)
     result.center = 2
     if (idle) return result
@@ -281,8 +276,8 @@ function assembly(layers, frame, m, idle) {
       for (let j = 0; j < 5; j++) {
         const r = [0.91, 0.8, 0.61, 0.72, 0.57][j],
           y = 3.77 - j * 0.39
-        c(0, y, 0, r, 0.131, metal, 0.72)
-        c(0, y - 0.122, 0, r * 0.84, 0.13, j % 2 ? blue : violet, -2, r * 0.66)
+        local(0, y, 0, 0, 0, 0, () => hardware(m, 'optic'), r)
+        c(0, y - 0.105, 0, 0.355, 0.375, violet, -2, 0.41, 16)
         c(0, y - 0.197, 0, r * 0.68, 0.021, cyan, -1)
       }
       if (!idle) c(0, 1.63, 0, 0.17, 0.88, violet, -2, 0.39)
@@ -302,9 +297,8 @@ function assembly(layers, frame, m, idle) {
       c(0, 3.46, 0, 0.55, 0.64, dark)
       c(0, 3.09, 0, 0.96, 0.21, steel, 0.62)
       for (const s of sides) rod([s * 0.61, 3, 0], [s * 1.12, 2.17, 0], 0.235, metal, 0.6, 0.18)
-      c(0, 2.59, 0, 0.318, 0.86, steel, 0.71)
-      c(0, 2.21, 0, 0.335, 0.086, gold, 0.42)
-      c(0, 2.04, 0, 0.162, 0.28, dark, 0.5, 0.29)
+      hardware(m, 'lens')
+      circle(16, 0.419, (u, v) => c(u, 2.49, v, 0.017, 0.24, steel, 0.58, 0.017, 5))
       if (!idle) c(0, 1.53, 0, 0.34, 0.7, cyan, -2, 0.14)
       if (!idle) glow(0, 1.18, 0, 0.63, cyan, 0.56)
       if (!idle)
@@ -356,6 +350,7 @@ function assembly(layers, frame, m, idle) {
     b(1.5, 3.97, -0.37, 3.45, 0.43, 1.24, light, 0.06, 0.41)
     c(x, (3.85 + y + 0.54) / 2, 0, 0.36, 3.85 - y - 0.54, steel, 0.78)
     c(x, y + 0.41, 0, 1.02, 0.46, light)
+    local(x, y + 0.486, 0, 0, -spin * 1.8, 0, () => hardware(m, 'flange'), 1.092)
     local(x, y + 0.014, 0, Math.PI, -spin * 1.8, 0, () => {
       circle(12, 0.96, (u, v) => c(u, -0.398, v, 0.078, 0.39, dark, 0.43, 0.078, 7))
     })
@@ -408,7 +403,7 @@ function assembly(layers, frame, m, idle) {
   c(0, 0.52, 0, 2.16, 0.74, metal, 0.66)
   c(0, 0.97, 0, 2.37, 0.21, steel, 0.61)
   studs(1.098, 2.26)
-  vessel(1.06, 3.87, 2.11)
+  vessel('chamber', 1.06, 3.87, 2.11)
   c(0, 3.91, 0, 2.33, 0.19, steel, 0.66)
   studs(4.03, 2.18)
   c(0, 4.12, 0, 1.97, 0.21, metal, 0.65, 1.68)

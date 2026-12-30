@@ -1,4 +1,6 @@
 import { backdrop, shapes, planLayer } from './render.js'
+import { Model, Renderer } from '../render.js'
+import { hardware } from './hardware.js'
 import { cropFor } from './model.js'
 
 // Separate the 14 drawing planes for inspection. Metadata stays attached to
@@ -67,6 +69,56 @@ function scaleBar(ctx, w, h, k) {
   ctx.font = '12px Plex,monospace'
   ctx.fillText(value + ' µm', width + 21, h - 26)
 }
+// Keep the holder and drawing planes in one orthographic projection.
+// One unit on the Blender table equals 8,000 database units.
+const textures = new WeakMap()
+function densePlane(ctx, layer, p, rise, opacity) {
+  // Cache subpixel contacts and wiring in local drawing coordinates.
+  // Close-ups switch back to vector paths at the requested magnification.
+  let map = textures.get(layer)
+  if (!map) {
+    map = document.createElement('canvas')
+    map.width = map.height = 896
+    planLayer(map.getContext('2d'), layer, map.width / 80000, 40000, 40000, map.width, map.height, 'fill', 1)
+    textures.set(layer, map)
+  }
+  const [x, y] = p(-40000, 40000, rise)
+  const [u, v] = p(40000, 40000, rise)
+  const [a, b] = p(-40000, -40000, rise)
+  ctx.save()
+  ctx.globalAlpha = opacity
+  ctx.transform((u - x) / map.width, (v - y) / map.width, (a - x) / map.height, (b - y) / map.height, x, y)
+  ctx.drawImage(map, 0, 0)
+  ctx.restore()
+}
+
+let holder
+function stackBase(ctx, w, h, yaw, pitch, scale, dx, dy) {
+  if (!holder) {
+    const canvas = document.createElement('canvas')
+    const model = new Model()
+    hardware(model, 'table')
+    holder = { canvas, model, renderer: new Renderer(canvas) }
+  }
+  const { canvas, model, renderer } = holder
+  const ratio = Math.min(1.6, 1350 / Math.max(w, h))
+  const width = Math.max(1, Math.round(w * ratio)),
+    height = Math.max(1, Math.round(h * ratio))
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width
+    canvas.height = height
+  }
+  renderer.draw(model, {
+    yaw,
+    pitch,
+    scale: scale * ratio * 8000,
+    center: 0.13,
+    panX: dx * ratio,
+    panY: dy * ratio,
+  })
+  ctx.drawImage(canvas, 0, 0, w, h)
+}
+
 export function drawViewer(
   ctx,
   w,
@@ -101,11 +153,14 @@ export function drawViewer(
   )
   if (stack) {
     const top = Math.max(0, ...sequence.map((j) => planeIndex(all, j)))
-    angle = -angle
+    if (!sequence.length) return
     const tilt = Math.sin(pitch)
-    const gap = (sep / 100) * Math.min(w, h) * 0.057 * zoom
-    const scale = zoom * Math.min(w / 124000, h / (122000 * tilt + top * sep * 54 + 9500))
+    const spacing = sep * 94 * Math.cos(pitch)
+    const scale = zoom * Math.min(w / 130000, (h - 64) / (125000 * tilt + top * spacing + 11500))
+    const gap = spacing * scale
     const baseY = h / 2 + dy
+    stackBase(ctx, w, h, angle, pitch, scale, dx, dy + (top * gap) / 2)
+    angle = -angle
     const p = (x, y, rise) => [
       w / 2 + dx + (x * Math.cos(angle) - y * Math.sin(angle)) * scale,
       baseY - rise - (y * Math.cos(angle) + x * Math.sin(angle)) * scale * tilt,
@@ -122,18 +177,26 @@ export function drawViewer(
       ])
         ctx.lineTo(...p(x, y, rise))
       ctx.closePath()
-      ctx.fillStyle = '#20445d22'
+      ctx.fillStyle = j === planeIndex(all, i) ? selected.color + '16' : '#20445d19'
       ctx.fill()
       ctx.strokeStyle = j === planeIndex(all, i) ? selected.color : '#8ad9f642'
       ctx.lineWidth = 0.85
       ctx.stroke()
       for (const n of sequence) {
         if (planeIndex(all, n) !== j) continue
-        planLayer(ctx, all[n], scale, 40000, 40000, w, h, 'fill', n === i ? 1 : 0.73, {
+        const opacity = n === i ? 1 : 0.73
+        if (n < 14 && all[n].n > 350 && scale * 80000 < 860) {
+          densePlane(ctx, all[n], p, rise, opacity)
+          continue
+        }
+        planLayer(ctx, all[n], scale, 40000, 40000, w, h, 'fill', opacity, {
           angle,
           tilt,
           rise: rise - dy,
           panX: dx,
+          // Physical drawings alone have sidewalls. Pins and text stay
+          // registered on the metal even if the drawing itself is hidden.
+          depth: n < 14 ? Math.min(gap * 0.29, scale * (n >= 4 && n % 2 === 0 ? 1530 : 850)) : 0,
         })
       }
     }

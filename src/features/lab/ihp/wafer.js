@@ -1,3 +1,4 @@
+import { hardware } from './hardware.js'
 import { Model, TAU, ease, mix, blend, sin, cos } from '../render.js'
 import { rig, cyan, gold, metal, dark, ink, steel, light, white, glass, resist, blue } from '../equipment.js'
 import { cropFor, patches } from './model.js'
@@ -120,7 +121,6 @@ function carrier(m, x, y, open) {
     // removes the door downwards before the fork can enter.
     for (const s of sides) {
       if (s < 0) b(s * 1.7, 0, 0, 0.12, 3.18, 3.65, amber, 0.04, -2)
-      for (const z of sides) b(s * 1.68, 0, z * 1.68, 0.11, 3.16, 0.12, amber, 0.025, 0.6)
       for (let j = -5; j <= 5; j++)
         if (s < 0 || j <= 0)
           b(
@@ -136,10 +136,7 @@ function carrier(m, x, y, open) {
           )
     }
     b(0, -0.85, 1.74, 3.28, 1.3, 0.036, glass, 0, -2)
-    b(0, -1.6, 0, 3.64, 0.2, 3.76, metal, 0.058, 0.63)
-    b(0, 1.62, 0, 3.65, 0.2, 3.76, amber, 0.061, 0.55)
-    b(0, 1.79, 0, 1.05, 0.25, 0.98, steel, 0.05, 0.58)
-    b(0, 1.94, 0, 1.46, 0.13, 1.29, light, 0.04, 0.55)
+    hardware(m, 'cassette')
     b(0, 1.27, 1.8, 2.1, 0.32, 0.077, dark, 0.018)
     for (let j = 0; j < 10; j++) b(-0.83 + 0.18 * j, 1.28, 1.85, 0.039 + 0.028 * (j % 3), 0.22, 0.02, white)
     led(0, -1.55, 1.9, 1.42, open > 0.95 ? cyan : gold)
@@ -202,9 +199,8 @@ function robot(m, x, pose, q, release) {
     0,
     pose.roll,
     () => {
-      local(0, -0.133, 0, 0, turn, 0, () => {
-        for (const side of sides) b(0.51 * side, 0, 0.55, 0.158, 0.077, 2.91, white, 0.019, 0.53)
-        b(0, -0.037, 2.04, 1.38, 0.17, 0.34, steel, 0.043, 0.39)
+      local(0, -0.153, 0, 0, turn, 0, () => {
+        hardware(m, 'fork')
         local(0, -0.16, 2.12, 0, 0, 0, () => {
           wrist = m.mat.slice(9, 12)
           c(0, 0, 0, 0.265, 0.25, metal)

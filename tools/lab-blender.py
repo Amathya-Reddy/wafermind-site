@@ -1,0 +1,239 @@
+"""Rebuild the Layer Lab meshes with Blender 4.3.
+From the repository root run blender -b -t 2 --python-exit-code 1 -P tools/lab-blender.py
+Append -- /path/to/file.blend to save an editable copy of the parts as well.
+The silicon patterns are generated separately in the browser from the GDSII.
+"""
+import base64
+import json
+import struct
+import sys
+from math import cos, sin, pi
+from pathlib import Path
+
+import bpy
+import bmesh
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+# RGB and reflectivity in the lab renderer. A negative value indicates an
+# unlit indicator. All mechanical dimensions here are illustrative model units.
+palette = {
+    'graphite': (0x233549, .48), 'carbon': (0x0d1827, .28),
+    'titanium': (0x667f96, .74), 'silver': (0xb1c6d4, .76),
+    'copper': (0xd88447, .62), 'brass': (0xf7c783, .69),
+    'ceramic': (0xc2d2dc, .22), 'gasket': (0x101e2b, .09),
+    'lit': (0x57e4d9, -1), 'blue': (0x3278ac, .42),
+    'amber': (0xffad3b, -1), 'glass': (0x76beff, -2),
+}
+materials = {}
+for name, (rgb, gloss) in palette.items():
+    mat = bpy.data.materials.new(name)
+    mat.diffuse_color = [((rgb >> n & 255) / 255) ** 2.2 for n in (16, 8, 0)] + [1]
+    mat.metallic = max(0, gloss)
+    mat.roughness = 1 - max(0, gloss)
+    materials[name] = mat
+
+# Build each assembly at its attachment origin in an independent collection.
+groups = {}
+def group(name):
+    global collection
+    collection = bpy.data.collections.new(name)
+    bpy.context.scene.collection.children.link(collection)
+    groups[name] = collection
+
+def part(name, bm, mat, bevel=0, segments=1):
+    if bevel:
+        bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel,
+                        segments=segments, affect='EDGES', clamp_overlap=True)
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.materials.append(materials[mat])
+    obj = bpy.data.objects.new(name, mesh)
+    collection.objects.link(obj)
+    return obj
+
+# Web coordinates are right handed, Y up, positive Z towards the operator.
+def block(name, mat, x, y, z, w, h, d, bevel=0, cut=0, segments=1):
+    a, b = w / 2, d / 2
+    c = cut
+    path = [(-a+c,-b), (a-c,-b), (a,-b+c), (a,b-c),
+            (a-c,b), (-a+c,b), (-a,b-c), (-a,-b+c)]
+    if not c:
+        path = path[::2]
+    bm = bmesh.new()
+    face = bm.faces.new([bm.verts.new((u, v, -h/2)) for u, v in path])
+    out = bmesh.ops.extrude_face_region(bm, geom=[face])
+    bmesh.ops.translate(bm, verts=[v for v in out['geom'] if isinstance(v, bmesh.types.BMVert)],
+                        vec=(0, 0, h))
+    obj = part(name, bm, mat, bevel, segments)
+    obj.location = x, -z, y
+    return obj
+
+def turn(name, mat, profile, n=24, half=False):
+    """Revolve a closed radial profile. Section the vessel at the front."""
+    bm = bmesh.new()
+    rings = []
+    for j in range(n + int(half)):
+        a = (pi if half else 2*pi)*j/n
+        rings.append([bm.verts.new((r*cos(a), r*sin(a), h)) for r, h in profile])
+    for j in range(n):
+        l, r = rings[j], rings[(j+1) % len(rings)]
+        for k in range(len(l)):
+            bm.faces.new([l[k-1], r[k-1], r[k], l[k]])
+    if half:
+        for j in (0, -1):
+            face = bm.faces.new(rings[j])
+            face.normal_update()
+            bmesh.ops.triangulate(bm, faces=[face], ngon_method="EAR_CLIP")
+    return part(name, bm, mat)
+
+def band(name, mat, outer, inner, top, bottom, n=24, half=False):
+    return turn(name, mat, [(inner,bottom), (outer,bottom), (outer,top), (inner,top)], n, half)
+
+group('stage')
+block('Machined underside', 'carbon', 0,-.57,0, 10.92,.28,7.38,.055,.46)
+block('Lower shoe', 'titanium', 0,-.435,0, 11.28,.17,7.67,.038,.49)
+block('Optical isolation', 'gasket', 0,-.302,0, 11.17,.13,7.58,.014,.47)
+block('Light guide', 'lit', 0,-.259,0, 11.19,.045,7.6,0,.47)
+block('Upper shoe', 'graphite', 0,-.098,0, 11.42,.268,7.83,.042,.52,2)
+block('Kinematic mount', 'silver', 0,.04,0, 11.26,.096,7.68,.021,.48)
+block('Vacuum plate', 'carbon', 0,.109,0, 10.27,.082,6.67,.013,.106)
+for s in (-1,1):
+    block('Datum strip','graphite',0,.097,3.56*s,9.42,.038,.397,0,.075)
+    block('Longitudinal slide','graphite',s*5.36,.13,0,.495,.132,5.22,.022,.065)
+    block('Travel groove','carbon',s*5.36,.201,0,.246,.018,4.8)
+    block('Rail','copper',s*5.36,.215,0,.082,.04,4.74)
+    block('Centre detent','silver',s*5.36,.236,0,.515,.12,.65,.034,.05)
+    block('Index','lit',s*5.36,.3,0,.32,.012,.07)
+    block('Interface','carbon',0,-.115,s*3.915,2.5,.175,.025,0,.01)
+    for k in range(5):
+        block('Contact pad','brass',.425*(k-2),-.106,s*3.934,.24,.074,.02)
+
+group('clamp')
+block('Lock base','carbon',0,.16,0,.66,.14,.89,.032,.115)
+block('Spring clip','copper',0,.292,0,.58,.171,.786,.038,.1,2)
+block('Shoulder','brass',0,.217,-.46,.32,.15,.296,.021,.03)
+band('Shoulder washer','graphite',.21,.102,.412,.368,12)
+band('Socket head','silver',.156,.077,.461,.403,6)
+band('Socket recess','carbon',.082,.005,.418,.396,6)
+
+group('reticle')
+for s in (-1,1):
+    block('Mask holder','titanium',0,0,s*3.355,10.54,.178,.25,.032,.074)
+    block('Gasket','carbon',0,.096,s*3.355,9.1,.025,.15)
+    block('Edge light','lit',0,.11,s*3.355,6.85,.015,.024)
+    block('Mask holder','titanium',s*5.148,0,0,.239,.18,6.59,.028,.046)
+    block('Gasket','carbon',s*5.15,.103,0,.152,.032,5.19)
+    for d in (-1,1):
+        block('Registration corner','brass',d*5.13,.045,s*3.319,.392,.243,.436,.036,.067)
+        block('Registration dot','carbon',d*5.13,.171,s*3.319,.207,.016,.207,0,.069)
+
+group('table')
+block('Optical bench','graphite',0,-.325,0,10.95,.41,10.95,.07,.68)
+block('Insulator','lit',0,-.111,0,10.71,.061,10.71,0,.58)
+block('Die socket','titanium',0,-.023,0,10.81,.136,10.81,.03,.608)
+block('Vacuum chuck','carbon',0,.077,0,10.22,.1,10.22,.02,.108)
+for s in (-1,1):
+    block('Brass rule','copper',s*5.214,.06,0,.15,.05,8.35)
+    block('Brass rule','copper',0,.06,s*5.214,8.35,.05,.15)
+
+# The cutaway is open towards +Z, preserving the process and wafer sightline.
+group('chamber')
+turn('Vacuum wall','titanium',[(1.982,1.064),(2.24,1.064),(2.24,1.28),(2.173,1.35),
+    (2.173,3.51),(2.24,3.58),(2.24,3.86),(1.982,3.86)],20,True)
+band('Liner','graphite',1.991,1.944,3.641,1.271,20,True)
+for y in (1.33,3.48):
+    band('Copper circuit','copper',2.263,2.137,y+.096,y,20,True)
+    band('Seal','carbon',2.212,2.12,y+.156,y+.1,20,True)
+band('Cooling jacket','silver',2.204,2.164,2.94,1.975,20,True)
+band('Inlet manifold','blue',2.262,2.15,2.52,2.34,20,True)
+
+group('bowl')
+turn('Splash guard','silver',[(2.012,.93),(2.26,.93),(2.26,1.31),(2.32,1.36),
+    (2.32,1.62),(2.115,2.016),(1.955,2.016),(2.132,1.542),(2.132,1.321),(2.012,1.163)],20,True)
+band('Drain','blue',2.302,2.191,1.227,1.08,20,True)
+
+group('lens')
+turn('Objective barrel','silver',[(.203,1.941),(.24,1.941),(.365,2.184),(.386,2.24),
+     (.386,2.76),(.455,2.81),(.455,2.984),(.203,2.984)],24)
+band('Focus collar','graphite',.418,.341,2.648,2.331)
+band('Objective band','brass',.399,.358,2.319,2.2)
+band('Aperture','carbon',.254,.121,2.011,1.898)
+band('Coating','glass',.188,.006,1.95,1.927,16)
+
+group('optic')
+turn('Lens cell','titanium',[(.658,-.072),(.914,-.072),(.978,-.021),(.978,.054),(.933,.095),(.658,.095)],24)
+band('Spacer','carbon',.894,.741,-.07,-.14)
+band('Index band','brass',.983,.952,.034,.002)
+turn('Convex lens','glass',[(.006,-.25),(.43,-.228),(.753,-.13),(.753,-.052),(.006,.038)],20)
+
+group('fork')
+for s in (-1,1):
+    block('Ceramic blade','ceramic',s*.511,0,.582,.196,.082,2.93,.013,.063)
+    block('Vacuum groove','titanium',s*.511,.042,.601,.071,.008,2.47,0,.021)
+    for z in (-.603,.953):
+        block('Vacuum land','carbon',s*.511,.05,z,.174,.025,.174,0,.047)
+block('Wrist crossbar','titanium',0,-.037,2.04,1.39,.171,.393,.032,.108)
+block('Fork centre','graphite',0,-.05,1.924,.679,.107,.501,.02,.087)
+block('Sensor','lit',0,.01,1.763,.303,.021,.07)
+
+group('cassette')
+block('Pod base','graphite',0,-1.602,0,3.65,.205,3.78,.045,.308)
+block('Pod roof','copper',0,1.607,0,3.65,.204,3.78,.048,.312,2)
+block('Reinforcement','brass',0,1.721,0,3.24,.076,3.42,.021,.5)
+block('Lift pad','carbon',0,1.812,0,1.07,.189,.98,.036,.102)
+block('Handling flange','silver',0,1.951,0,1.451,.138,1.29,.032,.123)
+for s in (-1,1):
+    block('Side grip','graphite',s*1.73,-.675,0,.23,.78,1.83,.028,.057)
+    block('Grab rail','brass',s*1.87,-.543,0,.067,.141,1.61,.012)
+    for z in (-1,1):
+        block('Corner protector','copper',s*1.672,0,z*1.677,.207,3.17,.21,.022,.035)
+
+group('spindle')
+turn('Drive hub','silver',[(.105,.935),(.413,.935),(.577,1.069),(.577,1.24),(.425,1.318),
+    (.425,1.393),(.86,1.425),(.86,1.494),(.105,1.494)],20)
+band('Motor seal','graphite',.592,.514,1.198,1.121,20)
+
+group('flange')
+turn('Coupling','silver',[(.767,-.157),(.905,-.157),(1,-.083),(1,.083),(.905,.157),(.767,.157)],16)
+band('Insulating ring','carbon',1.02,.976,.045,-.045,16)
+
+# Indexed convex polygons consume less CPU than triangulating every flat face.
+# Each part has a vertex count, signed xyz triples, then (length, material,
+# indices) records. Quantization affects the holder only, never the GDS data.
+bpy.context.view_layer.update()
+def export(objects):
+    verts, faces = [], bytearray()
+    for obj in objects:
+        base = len(verts)
+        mesh = obj.data
+        for v in mesh.vertices:
+            x,y,z = obj.matrix_world @ v.co
+            verts.append([round(q*4096) for q in (x,z,-y)])
+        for p in mesh.polygons:
+            indices = [base + i for i in p.vertices]
+            assert len(indices) <= 4 or all((obj.data.vertices[k].co.z ==
+                obj.data.vertices[p.vertices[0]].co.z) for k in p.vertices)
+            # Check the actual quantized points used to compute browser normals.
+            a, b, c = [verts[i] for i in indices[:3]]
+            u, v = ([t-s for s,t in zip(a, point)] for point in (b, c))
+            assert any(u[i]*v[i-1] != u[i-1]*v[i] for i in range(3)), (obj.name, a, b, c)
+            faces.extend(struct.pack('<BB'+'H'*len(indices),len(indices),
+                           list(palette).index(mesh.materials[p.material_index].name),*indices))
+    raw = struct.pack('<H',len(verts)) + b''.join(struct.pack('<hhh', *p) for p in verts) + faces
+    print(objects[0].users_collection[0].name, len(verts), 'vertices', len(raw), 'bytes')
+    return base64.b64encode(raw).decode('ascii')
+
+assets = {name:export(list(c.objects)) for name,c in groups.items()}
+out = Path(__file__).resolve().parents[1] / 'src/features/lab/ihp/meshes.js'
+out.write_text('// Generated by tools/lab-blender.py. Edit the Blender source to rebuild.\n'
+               'export const palette = '+json.dumps(list(palette.values()))+'\n'
+               'export const meshes = '+json.dumps(assets,indent=2)+'\n')
+if '--' in sys.argv:
+    # Arrange the editable parts for inspection without changing local pivots.
+    for i,c in enumerate(groups.values()):
+        for obj in c.objects:
+            obj.location.x += (i%4)*13
+            obj.location.y += (i//4)*13
+    bpy.ops.wm.save_as_mainfile(filepath=sys.argv[sys.argv.index('--')+1])

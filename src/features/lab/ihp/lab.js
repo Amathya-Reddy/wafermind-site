@@ -1,6 +1,6 @@
 import { cinema } from './cinema.js'
 import { road, ledger } from './road.js'
-import { createScene, feature } from './model.js'
+import { createScene, cropFor, feature } from './model.js'
 import { drawViewer, selection, frame, inspect } from './viewer.js'
 import { packed } from './data.js'
 import { levels } from './levels.js'
@@ -147,9 +147,19 @@ export async function mountIHP(main, signal) {
           <canvas id="plan" tabindex="0" aria-label="Layout. Drag to pan or rotate, scroll to zoom."></canvas>
           <span id="coord"></span>
           <div id="zoom"><button id="out" aria-label="Zoom out">−</button><button id="fit">Fit</button><button id="in" aria-label="Zoom in">+</button></div>
-          <button id="repeat" title="Replay this step">↻ Replay</button>
+          <div id="modelActions">
+            <button id="repeat" title="Replay this step">↻ Replay</button>
+            <button id="turn" aria-pressed="false" title="Rotate the model continuously">Rotate</button>
+          </div>
         </div>
         <div class="readout"><span id="caption"></span>
+          <label id="insulation" hidden><input type="checkbox" id="fillDielectric"> Show dielectric</label>
+          <div id="cross" hidden>
+            <label for="cut">Section</label>
+            <input type="range" id="cut" aria-label="Section position" step="1">
+            <output for="cut" id="position"></output>
+            <button id="mid" title="Restore the original cut">Center</button>
+          </div>
           <label id="split" hidden>Spacing <input type="range" min="0" max="100" value="55" aria-label="Separate drawing planes"></label>
         </div>
         <div id="gdsTools" hidden>
@@ -232,19 +242,55 @@ export async function mountIHP(main, signal) {
     pitch = 0.64,
     probe = null,
     started = 0
+  const cut = $('cut')
+  let turning = false,
+    lastTurn = 0
+  listen($('fillDielectric'), 'change', redraw)
+  function rotate(on) {
+    turning = on
+    lastTurn = performance.now()
+    $('turn').setAttribute('aria-pressed', String(on))
+    $('turn').textContent = on ? 'Stop' : 'Rotate'
+    redraw()
+  }
+  click('turn', () => rotate(!turning))
+  function locateCut(value) {
+    cut.value = value
+    const distance = (Number(cut.value) / 1000).toFixed(3) + ' µm'
+    cut.setAttribute('aria-valuetext', distance)
+    $('position').textContent = distance
+    redrawSection = true
+    redraw()
+  }
+  listen(cut, 'input', () => {
+    started = 0
+    playback(false)
+    locateCut(cut.value)
+  })
+  click('mid', () => {
+    started = 0
+    playback(false)
+    locateCut(Math.round(layers[i].cut[1] * 1000))
+  })
   const flags = records.map((row) => row.querySelector('input'))
   const isModel = () => view === 'build' && i < 14
   const orbit = () => isModel() || view === 'stack'
   const shownStep = () => (compare === 'after' ? (i < 14 ? 2 : 3) : step)
   function paint() {
     const a = layers[i]
-    const elapsed = performance.now() - started
+    const now = performance.now()
+    if (turning) {
+      angle += Math.min(100, now - lastTurn) * 0.00033
+      lastTurn = now
+    }
+    const elapsed = now - started
     const time =
       view === 'build' && started && !reduce.matches && !expanded && !compare
         ? Math.min(elapsed / 1300, 1)
         : 1
     const t = time * time * (3 - 2 * time)
     const phase = shownStep()
+    const cutY = !$('cross').hidden ? Number(cut.value) : undefined
     scene('plan', (c, w, h) => {
       if (view === 'build' && i >= 14 && phase === 2 && !compare) {
         const [x, y, span] = a.cut
@@ -267,6 +313,9 @@ export async function mountIHP(main, signal) {
           dy,
           t,
           before: compare === 'before',
+          cutY,
+          turning,
+          insulate: !$('insulation').hidden && $('fillDielectric').checked,
         })
       else
         drawViewer(c, w, h, layers, i, {
@@ -284,33 +333,39 @@ export async function mountIHP(main, signal) {
           guide: view === 'through' || view === 'context' || (view === 'build' && step === 3),
         })
     })
-    if (!expanded && redrawInsets) {
-      scene('die', (c, w, h) =>
-        drawViewer(c, w, h, layers, i, {
-          ids: selection(layers, i, compare === 'before' ? 'before' : 'through'),
-          guide: true,
-          mode: 'through',
-          compact: true,
-        }),
-      )
+    if (!expanded && (redrawInsets || redrawSection)) {
+      if (redrawInsets)
+        scene('die', (c, w, h) =>
+          drawViewer(c, w, h, layers, i, {
+            ids: selection(layers, i, compare === 'before' ? 'before' : 'through'),
+            guide: true,
+            mode: 'through',
+            compact: true,
+          }),
+        )
       scene('detail', (c, w, h) =>
         plan(c, w, h, layers, i, phase, {
           view: phase ? 'context' : 'single',
           focus: true,
           guide: i < 14,
+          cutY,
           scaleBar: false,
         }),
       )
-      if (i < 14) scene('section', (c, w, h) => section(c, w, h, layers, i, phase))
-      redrawInsets = false
+      if (i < 14) {
+        $('cutLabel').textContent = 'Section  /  y = ' + ((cutY ?? a.cut[1] * 1000) / 1000).toFixed(3) + ' µm'
+        scene('section', (c, w, h) => section(c, w, h, layers, i, phase, cutY))
+      }
+      redrawSection = redrawInsets = false
     }
     $('coord').textContent =
       view === 'stack'
-        ? 'Exploded · ' + Math.round((angle * 180) / Math.PI) + '°'
+        ? 'Exploded · ' + (((Math.round((angle * 180) / Math.PI) % 360) + 360) % 360) + '°'
         : (view === 'build' && i >= 14 && phase === 2 && !compare ? 'Detail · ' : '') + zoom.toFixed(2) + '×'
-    if (time < 1) redraw()
+    if (time < 1 || turning) redraw()
   }
-  let redrawInsets = true
+  let redrawInsets = true,
+    redrawSection = true
   function redraw() {
     if (!raf)
       raf = requestAnimationFrame(() => {
@@ -319,6 +374,7 @@ export async function mountIHP(main, signal) {
       })
   }
   function reset() {
+    if (turning) rotate(false)
     dx = dy = 0
     zoom = 1
     angle = 0.54
@@ -370,6 +426,10 @@ export async function mountIHP(main, signal) {
         ? 'Drag to rotate. Spacing is illustrative.'
         : 'Select a point to identify its coordinates and visible records.'
     $('split').hidden = next !== 'stack'
+    $('turn').hidden = !orbit()
+    if (turning && !orbit()) rotate(false)
+    $('insulation').hidden = !isModel() || i < 4 || phase < 2 || !!compare
+    $('cross').hidden = !isModel() || phase !== 3 || !!compare
     $('repeat').hidden = expanded || next !== 'build' || i >= 14
     $('plan').style.cursor = orbit() ? 'grab' : 'crosshair'
     for (const id of [...views, 'all', 'through', 'previous', 'added']) {
@@ -382,7 +442,9 @@ export async function mountIHP(main, signal) {
     $('caption').textContent = {
       build: isModel()
         ? (compare === 'before' ? 'Before this level · ' : '') +
-          'Drag to orbit · White box below marks the 3D field · Illustrative depths'
+          (phase === 3 && !compare
+            ? 'Move the section to cut through the model. Drag to orbit.'
+            : 'Drag to orbit · White box below marks the 3D field · Illustrative depths')
         : 'Design annotation · No material added · Drag to pan',
       single: 'Only ' + a.name + ' · ' + a.key + ' · Drag to pan',
       context:
@@ -541,7 +603,12 @@ export async function mountIHP(main, signal) {
     $('detailLabel').textContent =
       'Detail  /  x ' + (x - w / 2).toFixed(2) + ' – ' + (x + w / 2).toFixed(2) + ' µm'
     $('slice').hidden = i >= 14
-    $('cutLabel').textContent = 'Section  /  y = ' + y.toFixed(2) + ' µm'
+    if (i < 14) {
+      const [, low, , high] = cropFor(a)
+      cut.min = low
+      cut.max = high - 1
+      locateCut(Math.round(y * 1000))
+    }
     $('prev').disabled = i === 0 && step === 0
     $('next').textContent = step < 3 ? 'Next step →' : i < total - 1 ? 'Next level →' : 'Finish'
     for (let j = 0; j < 4; j++) {
@@ -584,6 +651,7 @@ export async function mountIHP(main, signal) {
     click,
     signal,
     enter() {
+      if (turning) rotate(false)
       playback(false)
       delete $('next').dataset.finish
       if (expanded) setExpanded(false)
@@ -730,6 +798,7 @@ export async function mountIHP(main, signal) {
   }
   let tap = null
   listen(canvas, 'pointerdown', (e) => {
+    if (turning) rotate(false)
     tap = pointers.size === 0 ? [e.clientX, e.clientY] : null
     canvas.setPointerCapture(e.pointerId)
     pointers.set(e.pointerId, [e.clientX, e.clientY])
@@ -797,7 +866,13 @@ export async function mountIHP(main, signal) {
       e.metaKey
     )
       return
-    if (e.key === 'Escape' && expanded) setExpanded(false)
+    if (orbit() && ['a', 'd', 'w', 's'].includes(e.key.toLowerCase())) {
+      if (turning) rotate(false)
+      const key = e.key.toLowerCase()
+      angle += key === 'a' ? -0.1 : key === 'd' ? 0.1 : 0
+      pitch = Math.max(0.1, Math.min(1.49, pitch + (key === 'w' ? 0.08 : key === 's' ? -0.08 : 0)))
+      redraw()
+    } else if (e.key === 'Escape' && expanded) setExpanded(false)
     else if (expanded && (e.key === 'ArrowRight' || e.key === 'ArrowLeft'))
       go(i + (e.key === 'ArrowRight' ? 1 : -1), 0)
     else if (e.key === 'ArrowRight') advance()
@@ -853,12 +928,13 @@ export async function mountIHP(main, signal) {
       <h3>15 layer numbers • 23 viewer entries</h3>
       <p>Purpose 0 stores drawings, 2 identifies pins, 25 names them and 4 marks boundaries in this stream. Each level covers one pair. Play advances every eight seconds. Next step records your progress locally. Use arrow keys to step through and 0 to reset the view.</p>
       <h3>Inside the fab</h3>
+      <p>Drag or use A and D to turn the 3D build and stack. W and S tilt the model. Select Rotate for a continuous orbit. In Inspect, move the section slider to see a different cut across the field. Center restores the original cut.</p>
       <p>Play 3D movie follows all 92 steps. Watch from here starts at the selected step. Drag to rotate, pinch or scroll to zoom and select Fit to restore the moving camera. You can enlarge the GDS detail while the tour plays. Use A and D to rotate, W and S to tilt, and the arrow keys to change steps.</p>
       <p>Cutaways illustrate how common machines work. Equipment, motion, scale, colors and timing are teaching models. The exact IHP equipment and recipes cannot be inferred from this file. The scanner displays a field from the drawing before mask processing. Optical inspection shows a surface scan. The separate GDSII inspection reports geometry from the half-adder file. The final nine levels cover layout records at a workstation.</p>
       <h3>Follow wafer W01</h3>
       <p>The cyan ring tracks one field on W01. Watch the robot withdraw the wafer, the load port seal the front-opening unified pod (FOUP) and the overhead hoist carry it to the next machine. Follow W01 zooms into each operation. Select Tool or Wafer to hold that view during processing. The GDSII pane is the target drawing. The field is enlarged and reoriented face up for inspection.</p>
       <p>The tour uses a separate bay for each operation to teach wafer handling. Actual fabs can group tools, use internal transfers and handle wafers in batches. The pod, slot, wafer ID, die grid and route illustrate a possible handling system. They do not specify IHP’s equipment. The cutaway opens for viewing and leaves the wafer intact.</p>
-      <h3>What is measured</h3><p>Top views follow a 1 nm database unit. The cut uses horizontal intersections with the drawn shapes. Layer heights use nominal values where specified. Device depth, implants, gate insulation, pattern transfer and 3D separation are schematic. GDSII does not contain recipes, process biases or every mask. The floating stencil locates a drawing over the real GDS field. Inspect cuts away the near half at the section line. Heights, isolation, beam motion and thin surface colors illustrate the process. Pins and labels are layout annotations. Lower dielectric is hidden in 3D to reveal conductors.</p>
+      <h3>What is measured</h3><p>Top views follow a 1 nm database unit. The cut uses horizontal intersections with the drawn shapes. Layer heights use nominal values where specified. Device depth, implants, gate insulation, pattern transfer and 3D separation are schematic. GDSII does not contain recipes, process biases or every mask. The floating stencil locates a drawing over the real GDS field. Inspect cuts away the material in front of the section line. Heights, isolation, beam motion and thin surface colors illustrate the process. Pins and labels are layout annotations. Lower dielectric is hidden by default to reveal conductors. From Contacts onward, select Show dielectric in Form or Inspect to see the insulation around the wiring.</p>
       <p><a href="${repo}libs.doc/doc/SG13CMOS5L_os_process_spec.pdf" target="_blank" rel="noopener">IHP SG13CMOS5L process specification, revision 0.2, §§ 1.4 and 3.6 →</a><br>
       <a href="${repo}libs.tech/klayout/tech/sg13cmos5l.lyp" target="_blank" rel="noopener">IHP KLayout layer definitions →</a></p>
       <small>Original half_adder.gds · SHA-256</small><pre>${data.sha}</pre>
@@ -868,6 +944,7 @@ export async function mountIHP(main, signal) {
     $('license').onclick = () => saveFile('IHP-License.txt', data.license, 'text/plain')
   })
   listen(document, 'visibilitychange', () => {
+    if (document.hidden && turning) rotate(false)
     if (document.hidden && play) playback(false)
   })
   const observer = new ResizeObserver(() => {

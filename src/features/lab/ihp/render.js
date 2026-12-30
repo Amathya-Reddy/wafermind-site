@@ -106,6 +106,51 @@ export function planLayer(ctx, layer, k, cx, cy, w, h, style, opacity, explode) 
     oy = h / 2 - (explode?.rise || 0)
   const X = (x, y) => ox + ((x - cx) * a - (y - cy) * b) * k
   const Y = (x, y) => oy - ((y - cy) * a + (x - cx) * b) * k * scale
+  // Extrude the polygon edges into sidewalls before painting the exact
+  // top faces. Batch them by orientation to keep dense contact layers cheap.
+  const depth = explode?.depth
+  if (depth > 0.3) {
+    // Flush in bounded batches. A single path with thousands of
+    // intersecting faces is costly to tessellate on a phone.
+    let sides = [new Path2D(), new Path2D()],
+      edges = 0
+    function flushWalls() {
+      if (!edges) return
+      for (const [index, path] of sides.entries()) {
+        ctx.fillStyle = '#0a1a29'
+        ctx.fill(path)
+        ctx.fillStyle = color
+        ctx.globalAlpha = opacity * (index ? 0.32 : 0.55)
+        ctx.fill(path)
+        ctx.globalAlpha = opacity
+      }
+      edges = 0
+      sides = [new Path2D(), new Path2D()]
+    }
+    for (const { p } of shapes(layer)) {
+      for (let j = 0, l = p.length - 2; j < p.length; l = j, j += 2) {
+        const x0 = X(p[l], p[l + 1]),
+          y0 = Y(p[l], p[l + 1])
+        const x1 = X(p[j], p[j + 1]),
+          y1 = Y(p[j], p[j + 1])
+        if (
+          Math.max(x0, x1) < 0 ||
+          Math.min(x0, x1) > w ||
+          Math.max(y0, y1) + depth < 0 ||
+          Math.min(y0, y1) > h
+        )
+          continue
+        const path = sides[Number(p[l] === p[j])]
+        path.moveTo(x0, y0)
+        path.lineTo(x1, y1)
+        path.lineTo(x1, y1 + depth)
+        path.lineTo(x0, y0 + depth)
+        path.closePath()
+        if (++edges === 200) flushWalls()
+      }
+    }
+    flushWalls()
+  }
   let pending = 0
   function flush() {
     if (!pending) return
@@ -168,10 +213,12 @@ export function plan(ctx, w, h, all, index, step, options = {}) {
     guide = false,
     guideRatio = index < 14 ? 0.27 : 0.42,
     scaleBar = true,
+    cutY,
   } = options
   const stack = view === 'stack',
     full = view === 'full'
-  const [fx, fy, fw] = cutOf(layer)
+  const [fx, center, fw] = cutOf(layer)
+  const fy = cutY ?? center
   const k = zoom * (focus ? w / fw : stack ? Math.min(w / 120000, h / 105000) : (Math.min(w, h) * 0.9) / size)
   const cx = (focus ? fx : 40000) - dx / k,
     cy = (focus ? fy : 40000) + dy / k
@@ -262,9 +309,10 @@ export const height = [
   [4150, 5000],
   [5000, 7000],
 ]
-export function section(ctx, w, h, all, index, step) {
+export function section(ctx, w, h, all, index, step, cutY) {
   clip(ctx, w, h)
-  const [cx, y, span] = cutOf(all[index])
+  const [cx, middle, span] = cutOf(all[index])
+  const y = cutY ?? middle
   const intervals = all.slice(0, 14).map((l) => spans(l, y))
   const last = step === 3 && index >= 4 && index % 2 === 0 ? index + 1 : index
   const top = Math.max(220, height[last][1])

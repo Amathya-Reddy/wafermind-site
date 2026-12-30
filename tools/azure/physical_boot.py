@@ -5,7 +5,6 @@ import json
 import os
 import posixpath
 import shutil
-import ssl
 import tempfile
 import time
 import urllib.request
@@ -99,9 +98,12 @@ def start(req, image, python):
     # job, extra credentials, or network access for the design subprocess.
     env = dict(os.environ, PATH=meta['path'], NIX_PYTHONPATH=meta['pythonpath'],
                LANG='C.UTF-8', LC_ALL='C.UTF-8')
-    cert = ssl.get_default_verify_paths().cafile
-    if cert:
-        env['SSL_CERT_FILE'] = cert
+    # The Nix Python uses its own OpenSSL build. Use the CA bundle from
+    # that same verified image even when the OS stores trust elsewhere.
+    cert = '/nix/store/59xjwn1gim9ig7vq4fsad01rkmz31ry2-nss-cacert-3.131.1/etc/ssl/certs/ca-bundle.crt'
+    if not os.path.isfile(cert):
+        raise ValueError('Missing physical runtime CA bundle')
+    env.update(SSL_CERT_FILE=cert, NIX_SSL_CERT_FILE=cert, GIT_SSL_CAINFO=cert)
     with tempfile.TemporaryFile() as payload:
         payload.write(json.dumps(req,separators=(',',':')).encode())
         payload.seek(0)

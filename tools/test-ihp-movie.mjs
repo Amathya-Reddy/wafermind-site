@@ -53,16 +53,37 @@ export async function checkMovie(page, width) {
     }, t)
   await seek(exposure.from + exposure.duration / 2)
   const view = () => el('machine').getAttribute('data-view')
-  assert.equal(await view(), 'field')
+  assert.equal(await view(), 'cutaway')
+  assert.match(await el('field').textContent(), /Section/)
+  assert.match(await el('narration').textContent(), /lens/)
+  assert.equal(await el('principle').textContent(), exposure.caption)
+  await press('magnify')
+  assert.equal(await el('magnify').getAttribute('aria-expanded'), 'true')
+  await press('magnify')
   await el('scope').selectOption('tool')
   assert.equal(await view(), 'tool')
   await el('scope').selectOption('field')
   assert.equal(await view(), 'field')
   await el('scope').selectOption('follow')
   await seek(exposure.from + 0.2)
-  assert.equal(await view(), 'tool')
+  assert.equal(await view(), 'cutaway')
+  assert.match(await el('operation').textContent(), /Register/)
   await seek(exposure.from - 3.5)
   assert.equal(await view(), 'transport')
+  assert.equal(await el('film').getAttribute('data-tool'), 'track')
+  const leg = chapters[1].shots.find((s) => s.route?.to.tool === 'etch')
+  await el('stopAt').selectOption(String(leg.from))
+  await el('shotTime').evaluate((s) => {
+    s.value = '0.83'
+    s.dispatchEvent(new Event('input'))
+  })
+  assert.match(await el('operation').textContent(), /Pump down/)
+  assert.equal(await el('toggleMovie').textContent(), 'Play')
+  await el('rate').selectOption('0.25')
+  await press('repeatShot')
+  assert.equal(await el('toggleMovie').textContent(), 'Pause')
+  await press('toggleMovie')
+  assert.ok(Number(await el('shotTime').inputValue()) < 0.3)
   await el('rate').selectOption('4')
   await el('seek').evaluate((s, t) => {
     s.value = t
@@ -97,10 +118,12 @@ export async function checkContinuousMovie(page, url) {
     assert.equal(await el('film').getAttribute('data-tool'), s.tool)
     assert.equal(
       await el('machine').getAttribute('data-view'),
-      s.route ? 'transport' : s.station ? 'field' : 'review',
+      s.route ? 'transport' : s.station ? 'cutaway' : 'review',
     )
     assert.equal(await el('toolName').textContent(), s.name)
-    assert.equal(await el('narration').textContent(), s.caption)
+    assert.equal(await el(s.route || s.station ? 'principle' : 'narration').textContent(), s.caption)
+    assert.ok((await el('narration').textContent()).length > 12)
+    if (s.station) assert.match(await el('field').textContent(), /Section/)
     assert.ok(await el('machine').evaluate((canvas) => canvas.width > 0 && canvas.height > 0))
   }
   await page.clock.fastForward(duration * 1000 - now + 120)

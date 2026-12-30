@@ -121,8 +121,8 @@ export async function mountIHP(main, signal) {
     </div>
     <div class="cinema-launch">
       <button class="hot" id="movie">▶ Play 3D movie <span id="movieLength"></span></button>
-      <strong>Follow wafer W01 · 23 levels in fullscreen</strong>
-      <small>360° rotation · Zoom · 92 steps</small>
+      <strong>Follow W01 inside each machine · 23 levels</strong>
+      <small>Robot transfers · Live wafer sections</small>
     </div>
     <div class="deck">
       <aside class="panel" id="route">
@@ -929,11 +929,16 @@ export async function mountIHP(main, signal) {
       <p>Purpose 0 stores drawings, 2 identifies pins, 25 names them and 4 marks boundaries in this stream. Each level covers one pair. Play advances every eight seconds. Next step records your progress locally. Use arrow keys to step through and 0 to reset the view.</p>
       <h3>Inside the fab</h3>
       <p>Drag or use A and D to turn the 3D build and stack. W and S tilt the model. Select Rotate for a continuous orbit. In Inspect, move the section slider to see a different cut across the field. Center restores the original cut.</p>
-      <p>Play 3D movie follows all 92 steps. Watch from here starts at the selected step. Drag to rotate, pinch or scroll to zoom and select Fit to restore the moving camera. You can enlarge the GDS detail while the tour plays. Use A and D to rotate, W and S to tilt, and the arrow keys to change steps.</p>
+      <p>Play 3D movie follows all 92 steps. Watch from here starts at the selected step. Drag to rotate, pinch or scroll to zoom and select Fit to restore the moving camera. Choose any machine or transfer in the second menu. Use ↻ to replay that shot or drag the short slider to pause and examine it. The long slider moves through the whole movie. Use A and D to rotate, W and S to tilt, and the arrow keys to change steps.</p>
       <p>Cutaways illustrate how common machines work. Equipment, motion, scale, colors and timing are teaching models. The exact IHP equipment and recipes cannot be inferred from this file. The scanner displays a field from the drawing before mask processing. Optical inspection shows a surface scan. The separate GDSII inspection reports geometry from the half-adder file. The final nine levels cover layout records at a workstation.</p>
       <h3>Follow wafer W01</h3>
-      <p>The cyan ring tracks one field on W01. Watch the robot withdraw the wafer, the load port seal the front-opening unified pod (FOUP) and the overhead hoist carry it to the next machine. Follow W01 zooms into each operation. Select Tool or Wafer to hold that view during processing. The GDSII pane is the target drawing. The field is enlarged and reoriented face up for inspection.</p>
-      <p>The tour uses a separate bay for each operation to teach wafer handling. Actual fabs can group tools, use internal transfers and handle wafers in batches. The pod, slot, wafer ID, die grid and route illustrate a possible handling system. They do not specify IHP’s equipment. The cutaway opens for viewing and leaves the wafer intact.</p>
+      <p>The cyan ring follows one field on W01. A robot moves the wafer between coating, baking, exposure and development. For longer moves, the load port seals the wafer in a front-opening unified pod (FOUP) and an overhead vehicle carries it to another bay. In a vacuum tool the load lock changes pressure between robot handoffs. The blue gauge shows relative gas pressure.</p>
+      <p>Follow W01 pairs the machine cutaway with a live section of the wafer, shown face up. Tap the section to enlarge it. Tool and Wafer keep the camera on one view and show the GDSII target drawing alongside it.</p>
+      <p>Doors, pressure changes, particles, the robot route and the die grid illustrate one possible arrangement. The movie compresses time and omits intermediate processes such as cleaning and some alignment steps. The post-exposure bake illustrates a resist that needs this step. Actual fabs use different equipment, routes and resist chemistries.</p>
+      <p><a href="https://www.asml.com/en/company/stories/2021/semiconductor-manufacturing-process-steps" target="_blank" rel="noopener">ASML · Chipmaking steps →</a><br>
+      <a href="https://www.tel.com/product/index.html" target="_blank" rel="noopener">Tokyo Electron · Process equipment →</a><br>
+      <a href="https://www.fortrend.com/en/technical-blog/how-a-wafer-travels-through-a-vacuum-processing-system.html" target="_blank" rel="noopener">Fortrend · Wafer transport in vacuum tools →</a><br>
+      <a href="https://www.appliedmaterials.com/us/en/semiconductor/products/processes/pvd.html" target="_blank" rel="noopener">Applied Materials · Physical vapor deposition →</a></p>
       <h3>What is measured</h3><p>Top views follow a 1 nm database unit. The cut uses horizontal intersections with the drawn shapes. Layer heights use nominal values where specified. Device depth, implants, gate insulation, pattern transfer and 3D separation are schematic. GDSII does not contain recipes, process biases or every mask. The floating stencil locates a drawing over the real GDS field. Inspect cuts away the material in front of the section line. Heights, isolation, beam motion and thin surface colors illustrate the process. Pins and labels are layout annotations. Lower dielectric is hidden by default to reveal conductors. From Contacts onward, select Show dielectric in Form or Inspect to see the insulation around the wiring.</p>
       <p><a href="${repo}libs.doc/doc/SG13CMOS5L_os_process_spec.pdf" target="_blank" rel="noopener">IHP SG13CMOS5L process specification, revision 0.2, §§ 1.4 and 3.6 →</a><br>
       <a href="${repo}libs.tech/klayout/tech/sg13cmos5l.lyp" target="_blank" rel="noopener">IHP KLayout layer definitions →</a></p>

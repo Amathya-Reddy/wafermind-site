@@ -90,11 +90,20 @@ export function processSurface({ m, layer, op, plane, mask, paint, plugs, top, s
     }
   }
   paint(retain, surface + 0.014, surface + 0.014 + 0.18 * coated, resist)
-  paint(openings, surface + 0.014, surface + 0.014 + 0.18 * window, blend(resist, 0xa884ff, exposed))
+  if (tool === 'expose' && t > 0 && t < 1) {
+    // Change only the soluble portions behind the moving slit.
+    const [, low, , high] = plane[0]
+    const front = high - (high - low) * t
+    for (const [x, y, u, v] of openings) {
+      const z = surface + 0.014
+      if (y < front) paint([[x, y, u, Math.min(front, v)]], z, z + 0.18 * window, resist, 0.25, 0)
+      if (v > front) paint([[x, Math.max(front, y), u, v]], z, z + 0.18 * window, 0xa884ff, 0.25, 0)
+    }
+  } else paint(openings, surface + 0.014, surface + 0.014 + 0.18 * window, blend(resist, 0xa884ff, exposed))
   // In-process markers are on a separate visual plane. Nothing here is
   // exported as GDS. A moving slit traces exposure and a beam marks implant.
   const scan = tool === 'expose' || tool === 'align' || tool === 'beam'
-  if (scan) {
+  if (scan && t > 0 && t < 1) {
     const z = -3.14 + 6.28 * t
     const tint = tool === 'beam' ? color : tool === 'expose' ? 0xc5acff : 0x63ffef
     m.box(0, surface + 0.23, z, 10.05, 0.035, 0.14, tint, 0, -1)
@@ -102,7 +111,7 @@ export function processSurface({ m, layer, op, plane, mask, paint, plugs, top, s
       const y = tool === 'beam' ? 0.4 + (((r + 40) * 0.237 + t * 5) % 1) : 0.74
       m.box(r * 0.22, surface + y, z, 0.022, tool === 'beam' ? 0.12 : 1, 0.022, tint, 0, -1)
     }
-  } else if (['film', 'fill', 'sputter', 'etch', 'strip'].includes(tool)) {
+  } else if (t > 0 && t < 1 && ['film', 'fill', 'sputter', 'etch', 'strip'].includes(tool)) {
     for (let r = 0; r < 60; r++) {
       const x = (((r * 0.753) % 1) - 0.5) * 9.8,
         z = (((r * 0.3819) % 1) - 0.5) * 6.2
@@ -110,7 +119,7 @@ export function processSurface({ m, layer, op, plane, mask, paint, plugs, top, s
       const y = surface + 0.28 + 1.12 * (tool === 'strip' ? phase : 1 - phase)
       m.box(x, y, z, 0.038, 0.09, 0.038, tool === 'etch' || tool === 'strip' ? 0xc497ff : color, 0, -1)
     }
-  } else if (tool === 'polish') {
+  } else if (tool === 'polish' && t > 0 && t < 1) {
     const excess = i === 0 ? 0.28 * (1 - op.polish) : op.fill ? 0.21 * op.over : 0.21 * (1 - op.polish)
     const y = surface + excess + 0.06
     const x = -6 + 12 * t
@@ -124,5 +133,22 @@ export function processSurface({ m, layer, op, plane, mask, paint, plugs, top, s
 }
 
 export function fieldProgress(frame) {
-  return ease(frame.t, 0.36, 0.76)
+  const {
+    t,
+    shot: { tool },
+  } = frame
+  const [start, end] = {
+    coat: [0.12, 0.71],
+    expose: [0.15, 0.85],
+    develop: [0.23, 0.6],
+    polish: [0.28, 0.78],
+    etch: [0.3, 0.8],
+    strip: [0.3, 0.8],
+    sputter: [0.3, 0.8],
+    beam: [0.22, 0.84],
+    heat: [0.24, 0.78],
+    film: [0.21, 0.82],
+    fill: [0.21, 0.82],
+  }[tool] ?? [0, 1]
+  return ease(t, start, end)
 }

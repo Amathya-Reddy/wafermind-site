@@ -199,7 +199,33 @@ export function construct(layers, layer, step, t, before, station, cutY, insulat
   if (prior >= 3) paint(mask[16], -0.13, 0.012, colors[3])
   const plugs = (j, phase, tint) => {
     const [a, b] = height[j]
-    const fill = (rows, z) => paint(rows, top(z), top(z + (b - z) * phase), tint, 0.69)
+    const fill = (rows, z) => {
+      if (op?.tool !== 'fill' || j !== i || phase <= 0 || phase >= 1) {
+        paint(rows, top(z), top(z + (b - z) * phase), tint, 0.69)
+        return
+      }
+      // Conformal deposition coats the floor and all four walls. Retain
+      // the original rectangular cut bounds through final closure.
+      for (const box of rows) {
+        const [x, y, u, v] = box
+        const d = Math.min(u - x, v - y) * phase * 0.5
+        const floor = top(Math.min(b, z + d))
+        paint([box], top(z), floor, tint, 0.66, 0)
+        paint(
+          [
+            [x, y, x + d, v],
+            [u - d, y, u, v],
+            [x + d, y, u - d, y + d],
+            [x + d, v - d, u - d, v],
+          ],
+          floor,
+          top(b),
+          tint,
+          0.62,
+          0,
+        )
+      }
+    }
     if (j === 4) {
       fill(mask[17], 0)
       fill(mask[18], 160)

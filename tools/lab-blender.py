@@ -199,6 +199,98 @@ group('flange')
 turn('Coupling','silver',[(.767,-.157),(.905,-.157),(1,-.083),(1,.083),(.905,.157),(.767,.157)],16)
 band('Insulating ring','carbon',1.02,.976,.045,-.045,16)
 
+# Movie hardware. Moving parts have separate origins for their actuators.
+group('servo')
+turn('Anodized servo case','titanium',[(.097,-.232),(.29,-.232),(.354,-.17),
+    (.354,.045),(.319,.083),(.097,.083)],16)
+band('Rotary seal','carbon',.359,.342,-.024,-.084,16)
+band('Encoder','brass',.252,.113,.128,.083,16)
+band('Spindle','graphite',.113,.003,.134,.077,12)
+for j in range(6):
+    a = j*pi/3
+    block('Cap screw','silver',.288*cos(a),.091,.288*sin(a),.042,.034,.042,0,.01)
+
+group('trolley')
+block('Transmission','graphite',0,-.24,0,3.28,.65,2.16,.064,.21)
+block('OHT housing','ceramic',0,.068,0,3.65,.893,2.35,.107,.24,2)
+block('Bogie plate','titanium',0,.559,0,2.93,.127,1.36,.03,.11)
+for s in (-1,1):
+    block('Undertray','titanium',s*1.32,-.596,0,.481,.171,1.87,.026,.075)
+    block('Collision sensor','carbon',s*1.816,.054,0,.077,.23,.622,.021)
+    block('Rangefinder','lit',s*1.86,.054,0,.02,.103,.42)
+    block('Status bezel','graphite',0,.056,s*1.17,1.494,.351,.053,.02)
+    for j in range(6):
+        block('Intake vent','graphite',s*(.918+j*.1),.056,1.178,.044,.347,.019)
+    block('Corner strip','amber',s*1.614,-.237,0,.428,.089,2.288,.012,.17)
+
+group('gate')
+block('Slit valve','titanium',0,0,0,3.68,1.024,.14,.008,.032)
+block('Valve seal','gasket',0,0,-.078,3.46,.868,.035,.012)
+block('Valve face','silver',0,0,.082,3.43,.784,.07,.019)
+block('Motion warning','amber',0,.276,.122,2.57,.057,.012)
+for s in (-1,1):
+    block('Actuator bridge','graphite',s*1.21,-.52,.121,.581,.34,.241,.042,.069)
+    block('Valve plunger','silver',s*1.21,-1.143,.121,.164,1.125,.162,.01,.033)
+
+group('loadLock')
+# The camera looks through the top and the +X wall of the pressure vessel.
+block('Floor flange','titanium',0,-.658,0,4.17,.313,4.19,.063,.157)
+block('Seal bed','graphite',0,-.482,0,3.68,.094,3.68,.023,.146)
+block('Return wall','silver',-1.856,.153,0,.263,1.68,4.06,.03,.101)
+for s in (-1,1):
+    block('Roof rail','titanium',s*1.86,.983,0,.27,.16,4.073,.027)
+    block('Inspection window','glass',s*1.86,.228,0,.016,1.371,3.361)
+    block('Upper sill','silver',0,.776,s*1.896,4.081,.448,.325,.053,.095)
+    block('Lower sill','titanium',0,-.527,s*1.896,4.081,.227,.325,.036,.063)
+    for j in (-1,1):
+        block('Gate guide','graphite',s*1.864,-.092,j*1.972,.217,1.984,.36,.024)
+        block('Edge rest','ceramic',s*1.041,-.33,j*.595,.173,.478,.252,.017,.041)
+        block('Datum','brass',s*1.041,-.113,j*.595,.137,.047,.15,0,.029)
+
+group('pump')
+turn('Pump housing','titanium',[(.141,-.74),(.419,-.74),(.527,-.636),(.527,.349),
+    (.46,.473),(.46,.58),(.141,.58)],16)
+for j in range(4):
+    band('Cooling fin','silver',.566,.48,.21-j*.154,.147-j*.154,16)
+band('Inlet gasket','carbon',.47,.23,.662,.58,16)
+band('Inlet fitting','brass',.551,.186,.75,.662,16)
+
+group('hotplate')
+turn('Bake plate body','titanium',[(.072,-.93),(1.426,-.93),(1.625,-.748),
+    (1.625,-.203),(1.56,-.118),(.072,-.118)],28)
+band('Thermal barrier','graphite',1.647,1.59,-.549,-.667,28)
+band('Edge seal','carbon',1.601,1.454,-.098,-.212,28)
+band('Ceramic face','ceramic',1.49,.003,-.09,-.135,28)
+for j in range(3):
+    band('Heater trace','copper',1.65,1.6,-.255-j*.096,-.299-j*.096,28)
+
+group('dispense')
+turn('PFA nozzle','ceramic',[(.033,-.39),(.067,-.39),(.096,-.208),(.156,-.134),
+    (.156,.076),(.033,.076)],16)
+band('Ferrule','titanium',.194,.117,.159,-.022,12)
+band('Compression fitting','brass',.207,.11,.089,.014,6)
+band('Supply hose','graphite',.099,.031,.324,.141,12)
+band('Orifice','silver',.067,.032,-.362,-.411,12)
+
+group('diffuser')
+turn('Showerhead rim','titanium',[(1.572,-.11),(1.826,-.11),(1.918,-.021),
+    (1.918,.138),(1.572,.138)],24)
+band('Feed plate','graphite',1.61,.004,.079,-.059,28)
+band('RF isolator','ceramic',1.913,1.831,.184,.121,24)
+band('Edge manifold','brass',1.822,1.701,-.107,-.137,24)
+for j in range(12):
+    a = j*pi/6
+    block('Fastener','silver',1.644*cos(a),-.113,1.644*sin(a),.076,.062,.076,0,.022)
+
+group('rail')
+block('Linear guide','graphite',0,.225,0,1.084,.402,6.48,.062,.147)
+block('Slide bed','titanium',0,.449,0,.922,.11,6.14,.021,.047)
+block('Drive belt','carbon',0,.499,0,.297,.032,6.128)
+for s in (-1,1):
+    block('Guide rod','silver',s*.302,.52,0,.093,.086,6.021,.016)
+    block('End stop','ceramic',0,.489,s*3.089,.976,.324,.231,.014,.048)
+    block('Travel limit','amber',0,.654,s*3.086,.49,.027,.08)
+
 # Indexed convex polygons consume less CPU than triangulating every flat face.
 # Each part has a vertex count, signed xyz triples, then (length, material,
 # indices) records. Quantization affects the holder only, never the GDS data.

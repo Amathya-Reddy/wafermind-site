@@ -240,6 +240,7 @@ export class Renderer {
       center = 1,
       focus = 0,
       hq = false,
+      lighting = null,
       panX = 0,
       panY = 0,
     } = {},
@@ -276,8 +277,12 @@ export class Renderer {
       // Inspection mode makes the selected part visible through opaque covers.
       if (f) for (const pt of pts) pt[2] += scale * 25
       if (k === -2 && !f) glass.push([pts, c, id])
-      else raster(pts, w, h, z, c, pixels, ids, id, false)
+      else {
+        const tag = lighting && !id ? k === -1 ? 245 : k >= .48 ? 243 : 0 : id
+        raster(pts,w,h,z,c,pixels,ids,tag,false)
+      }
     }
+    lighting?.({faces:model.faces,w,h,pixels,ids,z,u,v,V,scale,raster})
     // Screen-space contact shading with a depth cutoff to avoid dark halos between distant parts.
     const steps = hq ? 30 : 6,
       taps = []

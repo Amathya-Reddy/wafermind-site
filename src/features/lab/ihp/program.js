@@ -149,6 +149,8 @@ function script(layer, step, tool) {
   return scripts[tool]
 }
 
+export const vacuumTool = (tool) => ['etch', 'strip', 'beam', 'sputter', 'film', 'fill'].includes(tool)
+
 export function program(layers) {
   let time = 0
   // Only a physical operation changes the wafer. Retain the previous station
@@ -180,7 +182,18 @@ export function program(layers) {
             8,
             { route },
           )
-        else
+        else if (tool === 'expose' || tool === 'develop') {
+          const soft = tool === 'expose'
+          append(
+            'track',
+            soft ? 'Soft bake and transfer' : 'Post-exposure bake',
+            soft
+              ? 'The track robot carries W01 from the coater to a hotplate. After solvent evaporates, the wafer cools before entering the scanner.'
+              : 'The robot takes W01 from the scanner to a hotplate. In this example, heat drives the resist reaction before cooling and development.',
+            14,
+            { route },
+          )
+        } else
           append(
             'transfer',
             'FOUP transfer',
@@ -188,7 +201,7 @@ export function program(layers) {
               ' → ' +
               name.toLowerCase() +
               '. The robot returns W01 to the pod. It travels sealed, then opens at the next load port.',
-            7,
+            18 + 5 * (Number(vacuumTool(last.tool)) + Number(vacuumTool(tool))),
             { route },
           )
         append(tool, name, caption, Math.max(9, duration), { station })

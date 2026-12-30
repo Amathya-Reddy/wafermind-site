@@ -20,6 +20,7 @@ export function cinema({ layers, root, listen, click, signal, enter, progress, l
     <div class="film-head">
       <div class="reel">Wafermind <span> / IHP 130 nm</span></div>
       <select id="chapter" aria-label="Movie level">${layers.map((l) => '<option value="' + l.i + '">' + two(l.i + 1) + ' / ' + layers.length + '　' + l.title + '</option>').join('')}</select>
+      <select id="stopAt" aria-label="Machine or transfer"></select>
       <span id="shotStep"></span>
       <button id="exitMovie">Exit <span>movie</span> ✕</button>
     </div>
@@ -53,8 +54,10 @@ export function cinema({ layers, root, listen, click, signal, enter, progress, l
         <button id="backShot" aria-label="Previous lesson step">◀</button>
         <button id="toggleMovie" class="hot">Pause</button>
         <button id="forwardShot" aria-label="Next lesson step">▶</button>
+        <button id="repeatShot" title="Replay this machine or transfer" aria-label="Replay this machine or transfer">↻</button>
         <small id="track"></small>
-        <select id="rate" aria-label="Movie speed">${[0.5, 1, 1.5, 2, 4].map((n) => '<option value="' + n + '" ' + (n === 1 ? 'selected' : '') + '>' + n + '×</option>').join('')}</select>
+        <div class="fine" title="Scrub this machine or transfer"><input type="range" id="shotTime" aria-label="Time in this machine or transfer" min="0" max="1" step="0.001"><time id="shotClock"></time></div>
+        <select id="rate" aria-label="Movie speed">${[0.25, 0.5, 1, 1.5, 2, 4].map((n) => '<option value="' + n + '" ' + (n === 1 ? 'selected' : '') + '>' + n + '×</option>').join('')}</select>
       </div>
     </div>`
   $('wrap').append(film)
@@ -98,6 +101,20 @@ export function cinema({ layers, root, listen, click, signal, enter, progress, l
       film.dataset.ended = String(ended)
       film.style.setProperty('--tone', layer.color)
       film.dataset.tool = shot.tool
+      if ($('stopAt').dataset.layer !== String(layer.i)) {
+        $('stopAt').dataset.layer = layer.i
+        const choices = chapters.filter((c) => c.layer === layer).flatMap((c) => c.shots)
+        $('stopAt').replaceChildren(
+          ...choices.map((s, i) => {
+            const desc =
+              s.route?.to && s.route.from
+                ? (s.tool === 'track' ? 'Bake → ' : 'Pod → ') + s.route.to.name
+                : s.name
+            return new Option(two(i + 1) + '  ' + desc, s.from)
+          }),
+        )
+      }
+      $('stopAt').value = shot.from
       $('chapter').value = String(layer.i)
       $('shotStep').textContent = 'Step ' + (step + 1) + ' / 4'
       $('scope').disabled = review
@@ -107,14 +124,11 @@ export function cinema({ layers, root, listen, click, signal, enter, progress, l
           ? 'Layout review · ' + layer.key
           : 'W01 · ' + layer.key
       $('toolName').textContent = shot.name
-      $('narration').textContent = shot.caption
-      $('field').textContent = 'GDSII · ' + layer.key
+      if (review) $('narration').textContent = shot.caption
       $('lesson').textContent = title
       $('principle').textContent = review
         ? 'The workstation reads the saved GDSII. No material is added.'
-        : shot.route
-          ? 'The highlighted field follows W01 through the sealed carrier. Tool layout and travel times are illustrative.'
-          : 'The marked field is enlarged. The reference shows the design target. Tool geometry and timing are illustrative.'
+        : shot.caption
       $('track').textContent = two(n + 1) + ' / ' + chapters.length + '　' + title
       $('forwardShot').disabled = n === chapters.length - 1
       $('backShot').disabled = n === 0
@@ -126,7 +140,18 @@ export function cinema({ layers, root, listen, click, signal, enter, progress, l
     $('seek').style.setProperty('--played', (100 * at) / duration + '%')
     $('camera').textContent = camera.auto ? 'Fit' : camera.zoom.toFixed(1) + '×'
     draw ??= projection(layers, view, $('detailMovie'))
-    const phase = draw(frame, camera, !playing)
+    const linked = shot.station && camera.mode === 'follow'
+    const field = linked ? 'W01 · Section' : 'GDSII · ' + layer.key
+    if ($('field').textContent !== field) {
+      $('field').textContent = field
+      if (!film.classList.contains('big-detail'))
+        $('magnify').setAttribute('aria-label', linked ? 'Enlarge live wafer section' : 'Enlarge GDS detail')
+    }
+    $('shotTime').value = frame.t
+    $('shotClock').textContent = clock(frame.t * shot.duration) + ' / ' + clock(shot.duration)
+    $('shotTime').setAttribute('aria-valuetext', $('shotClock').textContent)
+    const { phase, text } = draw(frame, camera, !playing) ?? {}
+    if (!review && text && $('narration').textContent !== text) $('narration').textContent = text
     if (!review && phase) {
       const label = 'W01 · ' + phase + ' · ' + layer.key
       if ($('operation').textContent !== label) $('operation').textContent = label
@@ -205,6 +230,7 @@ export function cinema({ layers, root, listen, click, signal, enter, progress, l
     native = false
     film.classList.remove('big-detail')
     delete film.dataset.cue
+    $('field').textContent = ''
     $('magnify').setAttribute('aria-label', 'Enlarge GDS detail')
     $('detailHint').textContent = '↗'
     $('magnify').setAttribute('aria-expanded', 'false')
@@ -278,6 +304,16 @@ export function cinema({ layers, root, listen, click, signal, enter, progress, l
   click('forwardShot', () => jump(1))
   click('toggleMovie', toggle)
   click('camera', reset)
+  click('repeatShot', () => {
+    playing = true
+    seek(frame.shot.from)
+  })
+  listen($('stopAt'), 'change', (e) => seek(Number(e.target.value)))
+  listen($('shotTime'), 'input', (e) => {
+    const { from, duration } = frame.shot
+    playing = false
+    seek(from + Math.min(duration - 0.001, Number(e.target.value) * duration))
+  })
   listen($('scope'), 'change', reset)
   click('more', () => zoom(camera.zoom * 1.3))
   click('less', () => zoom(camera.zoom / 1.3))
@@ -289,7 +325,14 @@ export function cinema({ layers, root, listen, click, signal, enter, progress, l
   function magnify() {
     const on = film.classList.toggle('big-detail')
     $('magnify').setAttribute('aria-expanded', String(on))
-    $('magnify').setAttribute('aria-label', on ? 'Return to machine' : 'Enlarge GDS detail')
+    $('magnify').setAttribute(
+      'aria-label',
+      on
+        ? 'Return to machine'
+        : frame.shot.station && camera.mode === 'follow'
+          ? 'Enlarge live wafer section'
+          : 'Enlarge GDS detail',
+    )
     $('detailHint').textContent = on ? 'Close ✕' : '↗'
     show()
   }

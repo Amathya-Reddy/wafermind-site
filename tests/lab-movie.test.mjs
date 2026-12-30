@@ -156,3 +156,81 @@ test('every processing operation has a finite GDS cutaway independently of seeki
     )
   }
 })
+
+import { cue } from '../src/features/lab/ihp/cues.js'
+import { fieldProgress } from '../src/features/lab/ihp/surface.js'
+import { bayTime } from '../src/features/lab/ihp/transfer.js'
+
+test('inline lithography uses a track robot, bake and cooling between the two linked tools', () => {
+  const tracks = shots.filter((s) => s.tool === 'track')
+  assert.equal(tracks.length, 28)
+  for (const { route } of tracks) {
+    assert.equal(route.from.i, route.to.i)
+    assert.equal(route.from.tool, route.to.tool === 'expose' ? 'coat' : 'expose')
+  }
+  const frame = position(chapters, tracks[0].from)
+  const render = (t) => machine(layers, { ...frame, t })
+  let x = -Infinity
+  for (let j = 0; j <= 50; j++) {
+    const stage = render(j / 50)
+    assert.equal(stage.carrier, undefined)
+    assert.ok(stage.tracked.p[0] >= x)
+    x = stage.tracked.p[0]
+    assert.ok(stage.tip.every(Number.isFinite))
+  }
+  const hot = render(0.48),
+    cool = render(0.57)
+  assert.equal(hot.bake, 1)
+  assert.equal(hot.tracked.p[0], -7.5)
+  assert.ok(cool.tracked.p[1] > hot.tracked.p[1])
+  assert.deepEqual(render(0.48).tracked, hot.tracked)
+})
+
+test('vacuum interlock closes both gates before changing pressure with W01 at rest', () => {
+  const leg = shots.find((s) => s.route?.from?.tool === 'etch' && s.route.to?.tool === 'strip')
+  const frame = position(chapters, leg.from)
+  const render = (t) => machine(layers, { ...frame, t })
+  let phase = 0,
+    prior = 0
+  for (let j = 0; j <= 100; j++) {
+    const s = j / 200
+    const time = bayTime(s, true)
+    assert.ok(time >= prior)
+    prior = time
+    const stage = render(s)
+    const { inner, outer, pressure } = stage.gates
+    assert.equal(inner * outer, 0)
+    if (inner > 0) assert.equal(pressure, 0)
+    if (outer > 0) assert.equal(pressure, 1)
+    if (pressure > 0 && pressure < 1) {
+      phase++
+      assert.ok(stage.held)
+      assert.equal(inner + outer, 0)
+      assert.deepEqual(stage.tracked.p, [-15, 2.94, 7.6])
+      assert.equal(stage.phase, 'Vent load lock')
+      const loading = render(1 - s)
+      assert.equal(loading.phase, 'Pump down')
+      assert.deepEqual(loading.tracked.p, [0, 2.94, 7.6])
+      assert.ok(Math.abs(loading.gates.pressure - pressure) < 1e-9)
+    }
+  }
+  assert.ok(phase >= 14)
+})
+
+test('operation cues, process field and terminal states agree in every station', () => {
+  for (const shot of shots.filter((s) => s.station)) {
+    const phases = new Set()
+    let previous = 0
+    for (const t of [0, 0.14, 0.27, 0.44, 0.51, 0.71, 0.83, 0.96, 1]) {
+      const frame = { shot, t },
+        p = fieldProgress(frame)
+      assert.ok(p >= previous && p <= 1)
+      if (!t || t === 1) assert.equal(p, t)
+      previous = p
+      const { phase, text } = cue(frame, {})
+      assert.ok(text.length > 20 && phase)
+      phases.add(phase)
+    }
+    assert.ok(phases.size >= 3)
+  }
+})

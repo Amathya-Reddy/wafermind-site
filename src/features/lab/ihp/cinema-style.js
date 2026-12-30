@@ -45,6 +45,8 @@ export const cinemaStyle = `
 #seek::-webkit-slider-thumb{appearance:none;border:2px solid #b3fcf2;background:var(--mint);width:15px;height:15px;border-radius:50%}
 .film-keys{min-width:0;margin-top:5px;gap:8px}
 #toggleMovie{width:95px}
+#film #toggleMovie:hover{background:#91f6de;color:#062624}
+#film #toggleMovie:focus-visible{outline-offset:3px}
 #track{margin:0 auto 0 12px;color:#cee6f5}
 #rate{margin-left:auto;font:14px var(--mono)}
 @media(max-width:1000px){
@@ -135,4 +137,35 @@ export const cinemaStyle = `
  #film #camera{min-width:45px}
  #operation{font-size:10px;letter-spacing:.01em}
 }
+
+#stopAt{min-width:0;width:min(27vw,330px);text-overflow:ellipsis;color:#d9f2fa;font-size:13px}
+#film #repeatShot{font:21px/1 system-ui;padding:0;width:41px}
+.fine{display:flex;align-items:center;gap:12px;min-width:0;margin-left:auto;flex:1;max-width:405px}
+#shotTime{flex:1;min-width:0;width:100%;margin:0;accent-color:var(--tone);cursor:pointer}
+#shotClock{white-space:nowrap;color:#b5cfdf;font:11px var(--mono)}
+#rate{margin-left:10px}
+#track{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:29vw}
+#toolName{font-size:clamp(23px,min(2.5vw,4.3vh),44px)}
+#narration{font-size:clamp(14px,min(1.28vw,2.5vh),21px)}
+.film-note p{line-height:1.46}
+@media(max-width:1140px){
+ .reel span,#shotStep{display:none}
+ #chapter{max-width:38vw}
+ #stopAt{width:32vw}
+ #track{display:none}
+}
+@media(max-width:720px),(max-height:520px){
+ #stopAt,#chapter{font-size:11px;flex:1;min-width:0;max-width:none;padding-inline:4px}
+ .reel,#shotClock{display:none}
+ #rate{margin-left:0}
+ #film .film-keys{gap:5px}
+ #film .film-keys button,#film .film-keys select{padding-inline:7px}
+ #film #toggleMovie{width:62px;font-size:12px}
+ #film #repeatShot{width:31px;font-size:18px}
+ #film #rate{font-size:12px;max-width:71px}
+ #toolName{font-size:clamp(17px,4.5vw,24px)}
+ #narration{font-size:clamp(12px,3.3vw,16px)}
+ .fine{min-width:40px}
+}
+@media(max-height:520px) and (orientation:landscape){#narration{font-size:12px}}
 `

@@ -1,7 +1,9 @@
+import { studio } from './lighting.js'
 import { Renderer, ease, mix } from '../render.js'
 import { construct } from './model.js'
 import { fieldProgress } from './surface.js'
 import { plan } from './render.js'
+import { cue } from './cues.js'
 import { machine } from './machines.js'
 
 // Keep label text at display resolution independently of the rasterization budget.
@@ -155,6 +157,9 @@ export function projection(layers, view, detail) {
   const die = document.createElement('canvas')
   const closeup = new Renderer(die)
   let lastMesh, mesh
+  let budget = 884,
+    slow = 0,
+    fast = 0
   const texture = tableTexture(layers)
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   let detailKey = ''
@@ -182,13 +187,13 @@ export function projection(layers, view, detail) {
     }
     previous = frame
     if (paused || !camera.auto) dissolveUntil = 0
+    const began = performance.now()
     const stage = surface(view)
     if (!stage) return
     const { ctx, w, h } = stage
     const {
       chapter: { layer, step },
       t,
-      progress,
     } = frame
     const review = layer.i >= 14 || frame.shot.tool === 'measure'
     const { yaw, pitch, zoom, marks, auto } = camera
@@ -197,26 +202,30 @@ export function projection(layers, view, detail) {
     const route = frame.shot.route
     const station = frame.shot.station
     const phase = fieldProgress(frame)
-    const autoDive = ease(t, 0.17, 0.425) * (1 - ease(t, 0.805, 0.98))
-    const dive =
-      !station || camera.mode === 'tool'
-        ? 0
-        : camera.mode === 'field'
-          ? 1
-          : reduced.matches
-            ? Number(t >= 0.4 && t < 0.82)
-            : autoDive
-    const orbit = motion ? 0.55 * Math.sin(t * Math.PI) : 0
-    const angle = auto ? (scene.yaw ?? (review ? 0.42 : 0.85) - orbit) : yaw
+    // Keep the process chamber in frame while the field changes alongside it.
+    const waferOnly = station && camera.mode === 'field'
+    const linked = station && camera.mode === 'follow'
+    const focus = linked && !reduced.matches ? ease(t, 0, 0.22) * (1 - ease(t, 0.794, 1)) : 0
+    const tool = frame.shot.tool
+    const scan = tool === 'expose' || tool === 'inspect' || tool === 'align'
+    const spin = tool === 'coat' || tool === 'develop'
+    const beam = tool === 'beam'
+    const polish = tool === 'polish'
+    const orbit = motion ? Math.sin(t * Math.PI) : 0
+    const angle = auto
+      ? (scene.yaw ?? (review ? 0.42 - 0.36 * orbit : 0.85 - (beam ? 0.82 : spin ? 0.41 : 0.58) * orbit))
+      : yaw
     const tilt = auto
-      ? (scene.pitch ?? (review ? 0.91 : 0.34 + Math.sin(Math.PI * t) * 0.093))
+      ? (scene.pitch ??
+        (review ? 0.91 : 0.34 + orbit * (spin ? 0.39 : polish ? 0.098 : scan ? -0.067 : -0.137)))
       : review
         ? Math.max(0.32, pitch)
         : pitch
-    camera.pose = { yaw: angle, pitch: tilt }
+    const fieldPitch = auto ? 0.58 + 0.074 * Math.cos(t * Math.PI) : camera.pitch
+    camera.pose = { yaw: angle, pitch: waferOnly ? fieldPitch : tilt }
     const ratio = Math.min(
       Math.max(paused ? 1.65 : 1.1, devicePixelRatio || 1),
-      (paused ? 1920 : 1130) / Math.max(w, h),
+      (paused ? 1820 : budget) / Math.max(w, h),
     )
     const width = Math.max(1, Math.round(w * ratio)),
       height = Math.max(1, Math.round(h * ratio))
@@ -227,23 +236,36 @@ export function projection(layers, view, detail) {
     // Move the target of the orthographic camera in world coordinates. Both
     // the transport and station ends use the same pose and projected radius.
     const target = scene.aim ?? [0, scene.center, 0]
-    const aim = target.map((v, j) => mix(v, scene.tracked?.field[j] ?? v, ease(dive, 0, 0.65)))
-    const [x, y, z] = aim
-    const scale = Math.min(width / scene.width, height / scene.height) * zoom * (1 + 5 * dive * dive)
-    if (dive < 0.87) {
+    const center = beam
+      ? [0.04, 3.11, 0]
+      : spin
+        ? [0, 2.11, 0]
+        : scan
+          ? [0, tool === 'expose' ? 3.03 : 2.12, 0]
+          : polish
+            ? [0.23, 2.15, 0]
+            : [0, 2.49, 0]
+    const [x, y, z] = target.map((v, i) => mix(v, center[i], focus))
+    const scale =
+      Math.min(
+        width / mix(scene.width, beam ? 8.84 : scan ? 7.34 : 6.52, focus),
+        height / mix(scene.height, beam ? 4.75 : scan ? 6.07 : 5.12, focus),
+      ) * zoom
+    if (!waferOnly) {
       renderer.draw(scene.m, {
         yaw: angle,
         pitch: tilt,
         scale,
         center: y,
+        lighting: review ? null : studio([x, y, z], Math.max(width, height) / scale),
         panX: scale * (z * Math.sin(angle) - x * Math.cos(angle)),
         panY: -scale * Math.sin(tilt) * (x * Math.sin(angle) + z * Math.cos(angle)),
       })
-      ctx.globalAlpha = 1 - ease(dive, 0.43, 0.87)
+
       ctx.drawImage(raster, 0, 0, w, h)
       const project = (p) => renderer.project(p).map((v, j) => v * (j === 0 ? w / width : h / height))
       if (scene.board) displayBoard(ctx, project, scene.board, texture(frame), t, step)
-      if (marks && dive < 0.25) labels(ctx, w, h, scene.labels, project)
+      if (marks) labels(ctx, w, h, scene.labels, project)
       if (scene.tracked) {
         const [cx, cy] = project(scene.tracked.field)
         const size = Math.max(7, (scene.tracked.r * 0.218 * scale) / ratio)
@@ -261,51 +283,60 @@ export function projection(layers, view, detail) {
       }
       ctx.globalAlpha = 1
     }
-    if (station && dive > 0.3) {
-      if (die.width !== width || die.height !== height) {
-        die.width = width
-        die.height = height
+    if (waferOnly || linked) {
+      const target = waferOnly ? stage : surface(detail)
+      if (target) {
+        const { ctx: g, w: dw, h: dh } = target
+        const factor = waferOnly ? ratio : Math.min(1.65, 1360 / Math.max(dw, dh))
+        const bw = Math.max(1, Math.round(dw * factor)),
+          bh = Math.max(1, Math.round(dh * factor))
+        if (die.width !== bw || die.height !== bh) {
+          die.width = bw
+          die.height = bh
+        }
+        const key = frame.shot.from + '/' + phase
+        if (key !== lastMesh) {
+          mesh = construct(layers, layer, step, phase, false, station)
+          lastMesh = key
+        }
+        const pitch = linked ? 0.48 : fieldPitch
+        const fit = Math.min(
+          bw / 13.32,
+          bh / (11.6 * Math.abs(Math.sin(pitch)) + mesh.span * Math.abs(Math.cos(pitch)) + 1.2),
+        )
+        closeup.draw(mesh.m, {
+          yaw: linked ? 0.33 : angle,
+          pitch,
+          center: mesh.center,
+          scale: fit * (linked ? 1 : zoom),
+        })
+        g.drawImage(die, 0, 0, dw, dh)
+        if (marks && dw > 240) {
+          const [cx, cy, span] = layer.cut
+          if (mesh.anchor && dw > 510)
+            labels(
+              g,
+              dw,
+              dh,
+              [{ text: fieldLabel(station, phase), p: mesh.anchor, color: 0x68ffde, side: -1 }],
+              (p) => closeup.project(p).map((v, j) => v * (j === 0 ? dw / bw : dh / bh)),
+            )
+          g.save()
+          g.font = (dw > 580 ? '13' : '11') + 'px Plex, monospace'
+          g.textAlign = 'center'
+          const coord = dw > 580 ? '   ·   x ' + cx + '  y ' + cy + ' µm' : ''
+          const label = fieldLabel(station, phase) + '  ·  ' + span + ' µm' + coord
+          const length = g.measureText(label).width
+          g.fillStyle = '#081929e6'
+          g.fillRect(dw / 2 - length / 2 - 6, dh - 22, length + 12, 21)
+          g.fillStyle = '#c2e9fa'
+          g.fillText(label, dw / 2, dh - 8)
+          g.restore()
+        }
       }
-      const key = frame.shot.from + '/' + phase
-      if (key !== lastMesh) {
-        mesh = construct(layers, layer, step, phase, false, station)
-        lastMesh = key
-      }
-      const pitch = auto ? 0.57 + 0.11 * Math.cos(t * Math.PI) : camera.pitch
-      const fit = Math.min(
-        width / 13.8,
-        height / (12.5 * Math.abs(Math.sin(pitch)) + mesh.span * Math.abs(Math.cos(pitch)) + 1.5),
-      )
-      const magnify = ease(dive, 0.3, 1)
-      closeup.draw(mesh.m, {
-        yaw: angle,
-        pitch,
-        center: mesh.center,
-        scale: fit * zoom * (0.105 + 0.895 * magnify),
-      })
-      ctx.globalAlpha = ease(dive, 0.3, 0.63)
-      ctx.drawImage(die, 0, 0, w, h)
-      if (marks && dive > 0.85) {
-        const [cx, cy, span] = layer.cut
-        if (mesh.anchor)
-          labels(
-            ctx,
-            w,
-            h,
-            [{ text: fieldLabel(station, phase), p: mesh.anchor, color: 0x68ffde, side: -1 }],
-            (p) => closeup.project(p).map((v, j) => v * (j === 0 ? w / width : h / height)),
-          )
-        ctx.save()
-        ctx.font = (w > 580 ? '13' : '10') + 'px Plex, monospace'
-        ctx.fillStyle = '#b9dfed'
-        ctx.textAlign = 'center'
-        const coordinate = w > 580 ? '  ·  x ' + cx + '  y ' + cy + ' µm' : ''
-        ctx.fillText('W01   /   ' + span + ' µm field' + coordinate, w / 2, h - 10)
-        ctx.restore()
-      }
-      ctx.globalAlpha = 1
+      if (linked) detailKey = ''
     }
-    const mode = route ? 'transport' : review ? 'review' : dive > 0.63 ? 'field' : 'tool'
+    const mode = route ? 'transport' : review ? 'review' : waferOnly ? 'field' : linked ? 'cutaway' : 'tool'
     if (view.dataset.view !== mode) view.dataset.view = mode
     if (dissolveUntil > performance.now()) {
       ctx.save()
@@ -316,7 +347,7 @@ export function projection(layers, view, detail) {
     // The plan is a reference, independent of the operation in progress.
     // During travel it shows the actual destination field at die scale.
     const key = [frame.n, !!route, detail.clientWidth, detail.clientHeight].join('/')
-    if (key !== detailKey) {
+    if (!linked && key !== detailKey) {
       const inset = surface(detail)
       if (inset) {
         detailKey = key
@@ -330,6 +361,21 @@ export function projection(layers, view, detail) {
         })
       }
     }
-    return scene.phase ?? (mode === 'field' ? 'On wafer' : mode === 'tool' ? 'In tool' : 'Layout')
+    // Preserve full detail while paused. If a device misses consecutive
+    // frame deadlines, reduce just the moving raster, never text or labels.
+    if (!paused) {
+      const ms = performance.now() - began
+      slow = ms > 48 ? slow + 1 : 0
+      fast = ms < 21 ? fast + 1 : 0
+      if (slow >= 3) {
+        budget = Math.max(556, budget - 164)
+        slow = 0
+      }
+      if (fast >= 25) {
+        budget = Math.min(1048, budget + 164)
+        fast = 0
+      }
+    }
+    return cue(frame, scene)
   }
 }

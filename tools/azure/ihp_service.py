@@ -14,12 +14,14 @@ from contract import PDK, IMAGE, PLAN, clean, job_key, stage_keys
 PYTHON='/nix/store/c71pi327p8z322294z4kv2bj3pcrdaj2-python3-3.14.10-env/bin/python3'
 # The same pinned image works as a private service or a single-use job.
 RTL_IMAGE='mcr.microsoft.com/azurelinux/base/python@sha256:8c6133f05d3247d5a6ae893737dc5a442c56c8315d5e6bdc2a05882696ef7545'
-BOOT="""import base64,hashlib,io,json,os,sys,urllib.request,zipfile
+REQUEST="""import base64,hashlib,io,json,os,sys,urllib.request,zipfile
 url=os.environ.pop('JOB_SOURCE')
 with urllib.request.urlopen(url,timeout=45) as f:raw=f.read()
 if hashlib.sha256(raw).hexdigest()!=os.environ.pop('SOURCE_HASH'):raise RuntimeError('Job integrity failure')
 req=json.loads(raw)
-if 'rtlTools' in req:
+del raw
+"""
+BOOT=REQUEST+"""if 'rtlTools' in req:
     import tarfile
     tools=req.pop('rtlTools')
     if req['project']['target'] not in ('validate','simulate'):raise ValueError('Invalid RTL target')
@@ -115,7 +117,15 @@ def spec(store,run,release):
     links={name:store.sign(base+name,'cw',1500) for name in ['state.json','bundle.zip']}
     req=dict(project=project,version=release,id=run['id'],key=run['key'],engine=engine,
              kit=os.environ['IHP_WORKER'],links=links)
-    image,python=IMAGE,PYTHON
+    image,python,boot=IMAGE,PYTHON,BOOT
+    physical=os.environ.get('PHYSICAL_TOOLS_SHA256')
+    if project['target'] not in ('validate','simulate') and physical:
+        if not re.fullmatch('[0-9a-f]{64}',physical):
+            raise ValueError('Invalid physical release digest')
+        req['physicalTools']=dict(url=store.sign('releases/physical-'+physical+'.zip','r',1200),sha256=physical)
+        source=__loader__.get_data(os.path.join(os.path.dirname(__file__),'physical_boot.py')).decode()
+        boot=REQUEST+source+f'\nstart(req,{IMAGE!r},{PYTHON!r})\n'
+        image,python=RTL_IMAGE,'/usr/bin/python3'
     digest=os.environ.get('RTL_TOOLS_SHA256','')
     if project['target'] in ('validate','simulate') and digest:
         if not re.fullmatch('[0-9a-f]{64}',digest):
@@ -134,7 +144,7 @@ def spec(store,run,release):
                              sha=hashlib.sha256(data).hexdigest()))
     env=[dict(name='JOB_SOURCE',value=store.sign(base+'request.json','r',1200)),
          dict(name='SOURCE_HASH',value=hashlib.sha256(data).hexdigest())]
-    return dict(containers=[dict(name='eda',image=image,command=[python],args=['-B','-u','-c',BOOT],
+    return dict(containers=[dict(name='eda',image=image,command=[python],args=['-B','-u','-c',boot],
                                  env=env,resources={'cpu':2,'memory':'4Gi'})])
 
 

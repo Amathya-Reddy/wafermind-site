@@ -22,6 +22,9 @@ palette = {
     'copper': (0xd88447, .62), 'brass': (0xf7c783, .69),
     'ceramic': (0xc2d2dc, .22), 'gasket': (0x101e2b, .09),
     'lit': (0x57e4d9, -1), 'blue': (0x3278ac, .42),
+    'powder': (0xeff2ef, .18), 'lcd': (0x132a47, .43),
+    'ochre': (0xa25011, .54), 'stop': (0xe73723,.19),
+    'fluorescent': (0xf4ffff,-1),
     'amber': (0xffad3b, -1), 'glass': (0x76beff, -2),
 }
 materials = {}
@@ -290,6 +293,107 @@ for s in (-1,1):
     block('Guide rod','silver',s*.302,.52,0,.093,.086,6.021,.016)
     block('End stop','ceramic',0,.489,s*3.089,.976,.324,.231,.014,.048)
     block('Travel limit','amber',0,.654,s*3.086,.49,.027,.08)
+
+# Cabinet and AMHS components. All fascias face the operator (+Z).
+group('operator')
+block('Aluminium display shell','powder',0,0,0,2.43,1.86,.37,.054,.08)
+block('Recess','gasket',0,0,.197,2.25,1.68,.05,.013)
+block('Touch panel','lcd',0,0,.234,2.14,1.57,.044)
+block('Recipe bar','blue',0,.64,.263,2.1,.19,.023)
+for j in range(5):
+    block('Menu','ceramic',-.82+j*.397,-.631,.26,.337,.15,.024)
+    block('Channel','silver',-.749,.34-j*.179,.26,.481,.055,.024)
+    block('Trace','lit',-.133+j*.197,-.196+j*.108,.263,.197,.036,.03)
+    block('Trace','lit',-.034+j*.197,-.147+j*.108,.263,.023,.119,.03)
+block('Pullout keyboard tray','silver',0,-1.212,.47,2.66,.13,1.16,.041,.14)
+block('Keybed','graphite',-.18,-1.11,.49,1.943,.089,.78,.026)
+for j in range(4):
+    block('Key row','titanium',-.19,-1.057,.23+j*.172,1.818,.045,.127)
+block('Trackball','carbon',1,-1.057,.465,.326,.15,.505,.026,.08)
+block('EMO plate','amber',.85,1.362,0,.619,.619,.15,.033)
+for mat,r,z in [('carbon',.224,.132),('stop',.203,.254)]:
+    ob=band('Emergency off',mat,r,.002,.066,-.066,12)
+    ob.rotation_euler.x=pi/2
+    ob.location=.85,-z,1.362
+
+group('trackRack')
+block('Process unit','powder',0,0,-.65,5.55,7.5,2.57,.092,.16)
+block('Access surround','carbon',0,0,.653,5.17,6.985,.079)
+for j in range(4):
+    y=2.546-1.687*j
+    block('Process drawer','titanium',.091,y,.737,4.44,1.382,.12,.04)
+    block('Window rim','graphite',.094,y,.805,3.83,1.03,.069)
+    block('Amber inspection window','ochre',.094,y,.846,3.62,.889,.045)
+    block('Sash pull','silver',.09,y-.522,.947,1.75,.077,.105)
+    for k,mat in enumerate(['lit','amber','ceramic']):
+        block('Service button',mat,-2.32,y+.301-k*.26,.709,.127,.109,.05)
+    block('Latch','silver',2.413,y,.717,.065,.55,.08)
+    block('Light reflection','brass',.11,y+.28,.881,3.45,.043,.017)
+
+group('chamberLid')
+block('Octagonal chamber','graphite',0,0,0,3.79,2.86,3.79,.051,.921)
+for y in [-1.27,1.426]:
+    block('Clamp flange','silver',0,y,0,3.94,.146,3.94,.02,1.019)
+block('Removable lid','carbon',0,1.551,0,3.825,.147,3.825,.025,1)
+band('Dome','titanium',1.48,.018,1.74,1.621,16)
+band('Lid seal','gasket',1.313,1.22,1.767,1.734,16)
+band('Matching network port','silver',.474,.236,1.841,1.721,12)
+block('Warning label','amber',0,1.762,.87,1.036,.033,.421)
+for j in range(8):
+    a=j*pi/4+.3927
+    block('Captive bolt','silver',1.92*cos(a),1.68,1.92*sin(a),.126,.102,.126)
+for d in (-1,1):
+    block('Lid stop','titanium',1.78*d,.94,.66,.506,.967,.465,.042,.091)
+    block('Feedthrough','brass',1.926*d,.946,.695,.369,.31,.534,0,.119)
+
+group('utility')
+block('Service chase','powder',0,0,0,2.918,6.83,1.67,.053)
+for y,h in [(-1.705,3.18),(1.692,3.24)]:
+    block('Reveal','titanium',0,y,.841,2.72,h,.04)
+    block('Door','ceramic',0,y,.88,2.664,h-.065,.067)
+    for j in range(8):
+        block('Louver','graphite',-.04,y-1.174+j*.101,.918,1.908,.037,.023)
+    block('Latch','gasket',1.103,y+.4,.935,.12,.619,.062)
+    block('Paddle','silver',1.103,y+.4,.984,.07,.37,.041)
+    block('Equipment tag','powder',-.753,y+1.165,.929,.826,.309,.023)
+    block('Tag line','graphite',-.762,y+1.171,.945,.622,.064,.021)
+
+group('filter')
+block('FFU housing','silver',0,.08,0,7.48,.268,5.93,.055)
+block('Gasket','titanium',0,-.082,0,6.96,.1,5.521)
+block('Filter media','ceramic',0,-.148,0,6.784,.054,5.362)
+for j in range(10):
+    block('Pleat','silver',0,-.185,-2.364+j*.524,6.587,.024,.057)
+for d in (-1,1):
+    block('Lens','fluorescent',d*3.514,-.213,0,.228,.176,5.79,.021)
+
+group('loadPort')
+block('Kinematic support','titanium',0,.14,0,3.79,.234,3.884,.04,.24)
+block('AMHS compatible shell','ochre',0,1.782,0,3.55,3.1,3.54,.187,.47,2)
+block('Lid','copper',0,3.335,0,3.69,.164,3.69,.04,.42)
+block('Pickup flange','carbon',0,3.522,0,1.385,.211,1.41,.035,.177)
+for d in (-1,1):
+    block('Grip','brass',1.834*d,1.652,0,.191,.46,1.81,.014,.064)
+    block('Grip recess','carbon',1.795*d,1.904,0,.087,.459,1.74)
+    block('Tie bar','copper',1.28*d,1.787,1.78,.175,2.805,.067)
+for j in range(9):
+    block('Support','copper',0,.679+j*.243,1.792,2.34,.043,.079)
+block('Lot ID','powder',-.507,2.442,1.841,1.322,.545,.076)
+for j in range(8):
+    block('Barcode','carbon',-1+j*.134,2.457,1.892,.042+.028*(j%3),.376,.027)
+
+group('ohtFairing')
+for d in (-1,1):
+    block('End fairing','powder',d*2.214,-1.288,0,.709,3.314,3.648,.115,.19,2)
+    block('Fender','titanium',d*2.217,-2.97,0,.693,.234,3.568,.064,.181)
+    block('Sensor bezel','carbon',d*2.575,-2.325,0,.085,.651,2.977)
+    block('Range sensor','lit',d*2.638,-2.325,0,.055,.245,1.355)
+    block('E-stop strip','amber',d*2.236,-2.49,1.835,.444,.132,.045)
+    block('Guide','graphite',d*2.232,-1.165,1.842,.192,1.546,.071)
+    block('Side lamp','lit',d*2.236,-.821,1.882,.104,.445,.042)
+    block('Bridge','powder',0,.333,d*1.412,4.304,.386,.706,.05)
+    for j in range(6):
+        block('Intake','titanium',d*2.579,-.41-j*.156,-.145,.022,.064,1.511)
 
 # Indexed convex polygons consume less CPU than triangulating every flat face.
 # Each part has a vertex count, signed xyz triples, then (length, material,

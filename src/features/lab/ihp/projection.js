@@ -1,4 +1,5 @@
-import { studio } from './lighting.js'
+import { tracking } from './tracking.js'
+import { roomRenderer, floorLabels } from './fab-render.js'
 import { Renderer, ease, mix } from '../render.js'
 import { construct } from './model.js'
 import { fieldProgress } from './surface.js'
@@ -154,6 +155,7 @@ function fieldLabel({ tool, i }, t) {
 export function projection(layers, view, detail) {
   const raster = document.createElement('canvas')
   const renderer = new Renderer(raster)
+  const fab = roomRenderer(raster)
   const die = document.createElement('canvas')
   const closeup = new Renderer(die)
   let lastMesh, mesh
@@ -172,7 +174,7 @@ export function projection(layers, view, detail) {
     if (previous?.shot !== frame.shot) {
       dissolveUntil = 0
       if (
-        (previous?.shot.tool === 'measure' || frame.shot.tool === 'measure' || frame.chapter.layer.i >= 14) &&
+        ((frame.shot.tool === 'measure' && !frame.shot.waiting) || frame.chapter.layer.i >= 14) &&
         previous?.t > 0.85 &&
         frame.t < 0.12 &&
         !paused &&
@@ -198,29 +200,20 @@ export function projection(layers, view, detail) {
     const review = layer.i >= 14 || frame.shot.tool === 'measure'
     const { yaw, pitch, zoom, marks, auto } = camera
     const motion = auto && !reduced.matches
-    const scene = machine(layers, frame)
+    // Keep W01 on the inspection stage through the GDS check. Only
+    // transition to the workstation once the final carrier has left.
+    const subject = frame.shot.waiting
+      ? { ...frame, t: 1, shot: { ...frame.shot.waiting, station: frame.shot.waiting } }
+      : frame
+    const scene = machine(layers, subject)
     const route = frame.shot.route
     const station = frame.shot.station
     const phase = fieldProgress(frame)
-    // Keep the process chamber in frame while the field changes alongside it.
     const waferOnly = station && camera.mode === 'field'
     const linked = station && camera.mode === 'follow'
-    const focus = linked && !reduced.matches ? ease(t, 0, 0.22) * (1 - ease(t, 0.794, 1)) : 0
-    const tool = frame.shot.tool
-    const scan = tool === 'expose' || tool === 'inspect' || tool === 'align'
-    const spin = tool === 'coat' || tool === 'develop'
-    const beam = tool === 'beam'
-    const polish = tool === 'polish'
-    const orbit = motion ? Math.sin(t * Math.PI) : 0
-    const angle = auto
-      ? (scene.yaw ?? (review ? 0.42 - 0.36 * orbit : 0.85 - (beam ? 0.82 : spin ? 0.41 : 0.58) * orbit))
-      : yaw
-    const tilt = auto
-      ? (scene.pitch ??
-        (review ? 0.91 : 0.34 + orbit * (spin ? 0.39 : polish ? 0.098 : scan ? -0.067 : -0.137)))
-      : review
-        ? Math.max(0.32, pitch)
-        : pitch
+    const pose = scene.board ? null : tracking(subject, scene, camera, reduced.matches)
+    const angle = pose?.yaw ?? (auto ? 0.42 - 0.36 * (motion ? Math.sin(t * Math.PI) : 0) : yaw)
+    const tilt = pose?.pitch ?? (auto ? 0.91 : Math.max(0.32, pitch))
     const fieldPitch = auto ? 0.58 + 0.074 * Math.cos(t * Math.PI) : camera.pitch
     camera.pose = { yaw: angle, pitch: waferOnly ? fieldPitch : tilt }
     const ratio = Math.min(
@@ -233,42 +226,28 @@ export function projection(layers, view, detail) {
       raster.width = width
       raster.height = height
     }
-    // Move the target of the orthographic camera in world coordinates. Both
-    // the transport and station ends use the same pose and projected radius.
-    const target = scene.aim ?? [0, scene.center, 0]
-    const center = beam
-      ? [0.04, 3.11, 0]
-      : spin
-        ? [0, 2.11, 0]
-        : scan
-          ? [0, tool === 'expose' ? 3.03 : 2.12, 0]
-          : polish
-            ? [0.23, 2.15, 0]
-            : [0, 2.49, 0]
-    const [x, y, z] = target.map((v, i) => mix(v, center[i], focus))
-    const scale =
-      Math.min(
-        width / mix(scene.width, beam ? 8.84 : scan ? 7.34 : 6.52, focus),
-        height / mix(scene.height, beam ? 4.75 : scan ? 6.07 : 5.12, focus),
-      ) * zoom
     if (!waferOnly) {
-      renderer.draw(scene.m, {
-        yaw: angle,
-        pitch: tilt,
-        scale,
-        center: y,
-        lighting: review ? null : studio([x, y, z], Math.max(width, height) / scale),
-        panX: scale * (z * Math.sin(angle) - x * Math.cos(angle)),
-        panY: -scale * Math.sin(tilt) * (x * Math.sin(angle) + z * Math.cos(angle)),
-      })
-
+      let pass
+      if (pose) pass = fab(scene, pose, paused)
+      else {
+        const scale = Math.min(width / scene.width, height / scene.height) * zoom
+        renderer.draw(scene.m, { yaw: angle, pitch: tilt, scale, center: scene.center })
+        pass = renderer
+      }
       ctx.drawImage(raster, 0, 0, w, h)
-      const project = (p) => renderer.project(p).map((v, j) => v * (j === 0 ? w / width : h / height))
+      const project = (p) => {
+        const [x, y] = pass.project(p)
+        return [(x * w) / width, (y * h) / height]
+      }
       if (scene.board) displayBoard(ctx, project, scene.board, texture(frame), t, step)
-      if (marks) labels(ctx, w, h, scene.labels, project)
+      const local = (p) => project(pose ? pose.world(p) : p)
+      if (marks) {
+        if (pose?.opening > 0.73) floorLabels(ctx, pose, project, w, h)
+        else if (!pose || pose.opening < 0.12) labels(ctx, w, h, scene.labels, local)
+      }
       if (scene.tracked) {
-        const [cx, cy] = project(scene.tracked.field)
-        const size = Math.max(7, (scene.tracked.r * 0.218 * scale) / ratio)
+        const [cx, cy] = project(pose.field)
+        const size = Math.max(8, (scene.tracked.r * pose.k * 0.218 * pass.scale) / ratio)
         ctx.save()
         ctx.strokeStyle = '#67ffe2'
         ctx.lineWidth = 1.6
@@ -336,7 +315,17 @@ export function projection(layers, view, detail) {
       }
       if (linked) detailKey = ''
     }
-    const mode = route ? 'transport' : review ? 'review' : waferOnly ? 'field' : linked ? 'cutaway' : 'tool'
+    const mode = pose?.overview
+      ? 'room'
+      : route
+        ? 'transport'
+        : review
+          ? 'review'
+          : waferOnly
+            ? 'field'
+            : linked
+              ? 'cutaway'
+              : 'tool'
     if (view.dataset.view !== mode) view.dataset.view = mode
     if (dissolveUntil > performance.now()) {
       ctx.save()
@@ -376,6 +365,6 @@ export function projection(layers, view, detail) {
         fast = 0
       }
     }
-    return cue(frame, scene)
+    return { ...cue(frame, scene), pose }
   }
 }

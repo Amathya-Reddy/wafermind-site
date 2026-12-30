@@ -1,3 +1,4 @@
+import { references, bayOf } from './fab-plan.js'
 import { bindOrbit } from '../orbit.js'
 import { program, position } from './program.js'
 import { projection } from './projection.js'
@@ -26,10 +27,10 @@ export function cinema({ layers, root, listen, click, signal, enter, progress, l
     </div>
     <div class="film-scene">
       <div class="lens">
-        <canvas id="machine" tabindex="0" aria-label="Interactive 3D scene. Drag to orbit, pinch or scroll to zoom. Use A and D to rotate, W and S to tilt."></canvas>
+        <div class="fab-stage"><div id="bayName" hidden></div><canvas id="machine" tabindex="0" aria-label="Interactive 3D scene. Drag to orbit, pinch or scroll to zoom. Use A and D to rotate, W and S to tilt."></canvas></div>
         <div class="lens-controls">
           <small id="gesture">Drag to orbit 360° · Pinch or scroll to zoom</small>
-          <select id="scope" aria-label="Camera view" title="Follow W01, stay at the tool or stay on the wafer during processing"><option value="follow">Follow W01</option><option value="tool">Tool</option><option value="field">Wafer</option></select>
+          <select id="scope" aria-label="Camera view" title="Follow W01, view the entire cleanroom, or inspect a tool or wafer"><option value="follow">Follow W01</option><option value="room">Cleanroom</option><option value="tool">Tool</option><option value="field">Wafer</option></select>
           <button id="tags" aria-pressed="true">Labels</button>
           <button id="less" aria-label="Zoom out of equipment">−</button>
           <button id="camera" title="Reset the camera and resume automatic movement">Fit</button>
@@ -117,7 +118,7 @@ export function cinema({ layers, root, listen, click, signal, enter, progress, l
       $('stopAt').value = shot.from
       $('chapter').value = String(layer.i)
       $('shotStep').textContent = 'Step ' + (step + 1) + ' / 4'
-      $('scope').disabled = review
+      $('scope').disabled = review && !shot.waiting
       $('operation').textContent = ended
         ? 'Movie complete'
         : review
@@ -150,7 +151,24 @@ export function cinema({ layers, root, listen, click, signal, enter, progress, l
     $('shotTime').value = frame.t
     $('shotClock').textContent = clock(frame.t * shot.duration) + ' / ' + clock(shot.duration)
     $('shotTime').setAttribute('aria-valuetext', $('shotClock').textContent)
-    const { phase, text } = draw(frame, camera, !playing) ?? {}
+    const { phase, text, pose } = draw(frame, camera, !playing) ?? {}
+    const plaque = $('bayName')
+    plaque.hidden = !pose || (camera.mode === 'field' && !!shot.station)
+    if (!plaque.hidden) {
+      const start = bayOf[shot.route?.from?.tool ?? 'stock']
+      const end = bayOf[shot.route?.to?.tool ?? 'stock']
+      const marker = shot.route ? start.id + ' → ' + end.id + '  /  ' : pose.home.id + '  /  '
+      const ref =
+        pose.opening > 0.6
+          ? shot.route
+            ? references[start.tool][0] + ' → ' + references[end.tool][0]
+            : references[pose.home.tool][1]
+          : shot.route && pose.cruise
+            ? references[start.tool][0] + ' → ' + references[end.tool][0]
+            : references[pose.home.tool][1]
+      const title = marker + ref + (pose.opening > 0.6 || pose.cruise ? '' : '  ·  model')
+      if (plaque.textContent !== title) plaque.textContent = title
+    }
     if (!review && text && $('narration').textContent !== text) $('narration').textContent = text
     if (!review && phase) {
       const label = 'W01 · ' + phase + ' · ' + layer.key
@@ -193,6 +211,7 @@ export function cinema({ layers, root, listen, click, signal, enter, progress, l
     last = performance.now()
     if (at === duration) playing = false
     show()
+    last = performance.now()
     progress(frame, [], false)
     schedule()
   }

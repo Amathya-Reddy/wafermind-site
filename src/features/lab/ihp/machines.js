@@ -198,6 +198,38 @@ function assembly(layers, frame, m, idle) {
     b((x + 2.98) / 2, 3.56, 0, 3.15 - x, 0.26, 0.49, white, 0.043)
     local(x, 3.14, 0, 0, 0, 0, () => hardware(m, 'dispense'))
     c(0, 0.58, 0, 2.22, 0.8, metal, 0.54)
+    for (let j = 0; j < 3; j++) {
+      const col = [steel, blue, light][j]
+      const u = -3.55 + j * 0.45
+      pipe(
+        [
+          [u, 1.94, 0.647],
+          [u, 2.227 + 0.118 * j, 0.647],
+          [u, 2.227 + 0.118 * j, -2.251],
+          [2.97, 2.227 + 0.118 * j, -2.251],
+          [2.97, 2.227 + 0.118 * j, -0.13],
+        ],
+        0.042,
+        col,
+        0.38,
+        7,
+      )
+      for (const y of [0.372, 1.318, 1.697]) c(u, y, 0.641, 0.21, 0.094, metal, 0.53, 0.21, 12)
+    }
+    for (const d of sides) {
+      pipe(
+        [
+          [d * 1.63, 0.689, 1.327],
+          [d * 1.99, 0.689, 1.712],
+          [d * 1.99, 0.133, 1.712],
+        ],
+        0.117,
+        light,
+        0.63,
+        8,
+      )
+      b(d * 1.986, 0.454, 1.711, 0.327, 0.077, 0.342, metal, 0.017)
+    }
     vessel('bowl', 0.95, 2, 2.12)
     hardware(m, 'spindle')
     c(0, 1.51, 0, 1.26, 0.12, dark)
@@ -282,7 +314,32 @@ function assembly(layers, frame, m, idle) {
       c(0, 4.84, 0, 0.31, 0.26, metal)
       if (exposing) c(0, 4.49, 0, 0.72, 0.44, violet, -2, 0.24)
       // Scan the illuminated field over a scaled crop of this exact GDS entry.
-      const rx = -x * 1.36
+      const rx = -x * 4
+      // Cut the lens barrel along the optical axis. The rear halves of
+      // the retaining rings remain visible behind the optical elements.
+      for (let i = 0; i < 13; i++) {
+        const y = 1.717 + i * 0.184
+        const r = i < 3 ? 0.815 : i < 7 ? 1 : 1.143
+        for (let j = 0; j < 10; j++) {
+          const a = (Math.PI * (j + 0.5)) / 10
+          local(r * Math.cos(a), y, -r * Math.sin(a), 0, a, 0, () => {
+            b(0, 0, 0, 0.135, 0.172, r * 0.322, i % 3 === 1 ? steel : metal, 0, 0.69)
+          })
+        }
+      }
+      for (const d of sides) {
+        b(0, 4.281, 1.327 * d, 7.144, 0.104, 0.137, metal, 0.019, 0.64)
+        b(rx, 4.33, d * 1.263, 3.806, 0.058, 0.087, light)
+        b(d * 1.326, 3.191, -0.876, 0.234, 1.834, 0.355, steel, 0.033, 0.64)
+        for (let j = 0; j < 4; j++) b(d * 1.326, 2.63 + j * 0.41, -0.683, 0.329, 0.138, 0.086, dark)
+      }
+      // Adjacent levelling station on a common stage bed.
+      b(4.61, 0.411, 0, 4.214, 0.733, 4.416, dark, 0.134)
+      c(4.61, 0.897, 0, 1.84, 0.256, metal)
+      c(4.61, 1.066, 0, 1.65, 0.096, steel)
+      b(4.61, 2.531, -1.856, 0.722, 3.531, 0.682, light, 0.058)
+      b(4.61, 4.232, -0.666, 1.247, 0.493, 2.751, light, 0.076)
+      for (const d of sides) c(4.61 + d * 0.28, 3.71, 0, 0.229, 0.687, metal, 0.63, 0.287, 12)
       local(rx, 4.22, 0, 0, 0, 0, () => {
         b(0, 0, 0, 3.68, 0.066, 2.33, glass, 0, -2)
         for (const s of sides) b(0, 0, 1.17 * s, 3.73, 0.106, 0.09, light, 0.015)
@@ -322,9 +379,9 @@ function assembly(layers, frame, m, idle) {
         tag('UV slit', 0, 1.24, 0.431, -1, violet)
       }
       if (exposing) glow(0, 4.27, 0, 0.73, violet, 0.32)
-      tag('UV illuminator', -1.46, 5.16, 0, -1, violet)
+      tag('248 nm illuminator', -1.46, 5.16, 0, -1, violet)
       tag('Reticle  ' + layer.key, rx + 0.73, 4.24, 0.56, 1, accent)
-      tag('Projection optics', -0.59, 2.9, 0, -1)
+      tag('4× reduction lens', -0.59, 2.9, 0, -1)
       tag('Scanning stage', x + 1.42, 0.96, 0.95)
       result.center = 2.73
       result.height = 7.85
@@ -464,6 +521,45 @@ function assembly(layers, frame, m, idle) {
   studs(4.03, 2.18)
   c(0, 4.12, 0, 1.97, 0.21, metal, 0.65, 1.68)
   c(0, 4.31, 0, 0.58, 0.18, steel)
+  // Distinguish the source above each process chamber.
+  if (sputter) {
+    local(0, 4.375, 0, 0, spin, 0, () => {
+      c(0, 0.075, 0, 1.5, 0.193, dark)
+      for (const s of sides) b(0.694 * s, 0.227, 0, 0.648, 0.32, 1.753, s > 0 ? blue : 0xbd5048, 0.071, 0.38)
+    })
+    if (!idle) tag('Magnet pack', 0.68, 4.562, 0.314, 1)
+  } else if (tool === 'strip') {
+    c(0, 4.895, 0, 0.635, 1.337, steel)
+    for (let q = 0; q < 5; q++) c(0, 4.516 + q * 0.202, 0, 0.726, 0.099, 0xcf8955, 0.7, 0.726, 20)
+    b(1.442, 4.955, -0.188, 1.52, 0.966, 0.979, light, 0.051)
+    if (!idle) tag('Plasma source', 0, 5.164, 0, 1)
+  } else if (tool === 'etch') {
+    b(0.78, 4.702, -0.522, 1.72, 0.825, 1.413, dark, 0.082, 0.45)
+    for (let j = 0; j < 7; j++) b(0.231 + j * 0.186, 4.694, 0.214, 0.083, 0.557, 0.063, metal)
+    for (const s of sides)
+      pipe(
+        [
+          [s * 1.362, 4.067, -0.431],
+          [s * 1.362, 4.361, -0.431],
+          [s * 2.53, 4.361, -0.431],
+          [s * 2.53, 1.291, -0.431],
+        ],
+        0.075,
+        0xcd8948,
+        0.57,
+        8,
+      )
+    if (!idle) tag('RF matching network', 0.713, 4.879, 0.201, 1)
+  } else if (heat) {
+    for (let j = -3; j <= 3; j++) b(j * 0.45, 4.291, -0.35, 0.117, 0.387, 2.519, steel, 0.036)
+  } else {
+    for (let j = 0; j < 3; j++) {
+      const x = 0.456 + j * 0.578
+      c(x, 4.413, -0.33, 0.173, 0.744, steel, 0.47, 0.173, 10)
+      c(x, 4.682, -0.33, 0.217, 0.153, tool === 'fill' ? gold : blue, 0.51, 0.217, 8)
+      rod([x, 4.763, -0.33], [x, 4.763, -2.74], 0.053, light, 0.58, 0.053, 8)
+    }
+  }
   c(0, 1.27, 0, 0.72, 0.48, steel, 0.65)
   c(0, 1.54, 0, 1.83, 0.22, dark)
   c(0, 1.67, 0, 1.78, 0.042, tint, -1)

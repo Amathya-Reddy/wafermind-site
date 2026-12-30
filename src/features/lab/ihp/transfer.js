@@ -1,3 +1,4 @@
+import { portZ, transportClock } from './fab-plan.js'
 import { hardware } from './hardware.js'
 import { Model, ease, mix, blend, sin, cos } from '../render.js'
 import { rig, cyan, gold, metal, dark, ink, steel, light, white, blue } from '../equipment.js'
@@ -6,7 +7,6 @@ import { vacuumTool } from './program.js'
 
 const radius = 1.5
 const spacing = 15
-const portZ = 15.2
 const slotY = 3.65
 const sides = [-1, 1]
 const amber = 0xffb437
@@ -63,6 +63,7 @@ function hoist(m, x, y) {
   const { b, c, rod, local, led } = rig(m)
   local(x, 0, portZ, 0, 0, 0, () => {
     local(0, 11.13, 0, 0, 0, 0, () => hardware(m, 'trolley'))
+    local(0, 11.13, 0, 0, 0, 0, () => hardware(m, 'ohtFairing'))
     b(0, 10.53, 0, 3.13, 0.2, 2.11, dark, 0.046)
     for (const s of sides) {
       for (const z of sides) {
@@ -140,31 +141,6 @@ function bay(m, layers, station, x, end, assembly, pod) {
   m.faces.push(...saved.base.faces)
   m.lights.push(...saved.base.lights)
   return saved
-}
-
-function floor(m, pod) {
-  const { b } = rig(m)
-  const length = pod ? 21 : 12
-  const mid = length / 2 - 3
-  b(bakeX, -0.24, mid, 26, 0.28, length, dark, 0.081, 0.54, 0.32)
-  for (let j = 0; j < 13; j++)
-    for (let k = 0; k < length / 2; k++) {
-      b(
-        bakeX + (j - 6) * 2,
-        -0.096,
-        2 * k - 2,
-        1.976,
-        0.05,
-        1.976,
-        (j + k) % 2 ? 0x465f78 : 0x4c667e,
-        0,
-        0.53,
-      )
-    }
-  for (const z of [2.59, length - 3.19]) {
-    b(bakeX, -0.05, z, 25.65, 0.016, 0.043, steel)
-    for (let j = -12; j <= 12; j++) b(bakeX + j, -0.042, z + 0.092, 0.63, 0.012, 0.05, amber)
-  }
 }
 
 function pins(m, [x, y, z], rise) {
@@ -278,7 +254,7 @@ function track(m, layers, frame, assembly) {
   const wide = ease(q, 0.07, 0.175) * (1 - ease(q, 0.26, 0.367))
   const follow = ease(q, 0, 0.14)
   const aim = [mix(x, X, follow), mix(primary.center, Y, follow), mix(0, Z, follow)]
-  aim[0] = mix(aim[0], bakeX, wide * 0.84)
+  aim[0] = mix(aim[0], bakeX, wide * 0.31)
   aim[2] = mix(aim[2], 1.81, wide)
   const bake = from.tool === 'coat' ? 'Soft bake' : 'Post-exposure bake'
   const phase =
@@ -316,9 +292,9 @@ function track(m, layers, frame, assembly) {
     phase,
     aim,
     center: 0,
-    width: mix(mix(primary.width, 7.9, follow), 26.9, wide),
+    width: mix(mix(primary.width, 7.9, follow), 21, wide),
     height: mix(mix(primary.height, 5.4, follow), 9.9, wide),
-    yaw: mix(0.85, 0.35, follow) - wide * 0.19,
+    yaw: mix(0.65, 0.35, follow) - wide * 0.19,
     pitch: mix(0.34, 0.58, follow),
     bake: heat,
     cooling: cool,
@@ -427,7 +403,7 @@ export function bayTime(s, vacuum) {
     [0.326, 0.216],
     [0.35, 0.26],
     [0.375, 0.31],
-    [0.435, 0.42],
+    [0.42, 0.42],
     [0.5, 0.5],
   ]
   for (let i = 1; i < keys.length; i++) {
@@ -442,79 +418,49 @@ export function transfer(layers, frame, assembly) {
   const { from, to } = frame.shot.route
   const m = new Model()
   const pod = frame.shot.tool !== 'track'
-  floor(m, pod)
   if (!pod) return track(m, layers, frame, assembly)
-  const { b } = rig(m)
-  const clock = !from ? mix(0.5, 1, frame.t) : !to ? mix(0, 0.5, frame.t) : frame.t
-  const exit = !to || clock < 0.5
+  const clock = transportClock(frame)
+  const exit = !to || (!!from && clock < 0.5)
   const station = exit ? from : to
   const lock = vacuumTool(station.tool)
-  const s = bayTime(exit ? clock : 1 - clock, lock)
+  const s = bayTime(Math.min(0.5, exit ? clock : 1 - clock), lock)
   const t = exit ? s : 1 - s
-  const travel = ease(t, 0.42, 0.58)
+  const travelling = clock >= 0.42 && clock <= 0.58
+  const travel = ease(clock, 0.42, 0.58)
   const lift = ease(t, 0.316, 0.416) - ease(t, 0.584, 0.684)
   const open = 1 - ease(t, 0.26, 0.31) + ease(t, 0.69, 0.74)
   const px = mix(-spacing, 0, travel)
   const py = slotY + lift * 3.65
   const x = exit ? -spacing : 0
   const q = s / 0.216
-  const main = bay(m, layers, station, x, Number(exit), assembly, true)
-  const wide = ease(s, 0.254, 0.421)
+  const main = travelling
+    ? { center: 0, width: 1, height: 1 }
+    : bay(m, layers, station, x, Number(exit), assembly, true)
+  const wide = ease(s, 0.254, 0.42)
   const pull = ease(s, 0, lock ? 0.048 : 0.082)
-  const other = exit ? to : from
-  if (other && s > 0.24) {
-    const offset = exit ? 0 : -spacing
-    const parked = bay(m, layers, other, offset, Number(!exit), assembly, true)
-    const secure = vacuumTool(other.tool)
-    if (!parked.robot) {
-      const parkedArm = (parked.robot = new Model())
-      if (secure) {
-        pressureLock(parkedArm, offset, 2, !exit)
-        shuttle(parkedArm, offset, parked.pose, [offset, lockY, lockZ], 2, 0, lockZ)
-      }
-      shuttle(
-        parkedArm,
-        offset,
-        secure ? { p: [offset, lockY, lockZ] } : parked.pose,
-        [offset, slotY, portZ],
-        2,
-        secure ? lockZ : 0,
-        portZ,
-      )
-    }
-    m.faces.push(...parked.robot.faces)
-    m.lights.push(...parked.robot.lights)
-  }
   const onRobot = q < 1
   const support = [x, lockY, lockZ],
     slot = [x, slotY, portZ]
   let gates, handler
-  const loadPose = main.pose
-  if (lock) {
-    gates = pressureLock(m, x, q, exit)
-    const inside = shuttle(m, x, loadPose, support, q / 0.322, 0, lockZ)
-    const room = shuttle(m, x, { p: support }, slot, (q - 0.613) / 0.387, lockZ, portZ)
-    handler = q < 0.49 ? inside : room
-  } else handler = shuttle(m, x, loadPose, slot, q, 0, portZ)
+  if (travelling && lock) gates = { inner: 0, outer: 1, pressure: 1 }
+  if (!travelling) {
+    const loadPose = main.pose
+    if (lock) {
+      gates = pressureLock(m, x, q, exit)
+      const inside = shuttle(m, x, loadPose, support, q / 0.322, 0, lockZ)
+      const room = shuttle(m, x, { p: support }, slot, (q - 0.613) / 0.387, lockZ, portZ)
+      handler = q < 0.49 ? inside : room
+    } else handler = shuttle(m, x, loadPose, slot, q, 0, portZ)
+  }
   const held = lock && q >= 0.322 && q <= 0.613
   const pose = !onRobot ? { p: [px, py, portZ], r: radius } : held ? { p: support, r: radius } : handler.pose
-  if (s > 0.235) {
-    for (const z of sides) {
-      b(bakeX, 12.06, portZ + z * 0.69, spacing + 18, 0.39, 0.3, metal, 0.048, 0.53)
-      b(bakeX, 11.91, portZ + z * 0.83, spacing + 18, 0.061, 0.04, cyan, 0, -1)
-    }
-    for (let j = -14; j < 15; j++) b(bakeX + j * 1.11, 12.28, portZ, 0.09, 0.09, 1.71, steel)
-  }
   carrier(m, px, py, open)
   hoist(m, px, py)
   const tracked = wafer(m, layers, pose, fieldState(frame))
   const aim = pose.p.map((v, i) => mix([x, main.center, 0][i], v, pull))
-  // Track the fork from the side, then pull back far enough to see both
-  // load ports and the overhead vehicle moving relative to the bays.
-  if (!lock) aim[2] = mix(aim[2], lockZ, 0.36 * ease(q, 0.21, 0.41) * (1 - ease(q, 0.61, 0.83)))
-  aim[0] = mix(aim[0], bakeX, wide * 0.89)
-  aim[1] = mix(aim[1], 5.6, wide)
-  aim[2] = mix(aim[2], 9.32, wide)
+  // Keep the subject at the focus point, even on the bends.
+  aim[1] = mix(aim[1], 6.95, wide)
+  aim[2] = mix(aim[2], portZ, wide)
   const near = lock ? ease(q, 0.181, 0.329) * (1 - ease(q, 0.639, 0.807)) : 0
   const phase =
     s < 0.216
@@ -555,11 +501,6 @@ export function transfer(layers, frame, assembly) {
       { text: 'Room side', p: [x, lockY + 0.78, lockZ + 1.89], color: white, side: -1 },
     )
   }
-  if (s > 0.35 && from && to)
-    labels.push(
-      { text: from.name, p: [-spacing, 1, 0], color: white, side: -1 },
-      { text: to.name, p: [0, 1, 0], color: cyan, side: 1 },
-    )
   if (s > 0.24) labels.push({ text: 'Hoist', p: [px, 11.16, portZ], color: white, side: -1 })
   return {
     m,
@@ -567,12 +508,16 @@ export function transfer(layers, frame, assembly) {
     tracked,
     center: 0,
     aim,
-    width: mix(mix(main.width, 11.4, pull) - near * 3.2, 29.8, wide),
-    height: mix(mix(main.height, 8.5, pull) - near * 2.4, 19, wide),
-    yaw: mix(0.85, 1.26, pull) - wide * 0.95,
-    pitch: mix(0.34, 0.477, pull) - wide * 0.17,
+    width: mix(mix(main.width, 11.4, pull) - near * 3.2, 24, wide),
+    height: mix(mix(main.height, 8.5, pull) - near * 2.4, 15.5, wide),
+    yaw: mix(0.65, 1.14, pull) - wide * 0.39,
+    pitch: mix(0.34, 0.477, pull) - wide * 0.36,
     phase,
     travel,
+    travelling,
+    station,
+    wide,
+    exit,
     lift,
     open,
     onRobot,

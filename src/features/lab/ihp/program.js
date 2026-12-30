@@ -1,3 +1,4 @@
+import { path } from './fab-plan.js'
 // Each chapter follows one existing lesson. A drawing is not a mask recipe.
 // Timings are for reading the explanations, independent of real process time.
 const sequence = {
@@ -168,18 +169,19 @@ export function program(layers) {
         const [name, caption] = script(layer, step, tool)
         const duration = Math.max(7, Math.ceil(caption.length / 19))
         if (layer.i >= 14 || tool === 'measure') {
-          append(tool, name, caption, duration)
+          append(tool, name, caption, duration, tool === 'measure' && layer.i < 13 ? { waiting: last } : {})
           continue
         }
         const history = last?.i === layer.i ? [...last.history, last.tool] : []
         const station = { tool, name, i: layer.i, step, history }
         const route = { from: last, to: station }
+        const cruise = Math.max(0, Math.ceil((Math.abs(path(route).span) - 30) / 12))
         if (!last)
           append(
             'load',
             'First load',
             'Follow wafer W01. The overhead hoist delivers a front-opening unified pod (FOUP). The port opens its door and the robot loads the spin coater.',
-            8,
+            16,
             { route },
           )
         else if (tool === 'expose' || tool === 'develop') {
@@ -201,8 +203,8 @@ export function program(layers) {
               ' → ' +
               name.toLowerCase() +
               '. The robot returns W01 to the pod. It travels sealed, then opens at the next load port.',
-            18 + 5 * (Number(vacuumTool(last.tool)) + Number(vacuumTool(tool))),
-            { route },
+            cruise + 18 + 5 * (Number(vacuumTool(last.tool)) + Number(vacuumTool(tool))),
+            { route, cruise },
           )
         append(tool, name, caption, Math.max(9, duration), { station })
         last = station
@@ -211,7 +213,7 @@ export function program(layers) {
             'park',
             'Return to the FOUP',
             'W01 returns to its slot after top metal inspection. The remaining levels examine the layout file. The real process continues beyond this tour.',
-            7,
+            11,
             { route: { from: last, to: null } },
           )
         }

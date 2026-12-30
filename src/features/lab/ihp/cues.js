@@ -28,12 +28,12 @@ const operations = {
     [
       0.15,
       'Scan through mask',
-      'The reticle and wafer move in opposite directions. A narrow band of ultraviolet light passes through the mask.',
+      'The reticle scans four times as fast as the wafer in the opposite direction. A slit of 248 nm ultraviolet light passes through the mask.',
     ],
     [
       0.42,
       'Project the image',
-      'The lens reduces the image onto the resist. Violet marks the exposed regions in the enlarged field.',
+      'The lens projects the pattern at one quarter of its width onto the resist. Violet marks the exposed regions in the enlarged field.',
     ],
     [
       0.85,

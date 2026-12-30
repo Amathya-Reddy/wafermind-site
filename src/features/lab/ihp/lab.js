@@ -1,3 +1,4 @@
+import {references} from './fab-plan.js'
 import { cinema } from './cinema.js'
 import { road, ledger } from './road.js'
 import { createScene, cropFor, feature } from './model.js'
@@ -121,8 +122,8 @@ export async function mountIHP(main, signal) {
     </div>
     <div class="cinema-launch">
       <button class="hot" id="movie">▶ Play 3D movie <span id="movieLength"></span></button>
-      <strong>Follow W01 inside each machine · 23 levels</strong>
-      <small>Robot transfers · Live wafer sections</small>
+      <strong>Follow W01 through the cleanroom</strong>
+      <small>13 stations · 23 levels · Live wafer sections</small>
     </div>
     <div class="deck">
       <aside class="panel" id="route">
@@ -933,12 +934,17 @@ export async function mountIHP(main, signal) {
       <p>Cutaways illustrate how common machines work. Equipment, motion, scale, colors and timing are teaching models. The exact IHP equipment and recipes cannot be inferred from this file. The scanner displays a field from the drawing before mask processing. Optical inspection shows a surface scan. The separate GDSII inspection reports geometry from the half-adder file. The final nine levels cover layout records at a workstation.</p>
       <h3>Follow wafer W01</h3>
       <p>The cyan ring follows one field on W01. A robot moves the wafer between coating, baking, exposure and development. For longer moves, the load port seals the wafer in a front-opening unified pod (FOUP) and an overhead vehicle carries it to another bay. In a vacuum tool the load lock changes pressure between robot handoffs. The blue gauge shows relative gas pressure.</p>
-      <p>Follow W01 pairs the machine cutaway with a live section of the wafer, shown face up. Tap the section to enlarge it. Tool and Wafer keep the camera on one view and show the GDSII target drawing alongside it.</p>
+      <p>Choose Cleanroom in the camera menu to see both rows and the highlighted route from above. Follow W01 pairs the machine cutaway with a live section of the wafer, shown face up. Tap the section to enlarge it. Tool and Wafer keep the camera on one view and show the GDSII target drawing alongside it.</p>
       <p>Doors, pressure changes, particles, the robot route and the die grid illustrate one possible arrangement. The movie compresses time and omits intermediate processes such as cleaning and some alignment steps. The post-exposure bake illustrates a resist that needs this step. Actual fabs use different equipment, routes and resist chemistries.</p>
       <p><a href="https://www.asml.com/en/company/stories/2021/semiconductor-manufacturing-process-steps" target="_blank" rel="noopener">ASML · Chipmaking steps →</a><br>
       <a href="https://www.tel.com/product/index.html" target="_blank" rel="noopener">Tokyo Electron · Process equipment →</a><br>
       <a href="https://www.fortrend.com/en/technical-blog/how-a-wafer-travels-through-a-vacuum-processing-system.html" target="_blank" rel="noopener">Fortrend · Wafer transport in vacuum tools →</a><br>
       <a href="https://www.appliedmaterials.com/us/en/semiconductor/products/processes/pvd.html" target="_blank" rel="noopener">Applied Materials · Physical vapor deposition →</a></p>
+      <h3>Inside the cleanroom</h3>
+      <p>This is an imagined 200 mm line. The equipment references below guide the shapes and major components. The arrangement, internal views and scale are educational reconstructions. The same pod and load port are shown across the line to make the transfer easy to follow. Real tools can use different handlers, including open cassettes. The model combines examples from different fabs and years.</p>
+      <p><a href="https://www.ihp-microelectronics.com/research/technologies-for-smart-systems/clean-room" target="_blank" rel="noopener">IHP · Cleanroom capabilities →</a><br>
+      <a href="https://www.epak.com/products/modular-foup-system/" target="_blank" rel="noopener">ePAK · 200 mm carrier insert →</a><br>
+      ${Object.entries(references).filter(([key])=>key!=='stock').map(([, [name,model,url]])=>'<a href="'+url+'" target="_blank" rel="noopener">'+name+' · '+model+' →</a>').join('<br>')}</p>
       <h3>What is measured</h3><p>Top views follow a 1 nm database unit. The cut uses horizontal intersections with the drawn shapes. Layer heights use nominal values where specified. Device depth, implants, gate insulation, pattern transfer and 3D separation are schematic. GDSII does not contain recipes, process biases or every mask. The floating stencil locates a drawing over the real GDS field. Inspect cuts away the material in front of the section line. Heights, isolation, beam motion and thin surface colors illustrate the process. Pins and labels are layout annotations. Lower dielectric is hidden by default to reveal conductors. From Contacts onward, select Show dielectric in Form or Inspect to see the insulation around the wiring.</p>
       <p><a href="${repo}libs.doc/doc/SG13CMOS5L_os_process_spec.pdf" target="_blank" rel="noopener">IHP SG13CMOS5L process specification, revision 0.2, §§ 1.4 and 3.6 →</a><br>
       <a href="${repo}libs.tech/klayout/tech/sg13cmos5l.lyp" target="_blank" rel="noopener">IHP KLayout layer definitions →</a></p>

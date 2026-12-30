@@ -22,9 +22,11 @@ export const cinemaStyle = `
 #shotStep{white-space:nowrap;margin-right:var(--gap)}
 .film-scene{min-height:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(310px,28vw,520px);padding:var(--pad) var(--gap);gap:var(--gap);position:relative}
 .lens{display:grid;grid-template-rows:minmax(0,1fr) auto;min-width:0;min-height:0;background:radial-gradient(#97e7ff14 1px,transparent 1px) center/23px 23px}
-#machine{width:100%;height:100%;min-height:0;min-width:0;touch-action:none;cursor:grab;user-select:none}
+.fab-stage{position:relative;min-height:0;min-width:0;overflow:hidden;border-radius:12px;background:radial-gradient(ellipse,#243950,#091622 87%)}
+#bayName{position:absolute;z-index:1;top:11px;left:12px;max-width:calc(100% - 24px);padding:7px 10px;background:#05121dec;border:1px solid #d5edff42;color:#dceef6;font:clamp(10px,1.04vw,13px) var(--mono);border-radius:6px;pointer-events:none;white-space:pre-wrap}
+#machine{display:block;width:100%;height:100%;min-height:0;min-width:0;touch-action:none;cursor:grab;user-select:none}
 #machine:active{cursor:grabbing}
-.lens-controls{justify-content:center;gap:6px}
+.lens-controls{justify-content:center;gap:6px;padding-top:7px}
 #gesture{margin-right:auto;font-size:clamp(11px,1vw,14px)}
 #camera{min-width:60px}
 #less,#more{min-width:40px;font-size:18px;line-height:1}

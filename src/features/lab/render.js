@@ -147,7 +147,7 @@ export class Model {
     for (let i = 1; i < path.length; i++) this.rod(path[i - 1], path[i], r, c, k, r, n)
   }
 }
-const cam = (a, p) => [
+export const cam = (a, p) => [
   [cos(a), 0, -sin(a)],
   [sin(a) * sin(p), -cos(p), cos(a) * sin(p)],
   [sin(a) * cos(p), sin(p), cos(a) * cos(p)],
@@ -177,7 +177,7 @@ function shade({ c, k }, N, V, focused, dim) {
   return focused ? blend(color, 0x1bf5d4, 0.55) : dim ? blend(color, 0x182d40, 0.57) : color
 }
 // Each visible mesh face is convex, so a row has exactly one interval to fill.
-function raster(v, w, h, zbuf, color, rgba, ids, id, alpha) {
+export function raster(v, w, h, zbuf, color, rgba, ids, id, alpha) {
   let lo = h,
     hi = -1
   for (const a of v) {
@@ -225,7 +225,7 @@ function raster(v, w, h, zbuf, color, rgba, ids, id, alpha) {
     }
   }
 }
-const toRGBA = (c) => (255 << 24) | ((c & 255) << 16) | (c & 0xff00) | (c >> 16)
+export const toRGBA = (c) => (255 << 24) | ((c & 255) << 16) | (c & 0xff00) | (c >> 16)
 export class Renderer {
   constructor(canvas) {
     this.el = canvas

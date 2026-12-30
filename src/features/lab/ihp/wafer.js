@@ -20,7 +20,7 @@ export function chuck(tool, t) {
       flip: Math.PI,
       spin: spin * 2,
     }
-  if (tool === 'expose') return { p: [(ease(t, 0.15, 0.85) - 0.5) * 1.9, 1.15, 0], r: 1.72 }
+  if (tool === 'expose') return { p: [(ease(t, 0.15, 0.85) - 0.5) * 0.79, 1.15, 0], r: 1.72 }
   if (tool === 'inspect' || tool === 'align')
     return { p: [1.03 * sin(spin), 1.15, 0.46 * cos(spin)], r: 1.72 }
   if (tool === 'coat' || tool === 'develop') {
